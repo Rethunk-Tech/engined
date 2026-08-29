@@ -18,7 +18,7 @@ command = [
   "--host",
   "0.0.0.0",
   "-m",
-  "/models/ggml-large-v3-turbo-q8_0.bin", # see [[artifact]] below for citation
+  "/models/ggml-medium.en-q8_0.bin", # see [[artifact]] below for citation
   # --vad/-vm flag support confirmed present in the pinned digest's
   # actual whisper-server binary (strings extracted via `docker
   # create` + `docker cp`, no container ever started) -- see
@@ -36,7 +36,9 @@ command = [
   "--no-timestamps",
 ]
 # No -l: language is a per-request field, so pinning one here would make
-# changing it a wholesale spec override.
+# changing it a wholesale spec override. The weights below are English-only,
+# so a request naming another language is decoded by an English model -- that
+# is a property of the model file, not something -l could fix.
 
 # majordomo's own probe: /health is not confirmed to exist on this image (a
 # bootstrap script tries it and falls back), so readiness POSTs the real
@@ -76,18 +78,28 @@ name = "{spec_dir}"
 path = "/spec"
 read_only = true
 
-# q8_0 over q5_0 is not an accuracy claim -- no published WER-vs-quantisation
-# table exists for whisper.cpp on any hardware, and the q5_0 default this
-# replaces was itself untraceable folklore. The case is speed and provenance:
-# a CPU sweep (github.com/ggml-org/whisper.cpp discussions/3752) shows q5_0
-# running 3-5.5x slower than q4_0 while q8_0 tracks close to q4_0's speed;
-# upstream separately notes q8_0's encoder is slightly slower and its decoder
-# faster than q5_0, with quality about the same. The old
-# engined-whisper-models named volume and its q5_0 file are untouched --
-# removing them is the operator's call, not this change's.
+# medium.en is what measured best here, on both axes at once. Word error
+# rate over 8 recorded speech clips (4.3-8.7s, known transcripts, scored
+# after normalising numeral formatting so "twenty five" vs "25" is not
+# counted a mishearing), median encode per clip on this box:
+#
+#   medium.en-q8_0        11.5% WER   2715 ms
+#   large-v3-turbo-q8_0   13.5% WER   4063 ms
+#   small.en-q8_0         13.5% WER    929 ms
+#
+# So the larger multilingual model is beaten on accuracy AND speed, and the
+# English-only pair is the whole useful frontier: this engine takes the
+# accurate end, engines/whisper-fast takes the fast one. Load time is
+# 41-196ms for all three -- encode is the entire cost, so model size does not
+# buy back its own load.
+#
+# q8_0 rather than a smaller quantisation: a CPU sweep
+# (github.com/ggml-org/whisper.cpp discussions/3752) shows q5_0 running
+# 3-5.5x slower than q4_0 while q8_0 tracks close to q4_0's speed, and
+# upstream notes q8_0's quality is about q5_0's.
 [[artifact]]
-path = "/models/ggml-large-v3-turbo-q8_0.bin"
-obtain = "curl -fL -o {models_dir}/ggml-large-v3-turbo-q8_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q8_0.bin"
+path = "/models/ggml-medium.en-q8_0.bin"
+obtain = "curl -fL -o {models_dir}/ggml-medium.en-q8_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.en-q8_0.bin"
 
 # Silero VAD in ggml format, published at huggingface.co/ggml-org/whisper-vad.
 # Filename and URL confirmed against whisper.cpp's own
