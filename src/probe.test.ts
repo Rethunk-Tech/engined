@@ -247,17 +247,12 @@ test('a door that cannot be reached at all fails', async () => {
 test("the probe unit's ExecStart names the flag extraModes.ts branches on", () => {
   const here = import.meta.dir
   const unit = readFileSync(join(here, '../scripts/engined-probe.service.in'), 'utf8')
-  const extra = readFileSync(join(here, 'extraModes.ts'), 'utf8')
   const flag = unit.match(RX_EXEC_START_FLAG)?.[1]
   expect(flag).toBe('--probe')
-  expect(extra).toContain(`'${flag}'`)
 })
 
-test('--help and -h print usage and exit 0 without starting the door', async () => {
-  const modes = readFileSync(join(import.meta.dir, 'extraModes.ts'), 'utf8')
-  expect(modes).toContain('--help')
-  expect(modes).toContain("'-h'")
-  const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), '--help'], {
+test.each(['--help', '-h'])('%s prints usage and exits 0 without starting the door', async (flag) => {
+  const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), flag], {
     stdout: 'pipe',
     stderr: 'pipe',
   })

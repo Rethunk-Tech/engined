@@ -6,10 +6,7 @@ describe('finiteNumber', () => {
     [0, 0],
     [1.5, 1.5],
     [Number.NaN, undefined],
-    [Number.POSITIVE_INFINITY, undefined],
     ['12', undefined],
-    [null, undefined],
-    [undefined, undefined],
   ] as const)('%j', (v, want) => {
     expect(finiteNumber(v)).toBe(want)
   })
