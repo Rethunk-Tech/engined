@@ -119,3 +119,52 @@ test('setKey refuses prototype-reaching path segments', () => {
   }
   expect(({} as Record<string, unknown>).polluted).toBeUndefined()
 })
+
+test('renaming an upstream or a model rewrites its route, address and default_model references', () => {
+  const src = `[[upstream]]
+id = "local"
+
+[[model]]
+id = "m"
+
+[[engine]]
+id = "e"
+default_model = "m"
+
+[[engine]]
+id = "plain"
+
+[[route]]
+engine = "e"
+upstream = "local"
+model = "m"
+wire_model = "@/e/local/m"
+
+[[route]]
+engine = "plain"
+upstream = "local"
+vision_bridge = "@/plain/local"
+`
+  const sorted = (refs: string[]) => refs.sort((a, b) => a.localeCompare(b))
+  expect(sorted(dependents(src, 'upstream', 'local'))).toEqual([
+    'route[0].upstream',
+    'route[0].wire_model',
+    'route[1].upstream',
+    'route[1].vision_bridge',
+  ])
+  expect(sorted(dependents(src, 'model', 'm'))).toEqual([
+    'engine[0].default_model',
+    'route[0].model',
+    'route[0].wire_model',
+  ])
+
+  const upstreamRenamed = renameIdIn(src, 'upstream', 'local', 'box')
+  expect(dependents(upstreamRenamed, 'upstream', 'local')).toEqual([])
+  expect(upstreamRenamed).toContain('wire_model = "@/e/box/m"')
+  expect(upstreamRenamed).toContain('vision_bridge = "@/plain/box"')
+
+  const modelRenamed = renameIdIn(src, 'model', 'm', 'n')
+  expect(dependents(modelRenamed, 'model', 'm')).toEqual([])
+  expect(modelRenamed).toContain('default_model = "n"')
+  expect(modelRenamed).toContain('wire_model = "@/e/local/n"')
+})
