@@ -251,25 +251,28 @@ test("the probe unit's ExecStart names the flag extraModes.ts branches on", () =
   expect(flag).toBe('--probe')
 })
 
-test.each(['--help', '-h'])('%s prints usage and exits 0 without starting the door', async (flag) => {
-  const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), flag], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-  })
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-    proc.exited,
-  ])
-  expect(code).toBe(0)
-  expect(stdout).toContain('usage: engined')
-  expect(stdout).toContain('commands:')
-  expect(stdout).toContain('flags:')
-  expect(stdout).toContain('--engines --json')
-  expect(stdout).toContain('no text listing')
-  expect(stdout).toContain('--version')
-  expect(stderr).toBe('')
-})
+test.each(['--help', '-h'])(
+  '%s prints usage and exits 0 without starting the door',
+  async (flag) => {
+    const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), flag], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
+    expect(code).toBe(0)
+    expect(stdout).toContain('usage: engined')
+    expect(stdout).toContain('commands:')
+    expect(stdout).toContain('flags:')
+    expect(stdout).toContain('--engines --json')
+    expect(stdout).toContain('no text listing')
+    expect(stdout).toContain('--version')
+    expect(stderr).toBe('')
+  },
+)
 
 const RERANK_ROW = { id: '@/llama/rerank', role: 'rerank', state: 'installed' }
 /** A transcription route that has NOT declared `translate`: the one that must refuse. */
