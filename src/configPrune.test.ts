@@ -2,7 +2,10 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { pruneConfig } from './configPrune.ts'
+import process from 'node:process'
+import { pruneCli, pruneConfig } from './configPrune.ts'
+import { assignEnv, clearEnv, envString } from './env.ts'
+import { FatalError } from './errors/fatal.ts'
 import { ModelDiscovery } from './modelDiscovery.ts'
 import { makeTestRoot } from './test-support.ts'
 
@@ -189,4 +192,47 @@ test('refuses an output beside the source, whose config.d is the source fragment
     }),
   ).rejects.toThrow('would overwrite its own source')
   expect(readFileSync(join(dir, 'extra.toml'), 'utf8')).toBe(original)
+})
+
+test('pruneCli reports what it removed and exits 0, and refuses an --out equal to the source with the usage code', async () => {
+  const { main, out } = fixture()
+  const saved = { fetch: globalThis.fetch, key: envString('ANTHROPIC_API_KEY') }
+  const install = envString('ENGINED_INSTALL_DIR')
+  assignEnv('ANTHROPIC_API_KEY', 'test-key')
+  assignEnv('ENGINED_INSTALL_DIR', join(import.meta.dir, '..'))
+  globalThis.fetch = (async () =>
+    Response.json({
+      data: [row('claude-sonnet-5-5', 'Claude Sonnet 5.5')],
+      has_more: false,
+    })) as unknown as typeof fetch
+  const lines: string[] = []
+  try {
+    expect(await pruneCli(['--prune-config', main, '--out', out], (l) => lines.push(l))).toBe(0)
+    expect(lines[0]).toBe(`removed duplicate claude/sonnet-5-5 (${main})`)
+    expect(lines.at(-1)).toContain('removed 3 routes (claude: 3) and 2 models; wrote ')
+    expect(readFileSync(out, 'utf8')).not.toContain('wire_model = "claude-sonnet-5-5"')
+
+    const stderr = process.stderr.write
+    process.stderr.write = (() => true) as typeof process.stderr.write
+    try {
+      expect(await pruneCli(['--prune-config', main, '--out', main], () => undefined)).toBe(
+        FatalError.USAGE_EXIT_CODE,
+      )
+    } finally {
+      process.stderr.write = stderr
+    }
+    expect(readFileSync(main, 'utf8')).toBe(MAIN)
+  } finally {
+    globalThis.fetch = saved.fetch
+    for (const [name, v] of [
+      ['ANTHROPIC_API_KEY', saved.key],
+      ['ENGINED_INSTALL_DIR', install],
+    ] as const) {
+      if (v === undefined) {
+        clearEnv(name)
+      } else {
+        assignEnv(name, v)
+      }
+    }
+  }
 })

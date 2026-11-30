@@ -1,6 +1,5 @@
 /** `engined --caddyfile TEMPLATE OUT`: the Cursor bridge's Caddyfile, plus a site for the config UI when `[configsvc] host` is not loopback. */
 import { readFileSync, writeFileSync } from 'node:fs'
-import process from 'node:process'
 import { loadConfig } from './config.ts'
 import {
   BRIDGE_HOP_HEADER,
@@ -8,7 +7,6 @@ import {
   ensureBridgeHop,
   isLoopbackHost,
 } from './configsvcHost.ts'
-import { FatalError } from './errors/fatal.ts'
 import { errMessage } from './records.ts'
 
 const CONFIGSVC_SITE_MARKER = '# @CONFIGSVC_SITE@'
@@ -62,11 +60,7 @@ function configsvcSite(
 }
 
 export function caddyfileExit(args: readonly string[], write: (line: string) => void): number {
-  const [template, out] = args
-  if (template === undefined || out === undefined) {
-    process.stderr.write('engined: --caddyfile needs TEMPLATE and OUT\n')
-    return FatalError.USAGE_EXIT_CODE
-  }
+  const [template, out] = args as [string, string]
   writeFileSync(out, renderCaddyfile(readFileSync(template, 'utf8'), configsvcSite(write)))
   return 0
 }
