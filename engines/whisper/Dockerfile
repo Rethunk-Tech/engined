@@ -24,7 +24,7 @@
 # too: `whisper-server --help` on this image lists every flag the command
 # below already passes (--vad, -vm, --request-path, --inference-path, -fa,
 # -t, --no-timestamps) -- this is a backend swap, not a flag migration.
-FROM ghcr.io/ggml-org/whisper.cpp:main-vulkan@sha256:e276be2bb5a7e6bfc8a072d065064fd6ddcb50374df236b161a603fc195213a1
+FROM ghcr.io/ggml-org/whisper.cpp:main-vulkan@sha256:64a757ea75d9814c913351d0015347112747f2b631410341583079e9c0d3d259
 # ENV as well as EXPOSE, because the two readers of this port arrive by
 # different routes: docker.ts reads EXPOSE off the built image, while
 # whisper_app.py is bind-mounted through {spec_dir} and never rebuilt, so a
