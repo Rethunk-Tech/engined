@@ -526,9 +526,9 @@ comfyui-embedded-docs==0.5.18 \
     --hash=sha256:1d300843a8f23a9641a7341bf5cc3111ae391d8c820bc065e37458e6844f35b1 \
     --hash=sha256:654cd287f30b52b460d7bffb4c4de4d6720f679aeee0b1ce1a7f468bf251ede9
     # via -r requirements.in
-comfyui-frontend-package==1.60.2 \
-    --hash=sha256:25dd24b1f54026a5c0de6881c4756fd03973490d4b143de19425e5a9f4db8ec7 \
-    --hash=sha256:57cf8caae18d31d17535f1f82b380f2f32d504ae759bc483d487b52e731eef16
+comfyui-frontend-package==1.60.3 \
+    --hash=sha256:382cd7cdc06b13815232e3f644de75f39334e55d3c4e4212682d0e4e68c84786 \
+    --hash=sha256:6921bec7226dd2eae37b3f2ac7036aba4d7d6af26ee348762b30d780e1e33de8
     # via -r requirements.in
 comfyui-workflow-templates==0.11.124 \
     --hash=sha256:2dba2dad94522fd4aedbfd408a3cf66eb249c652a7e411b3e2431910593a30a9 \
@@ -2229,9 +2229,9 @@ tqdm==4.70.1 \
 trampoline==0.1.2 \
     --hash=sha256:36cc9a4ff9811843d177fc0e0740efbd7da39eadfe6e50c9e2937cbc06d899d9
     # via torchsde
-transformers==5.25.0 \
-    --hash=sha256:8ca7a96cc329e5a053c9e770711e73d7bd9d77240ff62049fca6d253965cda52 \
-    --hash=sha256:9120226c6bf170d69abc3029036799bb5d48e552f7127646a529a5c9309812e2
+transformers==5.25.1 \
+    --hash=sha256:2663b9160b61c67dc4d2f37b72686bf1a9266d678632451314ff810b513f0e7c \
+    --hash=sha256:9fa2d4745d7adc0162afcd0a9b520dd8eed3b1e354c44e820c637abc1c0d821c
     # via -r requirements.in
 triton-rocm==3.8.0 \
     --hash=sha256:050527ad1be9736a6f58c7b40b1b7e3682e4ba311734cee528c2bce997504ed8 \
