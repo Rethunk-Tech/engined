@@ -48,14 +48,14 @@ jobs:
           ENGINED_COMMIT="$GITHUB_SHA" bun run build
           stage="engined-$version"
           mkdir "$stage"
-          cp -r dist engines deploy scripts docs "$stage/"
+          cp -R dist engines deploy scripts docs "$stage/"
           # install.sh resolves its paths through src/paths.ts, the one definition.
           cp --parents src/paths.ts src/env.ts "$stage/"
           cp config.example.toml config.schema.json LICENSE README.md HUMANS.md THIRD_PARTY_NOTICES.md "$stage/"
           tar --sort=name --owner=0 --group=0 --numeric-owner \
             --mtime="@$(git log -1 --format=%ct)" -cf - "$stage" | gzip -n >"$stage.tar.gz"
-          tar -tzf "$stage.tar.gz" | grep -q "^$stage/dist/main.js$"
-          tar -tzf "$stage.tar.gz" | grep -q "^$stage/dist/configsvc/ui/index.html$"
+          grep -q "^$stage/dist/main.js$" < <(tar -tzf "$stage.tar.gz")
+          grep -q "^$stage/dist/configsvc/ui/index.html$" < <(tar -tzf "$stage.tar.gz")
 
       # Standalone compiled binaries (Debian and Fedora do not package bun); see packaging/deb-rpm/README.md.
       - name: Build the deb and rpm packages
