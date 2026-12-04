@@ -60,7 +60,7 @@ install -Dm0755 /dev/stdin "$arc/bunx" <<'WRAPPER'
 BUN_BE_BUN=1 exec "$(dirname "$(readlink -f "$0")")/engined" x "$@"
 WRAPPER
 install -Dm0644 deploy/Caddyfile.cursor "$arc/Caddyfile.cursor"
-cp -r --no-preserve=ownership engines "$arc/engines"
+cp -R --no-preserve=ownership engines "$arc/engines"
 find "$arc/engines" -name __pycache__ -prune -exec rm -rf {} +
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$mtime" \
   -C "$arc" -cf - . | gzip -n >"$out/engined-linux-${ARCH}.tar.gz"
@@ -72,7 +72,7 @@ install -Dm0755 /dev/stdin "$STAGE/usr/lib/engined/bunx" <<'WRAPPER'
 BUN_BE_BUN=1 exec /usr/bin/engined x "$@"
 WRAPPER
 install -Dm0644 deploy/Caddyfile.cursor "$STAGE/usr/lib/engined/Caddyfile.cursor"
-cp -r --no-preserve=ownership engines "$STAGE/usr/lib/engined/engines"
+cp -R --no-preserve=ownership engines "$STAGE/usr/lib/engined/engines"
 find "$STAGE/usr/lib/engined/engines" -name __pycache__ -prune -exec rm -rf {} +
 
 # install.sh's own renderer, so the units cannot drift from the templates. The binary is its own
@@ -104,7 +104,7 @@ fi
 install -Dm0644 config.example.toml "$STAGE/usr/share/engined/config.example.toml"
 install -Dm0644 config.schema.json "$STAGE/usr/share/engined/config.schema.json"
 install -Dm0644 HUMANS.md "$STAGE/usr/share/doc/engined/HUMANS.md"
-cp -r --no-preserve=ownership docs/. "$STAGE/usr/share/doc/engined/"
+cp -R --no-preserve=ownership docs/. "$STAGE/usr/share/doc/engined/"
 install -Dm0644 LICENSE "$STAGE/usr/share/doc/engined/copyright"
 install -Dm0644 THIRD_PARTY_NOTICES.md "$STAGE/usr/share/doc/engined/THIRD_PARTY_NOTICES.md"
 

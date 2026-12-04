@@ -144,7 +144,7 @@ install_completions() {
 # when the directory is missing from the fpath zsh would start with.
 zsh_fpath_hint() {
   command -v zsh >/dev/null || return 0
-  zsh -c 'print -l $fpath' 2>/dev/null | grep -qxF "$1" && return 0
+  grep -qxF "$1" < <(zsh -c 'print -l $fpath' 2>/dev/null) && return 0
   echo "install.sh: zsh completion needs 'fpath+=($1)' before compinit in ~/.zshrc" >&2
 }
 
@@ -201,7 +201,7 @@ main() {
   # is ~90 GB that no download step would replace.
   find "$INSTALL_DIR" -maxdepth 1 -type f \( -name 'index-*.js' -o -name 'index-*.css' \) -delete
   rm -rf "${INSTALL_DIR:?}/configsvc"
-  cp -r "$REPO_ROOT/dist/." "$INSTALL_DIR/"
+  cp -R "$REPO_ROOT/dist/." "$INSTALL_DIR/"
   rsync -a --delete "$REPO_ROOT/engines/" "$INSTALL_DIR/engines/"
 
   local data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
