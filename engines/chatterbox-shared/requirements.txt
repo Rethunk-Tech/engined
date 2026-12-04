@@ -342,9 +342,9 @@ einops==0.8.2 \
     # via
     #   conformer
     #   s3tokenizer
-fastapi==0.165.0 \
-    --hash=sha256:896f48462042bb4f162147eb8fac7e858753dc1f486765709baf105d70e4fc5b \
-    --hash=sha256:dd94d4128319c1e1d50535ab023ab698f850a4d2822f0e181747b46f4ff3c0ab
+fastapi==0.165.1 \
+    --hash=sha256:67064692e45839910709f7d39e1ebaafcc7af022e3b2e1d3a80eea6baceb3c8b \
+    --hash=sha256:d8c10e536963d61a40379cc9e7e3dc677b4be27061aa4c8b5332dea7ec30c4a8
     # via -r requirements.in
 filelock==4.3.2 \
     --hash=sha256:02a8801bc6b2a80921bf3d7895c63084d53bae2a3c86783adce5ae2b89a1825b \
@@ -386,9 +386,9 @@ hf-xet==1.8.0 \
     --hash=sha256:e00d8f60170cd3dd55d98306e41dbaf28b27ff1bcfefbfa84279d197221be83e \
     --hash=sha256:f42940869572dc2b05dfe06f4cc398c6291503e086ddc4eddfb7a6ab9409ad01
     # via huggingface-hub
-httpcore2==2.17.0 \
-    --hash=sha256:72e3674317e5d6bdfc4ca5ea52e4b05302b0b185f95eecfb7dd9399230c51a6f \
-    --hash=sha256:cf652b1f8e892ada4ab189b395c444ca3afbea4cb9a05f9a8359431228c0d040
+httpcore2==2.17.1 \
+    --hash=sha256:5bc23de02364943da9b1171a554a25f2ff318fca4c8812c0d1bd42890e47e8b0 \
+    --hash=sha256:b2c2d4eea12e99def2ff6df2b3c79db51a443af605ba05aff597dea495a0a5f8
     # via httpx2
 httptools==0.9.0 \
     --hash=sha256:02bc5b3dcb6394b9d825fd62a7bfa0b2943063a3c89abc4492ad45e334a20eb5 \
@@ -510,9 +510,9 @@ httptools==0.9.0 \
     --hash=sha256:f9ccc9884241efceb4547a92955d128574c864681f11b7ea3ecbde295fafbe8b \
     --hash=sha256:fc1a4f9d18d32a6e0a0a0a382986a60a2126f5144dd08715be7adb8df18e8a46
     # via uvicorn
-httpx2==2.17.0 \
-    --hash=sha256:4345a932391496a082b65929f72260dbc9ce5cd2d21bcb28d00f0569935a6eb1 \
-    --hash=sha256:807d9eb393c8d8c20accf33a6a596343dfda6c7cdbcb972ed4163c900dcdf89f
+httpx2==2.17.1 \
+    --hash=sha256:8bfe9522275b4ba60161493b4cd22d2c397ad31e52e99a594c46c91a519beae6 \
+    --hash=sha256:8d5130ce59b9fd78e1ee0c5bee4fe738ada7968897580e1037b7f68aba064dd3
     # via huggingface-hub
 huggingface-hub==2.5.0 \
     --hash=sha256:6ad8a9ea6f7e7b193f16cd94616cd2291fcde073bd20c28a73b567bfcc2ed94d \
@@ -526,9 +526,9 @@ identify==2.6.20 \
     --hash=sha256:6a16b69b93187244e0548cbfd25b3e4a6f9a7a2ad784625c3bec2b8d27b81aaa \
     --hash=sha256:ad729860a923858d26917c2f4fb0a1d83d27a75b1e090c06440c573f048f3285
     # via pre-commit
-idna==3.20 \
-    --hash=sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 \
-    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+idna==3.21 \
+    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
+    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
     # via
     #   anyio
     #   httpx2
@@ -2038,9 +2038,9 @@ tqdm==4.70.1 \
     #   huggingface-hub
     #   s3tokenizer
     #   transformers
-transformers==5.25.1 \
-    --hash=sha256:2663b9160b61c67dc4d2f37b72686bf1a9266d678632451314ff810b513f0e7c \
-    --hash=sha256:9fa2d4745d7adc0162afcd0a9b520dd8eed3b1e354c44e820c637abc1c0d821c
+transformers==5.26.0 \
+    --hash=sha256:0465a77e99685ac4770c6d5d1eb259556378f3a48ad9a59726e4dd148d65d666 \
+    --hash=sha256:2d004b7a9b721d2ce91cacdedc938215cdf5627a1cb4bf86a0e9c3d314a62dd1
     # via -r requirements.in
 triton-rocm==3.8.0 \
     --hash=sha256:050527ad1be9736a6f58c7b40b1b7e3682e4ba311734cee528c2bce997504ed8 \

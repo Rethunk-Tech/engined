@@ -495,12 +495,12 @@ click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via huggingface-hub
-comfy-aimdo==0.6.1 \
-    --hash=sha256:6b4c1e4ac014c95eb40b7bbd0ee4e7efe0a55ec1c6ea7c40a80cc9a15bec6f79 \
-    --hash=sha256:8ba72f76febc69134817c02b8fb2716e94dc0301560469ae03e1807ba35eddf6 \
-    --hash=sha256:9d5b1a82751d97648c87faedc65898fad8ab5cbc39448210791e933bef469892 \
-    --hash=sha256:9fb0985542026cb88faa988d6d096479f19664198389a6c4b91861fd9b999e32 \
-    --hash=sha256:f41eb142a360cd7f4b8c01bcdf228c4fe11bc0a13782e593c2efc2e9958254b1
+comfy-aimdo==0.6.2 \
+    --hash=sha256:314fe640408f487c430e11ecb77adea7ec587cf19166a6e8e5de50da90aa0a3d \
+    --hash=sha256:57a56b334c269f9caada16317d464654b961f8f0b3d5e3216c30041f824d8829 \
+    --hash=sha256:7b513031392b0d94d3f7802d7fb1154b8444db84bbe895801fd40a025ccac7d5 \
+    --hash=sha256:912ad7a9a3548ac1dbd7717563d1b752afefa60a22f2680b82a21f5a7de66e60 \
+    --hash=sha256:b8ac500fd6fabfb952587888f4274f3a9e59028857b4d0d3680908bd1a3b97d6
     # via -r requirements.in
 comfy-angle==0.1.1 \
     --hash=sha256:3d2fcab9386ebbb5653d66696fa8bcad329c1d1852ea4b61f286ea99485a840a \
@@ -526,21 +526,21 @@ comfyui-embedded-docs==0.5.18 \
     --hash=sha256:1d300843a8f23a9641a7341bf5cc3111ae391d8c820bc065e37458e6844f35b1 \
     --hash=sha256:654cd287f30b52b460d7bffb4c4de4d6720f679aeee0b1ce1a7f468bf251ede9
     # via -r requirements.in
-comfyui-frontend-package==1.60.3 \
-    --hash=sha256:382cd7cdc06b13815232e3f644de75f39334e55d3c4e4212682d0e4e68c84786 \
-    --hash=sha256:6921bec7226dd2eae37b3f2ac7036aba4d7d6af26ee348762b30d780e1e33de8
+comfyui-frontend-package==1.61.13 \
+    --hash=sha256:89bff2581d4b7332a64b62bbd32927e4a9ed9b812f85627d8e36fa26b53e40d3 \
+    --hash=sha256:e6dbc1bb480caba6110205e90026a0a34dc36a5f164b63de7aa3894dbeaec321
     # via -r requirements.in
-comfyui-workflow-templates==0.11.124 \
-    --hash=sha256:2dba2dad94522fd4aedbfd408a3cf66eb249c652a7e411b3e2431910593a30a9 \
-    --hash=sha256:686d92e5aa34c8c12176c7f51f2a8a1398204d11e6ef021c4078b2667e424c4b
+comfyui-workflow-templates==0.11.125 \
+    --hash=sha256:262427ee087c02865dda4afb82595fbd4647acb4ef05709a4c6b4d00979efa69 \
+    --hash=sha256:7199b33f9910332f95824adc2862d9f366b8765f9c5236f92875043a751755ed
     # via -r requirements.in
-comfyui-workflow-templates-core==0.3.414 \
-    --hash=sha256:8f552ece72aff0494128383ae610c8114188ad585679462bac681141df15d00a \
-    --hash=sha256:c08b6fa383773fdba6daa52229b260faf81f47570a86b0b9619224e971008c2d
+comfyui-workflow-templates-core==0.3.415 \
+    --hash=sha256:8cf5e60689214e358d93698f3399f5f353ef75a26b4e8507c7a2af8d1350fdd4 \
+    --hash=sha256:ee9a4e4552437a8f9c301b6c459d7b62f6b424cf17af99f82caf934f27509c88
     # via comfyui-workflow-templates
-comfyui-workflow-templates-json==0.1.149 \
-    --hash=sha256:0aa190688b34c6f3519f2a0625294621bd1ceb464d397f4a08ca0ded4eb243e9 \
-    --hash=sha256:71bf2f32a61c3f2b66c735d7ab760cf4fa1c0ae2959b0b2eef352afe2278fd11
+comfyui-workflow-templates-json==0.1.150 \
+    --hash=sha256:11546583d26a828226f75fadf6184b209cef5f68ea78ed6b41a8e171cbffd5a4 \
+    --hash=sha256:c8ebabcc734c8ec1860b078f0595488f27d9d6763f9d3b3141a8c05c597f515d
     # via comfyui-workflow-templates
 comfyui-workflow-templates-media-api==0.3.84 \
     --hash=sha256:6bd5c496e368e5e40dd87dfe25f066e24d57f3602888ba3df80013a88d060259 \
@@ -554,9 +554,9 @@ comfyui-workflow-templates-media-assets-02==0.1.36 \
     --hash=sha256:2ddacdd76e2adec35c0a5c3b4aa009e827bd6892b2f3e8a61d28e2a9874f08c8 \
     --hash=sha256:6ff018884bfe061ffe58f14a4630aa32320085e9c8106530b4fa8424797a984c
     # via comfyui-workflow-templates
-comfyui-workflow-templates-media-assets-03==0.1.7 \
-    --hash=sha256:8a88ef4cb2017ea7bb891cea92f06cd94d7c9c9d09bae490066cadbed51fb957 \
-    --hash=sha256:eda48c6540751256277528068a87d9171afc8cb42387ec1a809170cb6d3b32f1
+comfyui-workflow-templates-media-assets-03==0.1.8 \
+    --hash=sha256:787dafde9fc5d7e06d9a28789d4eaf894ecb33bbd841a21f4d057657b3c32ee4 \
+    --hash=sha256:9a73094c67a605d42aff1654920d3b7d4c7e4a6319194730e6389b1245158382
     # via comfyui-workflow-templates
 comfyui-workflow-templates-media-image==0.3.160 \
     --hash=sha256:88dcf749302c6a12f5b803dfb46724b4c8acc31d1117cecff51672d9bd85eb18 \
@@ -746,13 +746,13 @@ hf-xet==1.8.0 \
     --hash=sha256:e00d8f60170cd3dd55d98306e41dbaf28b27ff1bcfefbfa84279d197221be83e \
     --hash=sha256:f42940869572dc2b05dfe06f4cc398c6291503e086ddc4eddfb7a6ab9409ad01
     # via huggingface-hub
-httpcore2==2.17.0 \
-    --hash=sha256:72e3674317e5d6bdfc4ca5ea52e4b05302b0b185f95eecfb7dd9399230c51a6f \
-    --hash=sha256:cf652b1f8e892ada4ab189b395c444ca3afbea4cb9a05f9a8359431228c0d040
+httpcore2==2.17.1 \
+    --hash=sha256:5bc23de02364943da9b1171a554a25f2ff318fca4c8812c0d1bd42890e47e8b0 \
+    --hash=sha256:b2c2d4eea12e99def2ff6df2b3c79db51a443af605ba05aff597dea495a0a5f8
     # via httpx2
-httpx2==2.17.0 \
-    --hash=sha256:4345a932391496a082b65929f72260dbc9ce5cd2d21bcb28d00f0569935a6eb1 \
-    --hash=sha256:807d9eb393c8d8c20accf33a6a596343dfda6c7cdbcb972ed4163c900dcdf89f
+httpx2==2.17.1 \
+    --hash=sha256:8bfe9522275b4ba60161493b4cd22d2c397ad31e52e99a594c46c91a519beae6 \
+    --hash=sha256:8d5130ce59b9fd78e1ee0c5bee4fe738ada7968897580e1037b7f68aba064dd3
     # via huggingface-hub
 huggingface-hub==2.5.0 \
     --hash=sha256:6ad8a9ea6f7e7b193f16cd94616cd2291fcde073bd20c28a73b567bfcc2ed94d \
@@ -761,9 +761,9 @@ huggingface-hub==2.5.0 \
     #   kernels
     #   tokenizers
     #   transformers
-idna==3.20 \
-    --hash=sha256:a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44 \
-    --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+idna==3.21 \
+    --hash=sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb \
+    --hash=sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7
     # via
     #   anyio
     #   httpx2
@@ -1696,9 +1696,9 @@ pydantic-core==2.50.5 \
     --hash=sha256:fa66340c6d3e08a276803812e7665312dfc75dd24eedfa8e09f18a0f8e3e0e8f \
     --hash=sha256:feb8c87dbc4684777ddafbf37c922d9e2748272ba61e362ebf85db73ebda6234
     # via pydantic
-pydantic-settings==2.16.3 \
-    --hash=sha256:10e36f616623ebb586c05ca3d3cd22927146869db413d4f14c20c514442a1337 \
-    --hash=sha256:d1db16a2d34006323a1b42c0640898da58adfbad7ec30baaa9e2b18aafc08999
+pydantic-settings==2.16.4 \
+    --hash=sha256:4847e7bee4579e8cc3c74beb22e462807270811e6aaadb4d07271a481e9daa75 \
+    --hash=sha256:673acf91cd87e608bdebb9fe45796ba643714357299f9484642d5601b145b508
     # via -r requirements.in
 pygments==2.21.0 \
     --hash=sha256:2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9 \
@@ -2229,9 +2229,9 @@ tqdm==4.70.1 \
 trampoline==0.1.2 \
     --hash=sha256:36cc9a4ff9811843d177fc0e0740efbd7da39eadfe6e50c9e2937cbc06d899d9
     # via torchsde
-transformers==5.25.1 \
-    --hash=sha256:2663b9160b61c67dc4d2f37b72686bf1a9266d678632451314ff810b513f0e7c \
-    --hash=sha256:9fa2d4745d7adc0162afcd0a9b520dd8eed3b1e354c44e820c637abc1c0d821c
+transformers==5.26.0 \
+    --hash=sha256:0465a77e99685ac4770c6d5d1eb259556378f3a48ad9a59726e4dd148d65d666 \
+    --hash=sha256:2d004b7a9b721d2ce91cacdedc938215cdf5627a1cb4bf86a0e9c3d314a62dd1
     # via -r requirements.in
 triton-rocm==3.8.0 \
     --hash=sha256:050527ad1be9736a6f58c7b40b1b7e3682e4ba311734cee528c2bce997504ed8 \
