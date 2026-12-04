@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- The AUR, deb and rpm packaging scripts, the install script and the release workflows copy with `cp -R` instead of `cp -r`, which shellcheck 0.12 flags.
+- Python engine requirements (comfy, kokoro, piper), the llama and whisper image pins and the Node dependencies move to their newest releases.
+
 ## 0.3.7 - 2026-11-27
 
 - The agentic probe keeps its scratch directories under `~/.cursor/worktrees`, so its re-proof can write inside the unit's sandbox.
