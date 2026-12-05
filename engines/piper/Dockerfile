@@ -30,7 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # unversioned `python3` is what makes both stages agree: they share one FROM
 # tag, so naming a minor version here turns the next base bump into a build
 # that fails on a path that no longer exists.
-COPY --from=ghcr.io/astral-sh/uv:0.12.19@sha256:04d046b13e60d6bcec73cbc5e1cad25d680dea90c8573340950a0ac2d1aef424 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
 RUN uv venv --seed --python /usr/local/bin/python3 /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
 
