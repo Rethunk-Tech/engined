@@ -14,9 +14,9 @@ gitleaks, and the pre-push hook runs `bun install --frozen-lockfile && gate`.
 
 1. Make a change under `src/` (or an `engines/<id>/` spec or Dockerfile).
 2. Run [`gate`](https://github.com/Rethunk-Tech/rethunk-gate-cli) before
-   committing. It is build, typecheck, lint, test, actionlint and shellcheck.
+   committing; `gate --list` shows the steps.
    `bun run ci` is the four bun tasks through turbo. The pre-push hook runs
-   `gate` after a frozen-lockfile install. CI runs the same six steps.
+   `gate` after a frozen-lockfile install. CI runs the same steps minus the e2e gate.
 3. Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, ...).
 4. Open a PR against `main` using the PR template.
 

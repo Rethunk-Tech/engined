@@ -183,6 +183,5 @@ The only install is the user unit from `scripts/install.sh`: it rebundles from H
 
 ## Gate budget
 
-`gate` auto-detects the six steps CI runs (build, typecheck, lint with knip, actionlint, shellcheck,
-`bun test src`); only CI's bubblewrap install and `test:local` are not local. `bun test src --parallel=8 --randomize` overlaps the suite's idle timer waits, and
+`gate --list` shows the steps `gate` auto-detects from CI; only CI's bubblewrap install and `test:local` are not local. `bun test src --parallel=8 --randomize` overlaps the suite's idle timer waits, and
 `cursorModels.test.ts` is self-contained so randomised order does not collide on ports, dirs or env.
