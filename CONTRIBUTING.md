@@ -22,7 +22,7 @@ gitleaks, and the pre-push hook runs `bun install --frozen-lockfile && gate`.
 
 ## Testing
 
-Three tiers plus an opt-in browser smoke, described in
+Two tiers plus an opt-in browser smoke, described in
 [AGENTS.md](AGENTS.md#testing): unit tests under `src/*.test.ts` that need
 nothing installed and run in `gate`, the pre-push hook and CI; a local tier
 under `test/local/*.test.ts` that needs real containers and never runs in CI;

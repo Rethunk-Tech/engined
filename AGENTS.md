@@ -12,7 +12,7 @@ traps live beside the code they govern.
 
 ## Testing
 
-Three tiers, and one opt-in browser smoke:
+Two tiers, and one opt-in browser smoke:
 
 - `src/*.test.ts` — CI: parse, dispatch, chain-advance, provenance against a
   fake upstream. Nothing installed.
