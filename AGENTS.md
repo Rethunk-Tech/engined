@@ -181,7 +181,7 @@ maitre and earshot already run on engined: check a change to a verb they use aga
 
 The only install is the user unit from `scripts/install.sh`: it rebundles from HEAD and restarts, so rerunning it is the update. `systemctl --user reload engined` re-reads config. `commit` on `GET /engined/v1/engines` reports the running build; it matches HEAD after a deploy.
 
-## Gate budget
+## Gate
 
 `gate --list` shows the steps `gate` auto-detects from CI; only CI's bubblewrap install and `test:local` are not local. `bun test src --parallel=8 --randomize` overlaps the suite's idle timer waits, and
 `cursorModels.test.ts` is self-contained so randomised order does not collide on ports, dirs or env.
