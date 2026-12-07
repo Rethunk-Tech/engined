@@ -4,7 +4,7 @@
 # run a newer torch on purpose for ROCm 7.2/gfx1151). These are its actual
 # runtime deps, and gradio is left out (its own demo UI, unused -- we only
 # call the library API via app.py). Compile with `uv pip compile
-# --generate-hashes --no-emit-package resemble-perth requirements.in -o requirements.txt`;
+# --generate-hashes --no-emit-package resemble-perth --no-emit-package torch --no-emit-package torchaudio --no-emit-package torchvision --no-emit-package triton-rocm requirements.in -o requirements.txt`;
 # uv.toml supplies the target.
 torch
 torchaudio

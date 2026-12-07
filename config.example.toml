@@ -552,8 +552,9 @@ idle_stop_seconds = 1800
 # or the named volume not yet populated) pays real JIT-compile time for it.
 ready_timeout_s = 120
 # GPU access comes from the spec; set these to replace it. Empty lists mean none,
-# for a box with no ROCm GPU (also build the image with
-# `--build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu`).
+# for a box with no GPU (build the image with `--build-arg TORCH_BACKEND=cpu`).
+# An NVIDIA card takes `--build-arg TORCH_BACKEND=cu130` and, through the NVIDIA
+# Container Toolkit's CDI, devices = ["nvidia.com/gpu=all"] with group_add = [].
 # devices = []
 # group_add = []
 # Container environment, merged over the spec's. kokoro reads these two: a

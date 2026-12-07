@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The AUR, deb and rpm packaging scripts, the install script and the release workflows copy with `cp -R` instead of `cp -r`, which shellcheck 0.12 flags.
+- The torch images (comfy, kokoro, both chatterbox engines) share one torch layer and keep only gfx1151 kernels, which takes the four from about 98 GB on disk to 43 GB. `--build-arg GPU_TARGETS=all` keeps every AMD architecture, and `TORCH_BACKEND=cu130` or `cpu` builds for NVIDIA or no GPU, replacing `TORCH_INDEX`, which the hash-locked requirements had already broken.
 - Python engine requirements (comfy, kokoro, piper), the llama and whisper image pins and the Node dependencies move to their newest releases.
 
 ## 0.3.7 - 2026-11-27

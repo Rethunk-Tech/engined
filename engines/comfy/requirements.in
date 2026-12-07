@@ -1,4 +1,4 @@
-# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend rocm7.2 requirements.in -o requirements.txt
+# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend rocm7.2 --no-emit-package torch --no-emit-package torchaudio --no-emit-package torchvision --no-emit-package triton-rocm requirements.in -o requirements.txt
 # Below the torch pins is ComfyUI's own requirements.txt at the Dockerfile's
 # COMFYUI_COMMIT, minus its CUDA torch lines; re-derive it when that commit moves.
 torch==2.14.1

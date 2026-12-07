@@ -1,0 +1,4 @@
+# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend rocm7.2 requirements.in -o requirements.txt
+torch==2.14.1
+torchaudio==2.11.0
+torchvision==0.29.1

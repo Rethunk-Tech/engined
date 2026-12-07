@@ -95,6 +95,12 @@ missing image names as its fix -- which stays one runnable command:
 
 Each image still builds from its own context and reads nothing of the other's.
 
+`engines/torch/` is not an engine. It holds one torch lock per backend and the
+script that strips kernels for GPUs other than gfx1151, and every torch image
+reads it as its `torch` context. Their `torch-venv` stages are the same text,
+which is the only reason docker stores the venv once; `src/enginePins.test.ts`
+fails when one drifts.
+
 Spec-shipped details that fail silently when dropped (Comfy preview method,
 kokoro entrypoint, whisper `--inference-path`, an agent's `agent` id) belong
 in spec, not operator config. Tunables go in `[engine.args]` / `[route.args]`;

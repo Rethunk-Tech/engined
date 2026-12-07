@@ -8,43 +8,47 @@
 # context named in that spec dir's `build-contexts`; app.py comes from the
 # spec dir itself.
 #
-# Verified against the fleet chatterbox image (read-only
-# fleet access, not a summary). Two-stage, same pattern as docker/comfyui:
-# minimal rocm/dev-ubuntu-24.04 (not rocm/pytorch or "-complete" -- the
-# official PyTorch ROCm wheel already bundles MIOpen/rocBLAS/etc., so a base
-# that also ships those just duplicates them). Build tools never reach the
-# runtime image. The wrapper is a FastAPI app speaking the
-# NDJSON /v1/tts contract src/audio.ts translates -- the upstream devnen repo
-# has no compatible HTTP surface of its own.
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS builder
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Fleet standard is developing and running on 3.14, and chatterbox carries
-# no Requires-Python ceiling forcing a lower one -- but `uv python install`
-# puts the interpreter under /root/.local/share/uv/, outside /opt/venv, and
-# the runtime stage below copies only /opt/venv. That leaves the venv's
-# python symlink dangling: the build exports clean and every container dies
-# instantly on `exec /opt/venv/bin/uvicorn: no such file or directory`, an
-# error naming the script rather than the interpreter its shebang can't
-# reach (this is the same failure kokoro's Dockerfile hit and fixed the same
-# way). Building on the base image's own python3.12 instead -- present in
-# both stages, no second interpreter tree to carry across the copy -- costs
-# nothing here: the known-working chatterbox image in the fleet already runs
-# on this exact base's system python3, confirming 3.12 resolves every wheel
-# this build needs.
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /uvx /usr/local/bin/
-RUN uv venv --seed --python /usr/bin/python3.12 /opt/venv
+# Verified against the fleet chatterbox image (read-only fleet access, not a
+# summary). The wrapper is a FastAPI app speaking the NDJSON /v1/tts contract
+# src/audio.ts translates; the upstream devnen repo has no compatible HTTP
+# surface of its own. Past the shared torch-venv, deps holds everything the
+# runtime runs, bake fetches the weights on top of it, and the image is deps
+# plus the baked cache. No build tools enter it: every locked package is a
+# wheel, and the two tarballs below are pure Python.
+#
+# The torch-venv stage is the same text in every torch image (kokoro, comfy, the
+# chatterbox pair) and reads only the `torch` build context, so BuildKit's cache
+# hands each build the same layer and docker stores the venv once. Change all
+# copies together, or each image grows its own copy back. The ROCm torch wheel
+# bundles MIOpen, rocBLAS and friends, so the dev base adds no second copy.
+#
+# TORCH_BACKEND picks the lock in engines/torch/ and the index serving it:
+# rocm7.2 (default), cu130 for an NVIDIA card, cpu for neither. GPU_TARGETS
+# names the gfx architectures whose kernels stay (Strix Halo is gfx1151);
+# `all` keeps the wheel whole, about 6.6 GB more.
+FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS torch-venv
+# The venv sits on the base's own python3.12 rather than a uv-managed one: uv
+# installs its interpreter under /root/.local/share/uv/, and an image that
+# leaves that behind boots to `exec /opt/venv/bin/uvicorn: no such file or
+# directory`, naming the script rather than the interpreter it cannot reach.
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af,source=/uv,target=/usr/local/bin/uv \
+    uv venv --seed --python /usr/bin/python3.12 /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
-COPY --from=shared requirements.txt /tmp/requirements.txt
-# requirements.txt pins the PyTorch packages to their ROCm 7.2 builds (uv.toml),
-# which only this index carries.
-# `--build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu` builds a CPU image.
-ARG TORCH_INDEX=https://download.pytorch.org/whl/rocm7.2
-RUN pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt \
-      --extra-index-url ${TORCH_INDEX}
+ARG TORCH_BACKEND=rocm7.2
+ARG GPU_TARGETS=gfx1151
+RUN --mount=from=torch,target=/torch \
+    pip install --no-cache-dir --require-hashes --no-deps \
+      -r /torch/${TORCH_BACKEND}/requirements.txt \
+      --extra-index-url https://download.pytorch.org/whl/${TORCH_BACKEND} \
+ && python3 /torch/strip_gpu_targets.py /opt/venv/lib/python3.12/site-packages/torch ${GPU_TARGETS}
+
+FROM torch-venv AS deps
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+# requirements.txt is hash-locked from requirements.in (uv.toml carries the
+# target), torch's own packages left to the torch-venv stage.
+RUN --mount=from=shared,source=requirements.txt,target=/tmp/requirements.txt \
+    pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt
 # Git VCS URLs cannot carry --hash, so these two land as commit tarballs
 # pinned by ADD --checksum; pip then re-checks the same hash via --require-hashes.
 # Perth's own deps are hash-locked in requirements.txt.
@@ -82,6 +86,11 @@ RUN sed -i \
     's/utt_embeds = self\.inference(mels\.to(self\.device),/utt_embeds = self.inference(mels.to(self.device).float(),/' \
     /opt/venv/lib/python3.*/site-packages/chatterbox/models/voice_encoder/voice_encoder.py
 
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libsndfile1 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM deps AS bake
 # Bakes the model weights into this layer under HF_HOME so the running
 # container needs no download, no volume and no [[artifact]] -- same
 # no-runtime-download posture docker/README.md documents for this image, and
@@ -129,14 +138,8 @@ RUN python3 -c "from torchaudio.pipelines import MMS_FA; MMS_FA.get_model()"
 ENV PKUSEG_HOME=/app/hf_cache/pkuseg
 RUN python3 -c "from spacy_pkuseg import pkuseg; pkuseg()"
 
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054
+FROM deps
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libsndfile1 ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
 ENV HF_HOME=/app/hf_cache
 ENV TORCH_HOME=/app/hf_cache/torch
 # MIOpen's default kernel search picks a GemmFwdRest fallback for the vocoder's
@@ -146,10 +149,8 @@ ENV TORCH_HOME=/app/hf_cache/torch
 # win -- and vocoding dominates wall time, making it the single largest lever
 # on either engine. Figures: docs/engines.md.
 ENV MIOPEN_FIND_MODE=FAST
-ENV PATH="/opt/venv/bin:${PATH}"
 
-COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /app/hf_cache /app/hf_cache
+COPY --from=bake /app/hf_cache /app/hf_cache
 # The container runs on a network that reaches nothing (docs/security-model.md), so
 # the hub is never asked. Offline, huggingface_hub resolves the `main` that
 # from_pretrained asks for through refs/main, which a bake pinned to a commit never

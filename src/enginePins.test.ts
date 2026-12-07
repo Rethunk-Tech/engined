@@ -69,13 +69,18 @@ describe('engine Dockerfiles pin every build input', () => {
       expect(joined).not.toMatch(/huggingface\.co\/\S+\/resolve\/main\//)
       expect(joined).not.toMatch(/git clone --branch /)
 
+      const stages = new Set(
+        lines.flatMap((line) => line.match(/^FROM\s+\S+\s+AS\s+(\S+)/i)?.[1] ?? []),
+      )
       const unpinned = lines.filter((line) => {
         const from = copyFromSource(line)
         const floatingCopy =
           from !== undefined &&
           !isStageOrContext(from) &&
           (!TAG_DIGEST.test(from) || /:latest(?:@|$)/.test(from))
-        const unpinnedFrom = /^FROM\s+/.test(line.trim()) && !TAG_DIGEST.test(line)
+        const fromImage = line.trim().match(/^FROM\s+(\S+)/)?.[1]
+        const unpinnedFrom =
+          fromImage !== undefined && !stages.has(fromImage) && !TAG_DIGEST.test(line)
         const unpinnedGit = line.includes('git+') && !GIT_SHA.test(line)
         const torchInstall =
           /pip install/.test(line) &&
@@ -87,5 +92,21 @@ describe('engine Dockerfiles pin every build input', () => {
       })
       expect(unpinned).toEqual([])
     })
+  }
+})
+
+test('every torch image carries the same torch-venv stage, so docker stores that layer once', () => {
+  const stage = (file: string) =>
+    readFileSync(file, 'utf8').match(
+      /^# The torch-venv stage[\s\S]*?strip_gpu_targets\.py[^\n]*$/m,
+    )?.[0]
+  const torchImages = dockerfiles(ENGINES).filter((f) =>
+    readFileSync(f, 'utf8').includes(' AS torch-venv'),
+  )
+  expect(torchImages.length).toBe(3)
+  const [first, ...rest] = torchImages.map(stage)
+  expect(first).toBeDefined()
+  for (const other of rest) {
+    expect(other).toBe(first)
   }
 })

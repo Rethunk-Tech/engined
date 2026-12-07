@@ -1,46 +1,44 @@
-# Verified against the fleet ComfyUI image (read-only fleet
-# access, not a summary). Two-stage, restored from the prior single-stage
-# reconstruction now that the runtime copy can be confirmed correct: the
-# runtime stage needs exactly /opt/venv (the ROCm PyTorch install) and
-# /opt/comfyui (the cloned checkout plus its installed deps, since pip
-# installs into the venv the checkout is built alongside) -- both self
-# contained, no other build-only state leaks into ComfyUI's own imports.
+# Verified against the fleet ComfyUI image (read-only fleet access, not a
+# summary). ComfyUI needs only the shared torch venv, its own wheels on top,
+# and the checkout; every package in its lock is a wheel, so no build tools
+# enter the image. Native gfx1151 detection, no HSA_OVERRIDE_GFX_VERSION.
 #
-# rocm/dev-ubuntu-24.04:7.2.4, not rocm/pytorch or the "-complete" tag: the
-# official PyTorch ROCm wheel is self-contained (bundles its own
-# MIOpen/rocBLAS/rocRAND/etc.), so a base that also ships those duplicates
-# them for no benefit. The pytorch image is roughly twice the size and
-# both correctly detect gfx1151. Native
-# gfx1151 detection -- no HSA_OVERRIDE_GFX_VERSION anywhere in the fleet's
-# ROCm images, here included.
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS builder
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      python3-venv python3-dev build-essential git ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN python3 -m venv /opt/venv
+# The torch-venv stage is the same text in every torch image (kokoro, comfy, the
+# chatterbox pair) and reads only the `torch` build context, so BuildKit's cache
+# hands each build the same layer and docker stores the venv once. Change all
+# copies together, or each image grows its own copy back. The ROCm torch wheel
+# bundles MIOpen, rocBLAS and friends, so the dev base adds no second copy.
+#
+# TORCH_BACKEND picks the lock in engines/torch/ and the index serving it:
+# rocm7.2 (default), cu130 for an NVIDIA card, cpu for neither. GPU_TARGETS
+# names the gfx architectures whose kernels stay (Strix Halo is gfx1151);
+# `all` keeps the wheel whole, about 6.6 GB more.
+FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS torch-venv
+# The venv sits on the base's own python3.12 rather than a uv-managed one: uv
+# installs its interpreter under /root/.local/share/uv/, and an image that
+# leaves that behind boots to `exec /opt/venv/bin/uvicorn: no such file or
+# directory`, naming the script rather than the interpreter it cannot reach.
+RUN --mount=from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af,source=/uv,target=/usr/local/bin/uv \
+    uv venv --seed --python /usr/bin/python3.12 /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
-# `--build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu` builds a CPU image.
-ARG TORCH_INDEX=https://download.pytorch.org/whl/rocm7.2
-# requirements.txt is hash-locked from requirements.in: the torch trio, pinned
-# to its ROCm 7.2 build (only this index carries it), plus ComfyUI's own deps.
-COPY requirements.txt /tmp/requirements.txt
-RUN pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt \
-      --extra-index-url ${TORCH_INDEX}
+ARG TORCH_BACKEND=rocm7.2
+ARG GPU_TARGETS=gfx1151
+RUN --mount=from=torch,target=/torch \
+    pip install --no-cache-dir --require-hashes --no-deps \
+      -r /torch/${TORCH_BACKEND}/requirements.txt \
+      --extra-index-url https://download.pytorch.org/whl/${TORCH_BACKEND} \
+ && python3 /torch/strip_gpu_targets.py /opt/venv/lib/python3.12/site-packages/torch ${GPU_TARGETS}
 
+FROM torch-venv
+# requirements.txt is hash-locked from requirements.in: ComfyUI's own deps,
+# torch's packages left to the torch-venv stage.
+RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
+    pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt
+
+# BuildKit fetches the commit itself, so the image carries no git and no
+# .git; ComfyUI reads neither at runtime.
 ARG COMFYUI_COMMIT=7a28332047b6af638dc6c7f72ef3481a718769fd
-WORKDIR /opt/comfyui
-RUN git init \
-    && git remote add origin https://github.com/comfyanonymous/ComfyUI.git \
-    && git fetch --depth 1 origin ${COMFYUI_COMMIT} \
-    && git checkout --detach FETCH_HEAD
-
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054
-
-COPY --from=builder /opt/venv /opt/venv
-COPY --from=builder /opt/comfyui /opt/comfyui
-ENV PATH="/opt/venv/bin:${PATH}"
+ADD https://github.com/comfyanonymous/ComfyUI.git#${COMFYUI_COMMIT} /opt/comfyui
 WORKDIR /opt/comfyui
 
 # One spelling of the port: docker.ts derives the container side from EXPOSE
