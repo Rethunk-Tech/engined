@@ -59,9 +59,12 @@ RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
     pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt
 # espeak-ng is misaki's G2P fallback for out-of-dictionary words: an image
 # without it pronounces common words fine and mangles rare ones, silently.
-# libsndfile1 backs soundfile's WAV encode.
+# libsndfile1 backs soundfile's WAV encode. libstdc++-13-dev holds the C++
+# standard headers MIOpen's hiprtc compiles include (instance_norm fails
+# miopenStatusUnknownError without them); it sits here, not in torch-venv, so
+# the shared torch layer is untouched.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      espeak-ng libsndfile1 \
+      espeak-ng libsndfile1 libstdc++-13-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # The container runs on a network that reaches nothing (docs/security-model.md),
