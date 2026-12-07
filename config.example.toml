@@ -511,7 +511,9 @@ model = "composer-2.5"
 [[engine]]
 id = "chatterbox-multi"
 idle_stop_seconds = 1800
-# No models_dir: chatterbox-multi's weights are baked into its image at build time.
+# Weights are fetched into models_dir by POST /engined/v1/engines/chatterbox-multi/obtain;
+# chatterbox-en names the same directory, so the word aligner both use is stored once.
+models_dir = "~/.local/share/engined-models/chatterbox"
 # Cold start to first audio measures ~41s against the 60s default, and that
 # margin is what a sibling engine's GPU load eats first.
 ready_timeout_s = 90
@@ -535,6 +537,7 @@ upstream = "local"
 [[engine]]
 id = "chatterbox-en"
 idle_stop_seconds = 1800
+models_dir = "~/.local/share/engined-models/chatterbox"
 # ~29s cold start; same reasoning as chatterbox-multi above.
 ready_timeout_s = 90
 languages = ["en"]
@@ -546,7 +549,7 @@ upstream = "local"
 [[engine]]
 id = "kokoro"
 idle_stop_seconds = 1800
-# Same posture as the chatterbox engines: weights are image-baked, nothing to mount.
+models_dir = "~/.local/share/engined-models/kokoro"
 # Longer than the 60s default: app.py's decoder bucket warm-up runs before
 # /health can answer (see engines.md), and a cold MIOpen cache (first boot,
 # or the named volume not yet populated) pays real JIT-compile time for it.
@@ -568,7 +571,7 @@ ready_timeout_s = 120
 engine = "kokoro"
 upstream = "local"
 
-# The CPU voice. Same image-baked posture as the two above, and the only
+# The CPU voice, its default voice baked into its image, and the only
 # engine here that asks for no GPU at all -- which is the reason to pick it
 # over kokoro or the chatterbox engines for a voice channel: it speaks while a 25 GB GGUF
 # stays resident, instead of contending with it.

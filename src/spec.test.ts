@@ -160,12 +160,12 @@ describe('shipped specs', () => {
     ['chatterbox-multi', true],
     ['chatterbox-en', true],
   ] as const)('the shipped %s spec declares streaming = %p', (id, streaming) => {
-    expect(loadShipped({ id }).spec.streaming).toBe(streaming)
+    expect(loadShipped({ id, models_dir: '/data/models' }).spec.streaming).toBe(streaming)
   })
 
   test('chatterbox volume path and llama model paths match the container-path constants', () => {
     for (const id of ['chatterbox-en', 'chatterbox-multi'] as const) {
-      const { spec } = loadShipped({ id })
+      const { spec } = loadShipped({ id, models_dir: '/data/models' })
       if (!isContainerSpec(spec)) {
         throw new Error(`${id} spec is not a container`)
       }

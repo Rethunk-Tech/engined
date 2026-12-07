@@ -30,6 +30,7 @@ import {
   route,
   soleProvenanceRecord,
   startFakeUpstream,
+  stockedModelsDir,
   upstream,
 } from './test-support.ts'
 import type { EngineEntry } from './types.ts'
@@ -170,7 +171,7 @@ test('a start refused for a model conflict is a 409, never fetched', async () =>
 })
 
 test('chatterbox-multi spec.toml produces run argv carrying the GPU flags and no all-interfaces publish', () => {
-  const spec = loadSpecFor('chatterbox-multi')
+  const spec = loadSpecFor('chatterbox-multi', stockedModelsDir(TEST_ROOT, 'chatterbox-multi'))
   const argv = buildRunArgs('engined-chatterbox-multi', spec)
 
   expect(argv).toContain('/dev/kfd')
@@ -199,7 +200,7 @@ test('a request against a stopped engine starts it on demand through the real do
     return
   })
   const lifecycle = makeLifecycle(exec)
-  const spec = loadSpecFor('chatterbox-multi')
+  const spec = loadSpecFor('chatterbox-multi', stockedModelsDir(TEST_ROOT, 'chatterbox-multi'))
 
   const result = await handleSpeech({ engine: 'chatterbox-multi', input: 'hello there' }, (id) =>
     lifecycle.start(id, spec, { idleStopSeconds: 60, readyTimeoutS: 1 }),
@@ -528,10 +529,14 @@ test("image present but the model artifact absent: unavailable naming the artifa
 test('a second audio caller is visible as a lease while the first is still in flight', async () => {
   const exec = chatterboxMappedExec(41_000)
   const lifecycle = makeLifecycle(exec)
-  await lifecycle.start('chatterbox-multi', loadSpecFor('chatterbox-multi'), {
-    idleStopSeconds: 60,
-    readyTimeoutS: 1,
-  })
+  await lifecycle.start(
+    'chatterbox-multi',
+    loadSpecFor('chatterbox-multi', stockedModelsDir(TEST_ROOT, 'chatterbox-multi')),
+    {
+      idleStopSeconds: 60,
+      readyTimeoutS: 1,
+    },
+  )
 
   // The engine apps serialize synthesis on one process-wide lock, so a second
   // caller simply waits. Without the lease count nothing outside the container
@@ -815,7 +820,13 @@ function speechDoorContext(opts: { hostPort?: number; upstreamId?: string } = {}
 } {
   const { hostPort = CHATTERBOX_HOST_PORT, upstreamId = 'local' } = opts
   const cfg = config({
-    engines: [engine({ id: 'chatterbox-multi', idle_stop_seconds: 60 })],
+    engines: [
+      engine({
+        id: 'chatterbox-multi',
+        models_dir: stockedModelsDir(TEST_ROOT, 'chatterbox-multi'),
+        idle_stop_seconds: 60,
+      }),
+    ],
     upstreams: [upstream({ id: upstreamId })],
     routes: [route({ engine: 'chatterbox-multi', model: undefined, upstream: upstreamId })],
   })
@@ -837,7 +848,9 @@ function chainDoorContext(ports: Record<string, number>): { ctx: DoorContext; li
     return
   })
   const cfg = config({
-    engines: Object.keys(ports).map((id) => engine({ id, idle_stop_seconds: 60 })),
+    engines: Object.keys(ports).map((id) =>
+      engine({ id, models_dir: stockedModelsDir(TEST_ROOT, id), idle_stop_seconds: 60 }),
+    ),
     upstreams: [upstream()],
     routes: Object.keys(ports).map((id) => route({ engine: id, model: undefined })),
     chains: { 'chain-tts': Object.keys(ports).map((id) => `@/${id}/local`) },

@@ -15,8 +15,31 @@ command = []
 devices = ["/dev/kfd", "/dev/dri"]
 group_add = ["video"]
 security_opt = ["label=disable"]
-# Weights are baked into the image at build time (HF_HOME) -- no [[artifact]]
-# and no model volume, unlike whisper.
+# Weights live in models_dir, not the image, laid out as the Hugging Face cache
+# the container reads offline: the checkpoint's files from weights.sha256, the
+# Cangjie table its tokenizer reads through a second cache nested inside that
+# snapshot, the pkuseg segmenter it builds at load, and the word aligner shared
+# with chatterbox-en (see that spec), stored once when both name one models_dir.
+[[volume]]
+name = "{models_dir}"
+path = "/app/hf_cache"
+read_only = true
+
+[[artifact]]
+path = "/app/hf_cache/hub/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/.engined-complete"
+obtain = "sh {spec_dir}/../torch/fetch-hf.sh {models_dir}/hub ResembleAI/chatterbox 5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18 {spec_dir}/weights.sha256"
+
+[[artifact]]
+path = "/app/hf_cache/hub/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18/.engined-complete"
+obtain = "sh {spec_dir}/../torch/fetch-hf.sh {models_dir}/hub/models--ResembleAI--chatterbox/snapshots/5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18 ResembleAI/chatterbox 5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18 {spec_dir}/cangjie.sha256"
+
+[[artifact]]
+path = "/app/hf_cache/pkuseg/spacy_ontonotes/weights.npz"
+obtain = "sh {spec_dir}/../torch/fetch.sh {models_dir}/pkuseg/spacy_ontonotes.zip b216e7f92de7ae285aeab8feba2faa8ea8216e5995ff6fb3d391cc8356db1bfe https://github.com/explosion/spacy-pkuseg/releases/download/v0.0.26/spacy_ontonotes.zip && python3 -m zipfile -e {models_dir}/pkuseg/spacy_ontonotes.zip {models_dir}/pkuseg/spacy_ontonotes"
+
+[[artifact]]
+path = "/app/hf_cache/torch/hub/checkpoints/model.pt"
+obtain = "sh {spec_dir}/../torch/fetch.sh {models_dir}/torch/hub/checkpoints/model.pt 20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680 https://huggingface.co/selectorrrr/ctc_alignment_mling_uroman/resolve/c13912af40f24d0f910181f141d6f917caf6edcc/model.pt"
 
 [ready]
 path = "/health"

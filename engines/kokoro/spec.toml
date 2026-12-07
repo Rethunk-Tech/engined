@@ -18,8 +18,17 @@ command = []
 devices = ["/dev/kfd", "/dev/dri"]
 group_add = ["video"]
 security_opt = ["label=disable"]
-# Weights are baked into the image at build time (HF_HOME) -- no [[artifact]]
-# and no model volume, same posture as the chatterbox engines.
+# Weights live in models_dir, not the image: the model, its config and every
+# voice pack (KPipeline loads one the first time it is asked for it, and the
+# container has no network), laid out as the Hugging Face cache it reads offline.
+[[volume]]
+name = "{models_dir}"
+path = "/app/hf_cache"
+read_only = true
+
+[[artifact]]
+path = "/app/hf_cache/hub/models--hexgrad--Kokoro-82M/snapshots/f3ff3571791e39611d31c381e3a41a3af07b4987/.engined-complete"
+obtain = "sh {spec_dir}/../torch/fetch-hf.sh {models_dir}/hub hexgrad/Kokoro-82M f3ff3571791e39611d31c381e3a41a3af07b4987 {spec_dir}/weights.sha256"
 
 # Persists MIOpen's on-disk kernel cache (populated by app.py's decoder
 # bucket warm-up on every start) across container recreations. A plain name

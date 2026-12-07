@@ -15,9 +15,25 @@ command = []
 devices = ["/dev/kfd", "/dev/dri"]
 group_add = ["video"]
 security_opt = ["label=disable"]
-# Weights are baked into the image at build time (HF_HOME) -- no [[artifact]]
-# and no model volume, unlike whisper. A different checkpoint from
-# engines/chatterbox-multi: ResembleAI/chatterbox-turbo, not the multilingual model.
+# Weights live in models_dir, not the image, laid out as the Hugging Face cache
+# the container reads offline: the turbo checkpoint (a different one from
+# engines/chatterbox-multi's), every file of it that from_pretrained loads as
+# listed in weights.sha256, and the word aligner chatterbox_app.py places words
+# with. torchaudio would fetch the aligner from dl.fbaipublicfiles.com with no
+# hash check; this copy is byte-identical and pinned. chatterbox-multi can share
+# this models_dir, which stores the aligner once.
+[[volume]]
+name = "{models_dir}"
+path = "/app/hf_cache"
+read_only = true
+
+[[artifact]]
+path = "/app/hf_cache/hub/models--ResembleAI--chatterbox-turbo/snapshots/749d1c1a46eb10492095d68fbcf55691ccf137cd/.engined-complete"
+obtain = "sh {spec_dir}/../torch/fetch-hf.sh {models_dir}/hub ResembleAI/chatterbox-turbo 749d1c1a46eb10492095d68fbcf55691ccf137cd {spec_dir}/weights.sha256"
+
+[[artifact]]
+path = "/app/hf_cache/torch/hub/checkpoints/model.pt"
+obtain = "sh {spec_dir}/../torch/fetch.sh {models_dir}/torch/hub/checkpoints/model.pt 20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680 https://huggingface.co/selectorrrr/ctc_alignment_mling_uroman/resolve/c13912af40f24d0f910181f141d6f917caf6edcc/model.pt"
 #
 # MIOPEN_FIND_MODE=FAST is set in the Dockerfile rather than here, because
 # `env` in a spec is an allowlist of host variables to forward, not a place to

@@ -20,9 +20,9 @@ image until it is removed, and `scripts/install.sh` redeploys the daemon
 only, never engine images. Rebuild with the `docker build` line a missing
 image reports as its fix — it already carries that spec's
 `--build-context`/`--build-arg` — then probe through the door rather than
-trusting the build's exit code. Every Python engine's Dockerfile does
-`COPY --from=ghcr.io/astral-sh/uv:latest`, so the layer cache dies whenever
-that tag moves and the rebuild re-downloads ROCm torch (~6 GB): about ten
+trusting the build's exit code. The torch images share one torch-venv stage (see
+`AGENTS.md`), so a change to it or to an `engines/torch/` lock re-downloads
+ROCm torch (~6 GB) once for all of them: about ten
 minutes for kokoro, longer for chatterbox. Never rebuild speculatively.
 
 ### llama.cpp
@@ -44,11 +44,11 @@ Answers `POST /openai/v1/images/generations` from the graph it ships
 (`text-to-image.json`), and everything that graph cannot express through the
 mediated proxy — see [http-api.md](http-api.md#images).
 
-`engines/comfy/`. Bases on `rocm/dev-ubuntu-24.04:7.2.4` — the minimal
-ROCm/HIP runtime, not `rocm/pytorch` or the `-complete` tag — plus the
-official PyTorch ROCm wheels, which are self-contained and would otherwise
-duplicate a fuller base's own ROCm math libraries. GPU detected as `Radeon
-8060S Graphics : native`. ~28.9 GB, down from 41.1 GB on `rocm/pytorch`.
+`engines/comfy/`. Builds on the shared torch-venv stage: plain Ubuntu plus the
+official PyTorch ROCm wheels, which bundle their own ROCm runtime and math
+libraries, so neither `rocm/pytorch` nor a ROCm base adds anything but a
+second copy. GPU detected as `Radeon 8060S Graphics : native`. ~14 GB, about
+13 GB of it the torch layer every torch image shares.
 
 ### Chatterbox Multilingual (`chatterbox-multi`)
 
@@ -57,7 +57,8 @@ duplicate a fuller base's own ROCm math libraries. GPU detected as `Radeon
 fixes) with `--no-deps`, then its real runtime dependencies at versions that
 work on Python 3.12 / torch 2.13 — its own `pyproject.toml` pins
 `numpy<1.26` (no Python 3.12 wheel exists at all) and `torch==2.5.1`,
-neither usable here. ~29 GB. Runs `ChatterboxMultilingualTTS`, whose
+neither usable here. ~15 GB, nearly all of it shared with the other torch
+images; its weights live in models_dir. Runs `ChatterboxMultilingualTTS`, whose
 `generate()` takes a required `language_id`.
 
 ### Chatterbox Turbo (`chatterbox-en`)
@@ -85,14 +86,14 @@ same time costs 10-30% (an idle resident engine costs nothing).
 
 ### Kokoro
 
-`engines/kokoro/`. Follows ComfyUI's base pattern — `rocm/dev-ubuntu-24.04:7.2.4`
-plus the official PyTorch ROCm wheel — and takes the full GPU flags
+`engines/kokoro/`. Follows ComfyUI's base pattern, the shared torch-venv stage,
+and takes the full GPU flags
 (`/dev/kfd`, `/dev/dri`, `video`), not the Vulkan-only pair llama uses.
 Ported from the fleet Comfy ROCm image rather than the vendored
 `ghcr.io/remsky` image: that one speaks OpenAI's `/v1/audio/speech` natively,
 while the audio door already translates the NDJSON `/v1/tts` contract this
 build speaks, and taking it would need a second path through a door meant to
-have exactly one. ~29.7 GB. Weights baked at build time. Fixed voice packs
+have exactly one. Weights come from its models_dir. Fixed voice packs
 only, no cloning.
 
 Being a ROCm engine, it contends for the box's single GPU like ComfyUI and

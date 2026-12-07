@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - The AUR, deb and rpm packaging scripts, the install script and the release workflows copy with `cp -R` instead of `cp -r`, which shellcheck 0.12 flags.
-- The torch images (comfy, kokoro, both chatterbox engines) share one torch layer and keep only gfx1151 kernels, which takes the four from about 98 GB on disk to 43 GB. `--build-arg GPU_TARGETS=all` keeps every AMD architecture, and `TORCH_BACKEND=cu130` or `cpu` builds for NVIDIA or no GPU, replacing `TORCH_INDEX`, which the hash-locked requirements had already broken.
+- The torch images (comfy, kokoro, both chatterbox engines) share one torch layer on a plain Ubuntu base and keep only gfx1151 kernels. Their weights move out of the images into each engine's `models_dir`, fetched sha256-pinned by `POST /engined/v1/engines/<id>/obtain`; chatterbox-en and chatterbox-multi can share one directory. **Set `models_dir` on kokoro, chatterbox-en and chatterbox-multi before upgrading.** Together the four images go from about 98 GB to 17 GB, with about 7 GB of weights alongside. ComfyUI no longer installs the workflow templates or embedded docs its web UI serves, which the door never proxies. `--build-arg GPU_TARGETS=all` keeps every AMD architecture, and `TORCH_BACKEND=cu130` or `cpu` builds for NVIDIA or no GPU, replacing `TORCH_INDEX`, which the hash-locked requirements had already broken.
 - Python engine requirements (comfy, kokoro, piper), the llama and whisper image pins and the Node dependencies move to their newest releases.
 
 ## 0.3.7 - 2026-11-27

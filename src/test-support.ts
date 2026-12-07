@@ -9,11 +9,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { agenticVerifiedDir } from './agenticProbe.ts'
-import { PROXY_IMAGE, proxyName } from './dockerArgs.ts'
+import { hostPathFor, PROXY_IMAGE, proxyName } from './dockerArgs.ts'
 import { DEFAULT_IDLE_STOP_SECONDS, DEFAULT_READY_TIMEOUT_S } from './engineEntries.ts'
 import type { Exec, ExecResult } from './exec.ts'
 import type { HttpClient } from './http.ts'
 import type { CallRecord } from './provenance.ts'
+import { loadSpec } from './spec.ts'
+import { isContainerSpec } from './specTypes.ts'
 import type { Config, EngineEntry, ResolvedRoute, Upstream } from './types.ts'
 
 /** The bunx path every test spec is built against; never resolved from a real PATH. */
@@ -407,4 +409,28 @@ export function startFakeUpstream(fetchImpl: (req: Request) => Response | Promis
 /** A `docker run` of an engine itself, not of the port proxy every start pairs with it. */
 export function isEngineRun(argv: readonly string[]): boolean {
   return argv[0] === 'run' && !argv.includes(PROXY_IMAGE)
+}
+
+/**
+ * A scratch models_dir holding an empty file at every `[[artifact]]` host path
+ * the shipped `id` spec declares, so a suite driving that engine against a fake
+ * passes the artifact check without fetching gigabytes of real weights.
+ */
+export function stockedModelsDir(root: string, id: string): string {
+  const dir = mkdtempSync(join(root, `models-${id}-`))
+  const { spec } = loadSpec(engine({ id, models_dir: dir }), {
+    enginesRoot: ENGINES_ROOT,
+    bunx: BUNX,
+  })
+  if (!isContainerSpec(spec)) {
+    throw new Error(`${id} is not a container spec`)
+  }
+  for (const artifact of spec.artifacts) {
+    const host = hostPathFor(artifact, spec.volumes)
+    if (host !== null) {
+      mkdirSync(dirname(host), { recursive: true })
+      writeFileSync(host, '')
+    }
+  }
+  return dir
 }

@@ -1,12 +1,12 @@
 # Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend rocm7.2 --no-emit-package torch --no-emit-package torchaudio --no-emit-package torchvision --no-emit-package triton-rocm requirements.in -o requirements.txt
 # Below the torch pins is ComfyUI's own requirements.txt at the Dockerfile's
-# COMFYUI_COMMIT, minus its CUDA torch lines; re-derive it when that commit moves.
+# COMFYUI_COMMIT, minus its CUDA torch lines and the workflow templates and
+# embedded docs, which only its web UI serves and the door never proxies (ComfyUI
+# starts without either). Re-derive it when that commit moves.
 torch==2.14.1
 torchvision==0.29.1
 torchaudio==2.11.0
 comfyui-frontend-package==1.61.14
-comfyui-workflow-templates==0.11.126
-comfyui-embedded-docs==0.5.18
 torchsde
 numpy>=1.25.0
 einops

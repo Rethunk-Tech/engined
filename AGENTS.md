@@ -70,8 +70,8 @@ An engine has no address of its own — a remote-address engine names its
 decision: one image failing to build never blocks the other's launch. They
 build from one wrapper, `engines/chatterbox-shared/chatterbox_app.py`, and one
 `engines/chatterbox-shared/Dockerfile`; each `app.py` supplies only its own
-checkpoint and `generate()` call, and each `build-args` only the checkpoint to
-bake and the port to serve.
+checkpoint and `generate()` call, each `build-args` only the port to serve, and
+each `weights.sha256` the files its checkpoint loads.
 
 `whisper` also runs a wrapper, `engines/whisper/whisper_app.py`, but it is
 bind-mounted through `{spec_dir}` rather than baked: it is PID 1, proxies the

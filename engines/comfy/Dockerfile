@@ -6,14 +6,24 @@
 # The torch-venv stage is the same text in every torch image (kokoro, comfy, the
 # chatterbox pair) and reads only the `torch` build context, so BuildKit's cache
 # hands each build the same layer and docker stores the venv once. Change all
-# copies together, or each image grows its own copy back. The ROCm torch wheel
-# bundles MIOpen, rocBLAS and friends, so the dev base adds no second copy.
+# copies together, or each image grows its own copy back.
 #
 # TORCH_BACKEND picks the lock in engines/torch/ and the index serving it:
 # rocm7.2 (default), cu130 for an NVIDIA card, cpu for neither. GPU_TARGETS
 # names the gfx architectures whose kernels stay (Strix Halo is gfx1151);
 # `all` keeps the wheel whole, about 6.6 GB more.
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS torch-venv
+#
+# The base is plain Ubuntu: the ROCm torch wheel bundles HIP, MIOpen, rocBLAS
+# and the rest, and needs only libatomic from the system. MIOpen compiles some
+# kernels at first use against ROCm's headers, rocRAND's among them (kokoro's
+# LSTM dropout), so those headers come across from the ROCm image, 11 MB of it.
+FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS rocm-headers
+RUN apt-get update && cd /tmp && apt-get download rocrand-dev && dpkg-deb -x rocrand-dev_*.deb /
+
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS torch-venv
+RUN apt-get update && apt-get install -y --no-install-recommends python3.12 libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=rocm-headers /opt/rocm-7.2.4/include /opt/rocm/include
 # The venv sits on the base's own python3.12 rather than a uv-managed one: uv
 # installs its interpreter under /root/.local/share/uv/, and an image that
 # leaves that behind boots to `exec /opt/venv/bin/uvicorn: no such file or

@@ -1,6 +1,6 @@
 # One recipe, two images: engines/chatterbox-en and engines/chatterbox-multi
 # each build this file from their own spec dir as context, passing the
-# checkpoint to bake and the port to serve as build args (declared in that
+# port to serve as a build arg (declared in that
 # spec dir's `build-args`, which src/docker.ts turns into `--build-arg`
 # flags). They stay separate tags from separate builds by operator decision --
 # one image failing to build never blocks the other's launch. This file and
@@ -11,22 +11,32 @@
 # Verified against the fleet chatterbox image (read-only fleet access, not a
 # summary). The wrapper is a FastAPI app speaking the NDJSON /v1/tts contract
 # src/audio.ts translates; the upstream devnen repo has no compatible HTTP
-# surface of its own. Past the shared torch-venv, deps holds everything the
-# runtime runs, bake fetches the weights on top of it, and the image is deps
-# plus the baked cache. No build tools enter it: every locked package is a
-# wheel, and the two tarballs below are pure Python.
+# surface of its own. The weights are not in the image: each spec's
+# [[artifact]] fetches them into the engine's models_dir, mounted read-only at
+# /app/hf_cache. No build tools enter it: every locked package is a wheel, and
+# the two tarballs below are pure Python.
 #
 # The torch-venv stage is the same text in every torch image (kokoro, comfy, the
 # chatterbox pair) and reads only the `torch` build context, so BuildKit's cache
 # hands each build the same layer and docker stores the venv once. Change all
-# copies together, or each image grows its own copy back. The ROCm torch wheel
-# bundles MIOpen, rocBLAS and friends, so the dev base adds no second copy.
+# copies together, or each image grows its own copy back.
 #
 # TORCH_BACKEND picks the lock in engines/torch/ and the index serving it:
 # rocm7.2 (default), cu130 for an NVIDIA card, cpu for neither. GPU_TARGETS
 # names the gfx architectures whose kernels stay (Strix Halo is gfx1151);
 # `all` keeps the wheel whole, about 6.6 GB more.
-FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS torch-venv
+#
+# The base is plain Ubuntu: the ROCm torch wheel bundles HIP, MIOpen, rocBLAS
+# and the rest, and needs only libatomic from the system. MIOpen compiles some
+# kernels at first use against ROCm's headers, rocRAND's among them (kokoro's
+# LSTM dropout), so those headers come across from the ROCm image, 11 MB of it.
+FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS rocm-headers
+RUN apt-get update && cd /tmp && apt-get download rocrand-dev && dpkg-deb -x rocrand-dev_*.deb /
+
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS torch-venv
+RUN apt-get update && apt-get install -y --no-install-recommends python3.12 libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=rocm-headers /opt/rocm-7.2.4/include /opt/rocm/include
 # The venv sits on the base's own python3.12 rather than a uv-managed one: uv
 # installs its interpreter under /root/.local/share/uv/, and an image that
 # leaves that behind boots to `exec /opt/venv/bin/uvicorn: no such file or
@@ -42,7 +52,7 @@ RUN --mount=from=torch,target=/torch \
       --extra-index-url https://download.pytorch.org/whl/${TORCH_BACKEND} \
  && python3 /torch/strip_gpu_targets.py /opt/venv/lib/python3.12/site-packages/torch ${GPU_TARGETS}
 
-FROM torch-venv AS deps
+FROM torch-venv
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 # requirements.txt is hash-locked from requirements.in (uv.toml carries the
@@ -90,58 +100,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libsndfile1 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-FROM deps AS bake
-# Bakes the model weights into this layer under HF_HOME so the running
-# container needs no download, no volume and no [[artifact]] -- same
-# no-runtime-download posture docker/README.md documents for this image, and
-# the same technique kokoro's own Dockerfile.rocm uses. The two args below
-# must name the same class app.py imports, or the cache populated here misses
-# at runtime; they are declared here rather than at the top of the stage so
-# every layer above stays shared between the two images' builds.
-#
-# `docker build` attaches no /dev/kfd or /dev/dri, so ROCm torch reports no
-# device here even though a checkpoint's tensors are saved as CUDA-located
-# storages -- device='cpu' below only tells from_pretrained where to put the
-# model AFTER load, and the failure is inside torch.load's deserialization,
-# before that argument applies. The torch.load monkeypatch forces every
-# load in this process to map_location=cpu regardless of what the checkpoint
-# claims, without touching what from_pretrained actually requests -- so the
-# same files land in the cache a real run would fetch, which is the one
-# thing this step exists to guarantee.
-ARG CHECKPOINT_MODULE
-ARG CHECKPOINT_CLASS
-# Each checkpoint is its own Hugging Face repo with its own history, so the
-# pinned revision is per image, not shared.
-ARG CHECKPOINT_REV
+# The container runs on a network that reaches nothing (docs/security-model.md),
+# so nothing is fetched at runtime: engines/torch/fetch-hf.sh has written each
+# pinned snapshot and the refs/main that resolves to it, the word aligner sits
+# where torchaudio's MMS_FA looks under TORCH_HOME, and chatterbox-multi's
+# pkuseg segmenter under PKUSEG_HOME.
 ENV HF_HOME=/app/hf_cache
-RUN python3 -c "\
-import huggingface_hub as hh, importlib, torch; \
-REV='${CHECKPOINT_REV}'; \
-_dl, _sd = hh.hf_hub_download, hh.snapshot_download; \
-hh.hf_hub_download = lambda *a, **k: _dl(*a, **{**k, 'revision': REV}); \
-hh.snapshot_download = lambda *a, **k: _sd(*a, **{**k, 'revision': REV}); \
-_load = torch.load; \
-torch.load = lambda *a, **k: _load(*a, **{**k, 'map_location': 'cpu'}); \
-getattr(importlib.import_module('${CHECKPOINT_MODULE}'), '${CHECKPOINT_CLASS}') \
-    .from_pretrained(device='cpu')"
-# The forced aligner chatterbox_app.py places words with, baked beside the voice under
-# the same cache so the runtime downloads nothing.
+ENV HF_HUB_OFFLINE=1
 ENV TORCH_HOME=/app/hf_cache/torch
-# torchaudio fetches these weights from dl.fbaipublicfiles.com with no hash check; this copy is
-# byte-identical to that file and pinned by sha256, so get_model() below only loads the cache.
-ADD --checksum=sha256:20ef12963ab4924bef49ac4fc7f58ad5da2ee43b2c11bc8c853c9b90ecdbc680 \
-    https://huggingface.co/selectorrrr/ctc_alignment_mling_uroman/resolve/c13912af40f24d0f910181f141d6f917caf6edcc/model.pt \
-    /app/hf_cache/torch/hub/checkpoints/model.pt
-RUN python3 -c "from torchaudio.pipelines import MMS_FA; MMS_FA.get_model()"
-# chatterbox-multi's tokenizer builds a pkuseg segmenter at load, which downloads
-# its model from GitHub into PKUSEG_HOME unless it is already there.
 ENV PKUSEG_HOME=/app/hf_cache/pkuseg
-RUN python3 -c "from spacy_pkuseg import pkuseg; pkuseg()"
-
-FROM deps
-
-ENV HF_HOME=/app/hf_cache
-ENV TORCH_HOME=/app/hf_cache/torch
 # MIOpen's default kernel search picks a GemmFwdRest fallback for the vocoder's
 # convolutions and warns that it was handed no workspace. FAST skips that
 # search and cuts RTF sharply; NORMAL, HYBRID and DYNAMIC_HYBRID all
@@ -149,18 +116,6 @@ ENV TORCH_HOME=/app/hf_cache/torch
 # win -- and vocoding dominates wall time, making it the single largest lever
 # on either engine. Figures: docs/engines.md.
 ENV MIOPEN_FIND_MODE=FAST
-
-COPY --from=bake /app/hf_cache /app/hf_cache
-# The container runs on a network that reaches nothing (docs/security-model.md), so
-# the hub is never asked. Offline, huggingface_hub resolves the `main` that
-# from_pretrained asks for through refs/main, which a bake pinned to a commit never
-# writes; each cache holds exactly one snapshot, the pinned one. chatterbox keeps
-# a second cache nested inside its snapshot for the Cangjie table, hence find.
-RUN find /app/hf_cache -type d -name snapshots | while read -r snaps; do \
-      mkdir -p "$snaps/../refs" && printf %s "$(ls "$snaps")" > "$snaps/../refs/main"; \
-    done
-ENV HF_HUB_OFFLINE=1
-ENV PKUSEG_HOME=/app/hf_cache/pkuseg
 
 WORKDIR /app
 COPY --from=shared chatterbox_app.py .
