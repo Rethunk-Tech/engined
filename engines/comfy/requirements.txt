@@ -522,9 +522,9 @@ comfy-kitchen==0.2.42 \
     --hash=sha256:d948a87f8e75271dfbc7a260340788c11600b947fc30ccd105564cc3b2db4381 \
     --hash=sha256:dd4aaffca31e3998001fb3682cbd6d735b274fea79304d37ddec28061eeb62b0
     # via -r requirements.in
-comfyui-frontend-package==1.61.14 \
-    --hash=sha256:f6be0adc41694bee0283ee896316f8cfd4eadd9858465cc42a8155024d7202c3 \
-    --hash=sha256:fd58337ba04142ce078c6cf29e7f97fcfd0bd006632a4f592026adc68d8e46e0
+comfyui-frontend-package==1.61.16 \
+    --hash=sha256:4235fae44ad60be23d3e3f1cbd42290809a2cdc7b43eca63e8aa9a4d0a1d45a8 \
+    --hash=sha256:988d48642b2f25adb64246f588f25440025325091362ac863e5e967307399b85
     # via -r requirements.in
 einops==0.8.2 \
     --hash=sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193 \
@@ -702,13 +702,13 @@ hf-xet==1.8.0 \
     --hash=sha256:e00d8f60170cd3dd55d98306e41dbaf28b27ff1bcfefbfa84279d197221be83e \
     --hash=sha256:f42940869572dc2b05dfe06f4cc398c6291503e086ddc4eddfb7a6ab9409ad01
     # via huggingface-hub
-httpcore2==2.18.0 \
-    --hash=sha256:6e41b9eb2ab5ec4a295cdb5aafe829bc927870fea18c08b68a59e38401727486 \
-    --hash=sha256:b1214ec379c7f96d8c7c587fb4d7fe13489c399899705c2f2d99a1a1051d3e18
+httpcore2==2.18.1 \
+    --hash=sha256:102fedc5041ea203b7776445c5a3a41566d8225b030a4bb33cd9c7486645cd5e \
+    --hash=sha256:7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252
     # via httpx2
-httpx2==2.18.0 \
-    --hash=sha256:38208e71fc37da11d103abdcfa47811d3c18eb0f4d1bcab87c7734fc8857e9bf \
-    --hash=sha256:a979cb9e0b67d5de238b5abb039f5342c2501fd2d09772843947ebe7bc699601
+httpx2==2.18.1 \
+    --hash=sha256:72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372 \
+    --hash=sha256:f88c9d269efd0b6ee4a8e646a58d2729e91deca8573c99b735de5c9623cb58d6
     # via huggingface-hub
 huggingface-hub==2.6.0 \
     --hash=sha256:791b73d55fb6f9a9472398f85d95497934d4c9edf22ac100dbd6053ba5fa6dcb \
@@ -2145,9 +2145,9 @@ tqdm==4.70.1 \
 trampoline==0.1.2 \
     --hash=sha256:36cc9a4ff9811843d177fc0e0740efbd7da39eadfe6e50c9e2937cbc06d899d9
     # via torchsde
-transformers==5.26.0 \
-    --hash=sha256:0465a77e99685ac4770c6d5d1eb259556378f3a48ad9a59726e4dd148d65d666 \
-    --hash=sha256:2d004b7a9b721d2ce91cacdedc938215cdf5627a1cb4bf86a0e9c3d314a62dd1
+transformers==5.27.0 \
+    --hash=sha256:ce1887eb0c67d2d2a9fb7638c3f979a4b0619845ac9343a88a0c3bf7068d3b84 \
+    --hash=sha256:e01dad916e1ac27a24b7d2c3559baf41ed43bfa47541d414fb58fabbe14243dc
     # via -r requirements.in
 truststore==0.10.5 \
     --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \

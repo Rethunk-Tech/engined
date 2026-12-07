@@ -29,7 +29,7 @@
 FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb2041906b60182bf3bee3139054 AS rocm-headers
 RUN apt-get update && cd /tmp && apt-get download rocrand-dev && dpkg-deb -x rocrand-dev_*.deb /
 
-FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS torch-venv
+FROM ubuntu:27.04@sha256:158da66495647cbf4d8b6d341dcb76e7d85f97baa4e3e86712817d50692d392c AS torch-venv
 RUN apt-get update && apt-get install -y --no-install-recommends python3.12 libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=rocm-headers /opt/rocm-7.2.4/include /opt/rocm/include

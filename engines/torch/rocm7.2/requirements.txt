@@ -344,6 +344,7 @@ torch==2.14.1+rocm7.2 \
     --hash=sha256:e378baf90ba06c988e234449787a6fd9dac60dcd869eef35cfcc9546cd3f1f14 \
     --hash=sha256:fc35e48fd83329f5d60ab925951d138edb5a6fce84323600703637fbc693541c
     # via
+    #   -c .repo-ops-holds.txt
     #   -r requirements.in
     #   torchvision
 torchaudio==2.11.0+rocm7.2 \
@@ -354,7 +355,9 @@ torchaudio==2.11.0+rocm7.2 \
     --hash=sha256:d536cd12c7653fdfbc17e4bc87d1558450f14a145715de0177dc6b6af3eb2927 \
     --hash=sha256:db4ae9ac6c3d38459b88941028c1a2296fa968015c3bdc9602c199e62eb71029 \
     --hash=sha256:e0316d938346cfa4ff04b91405a91ecc50bd18781023eca5763b79f0f7b9bc8c
-    # via -r requirements.in
+    # via
+    #   -c .repo-ops-holds.txt
+    #   -r requirements.in
 torchvision==0.29.1+rocm7.2 \
     --hash=sha256:569a64c25d47475ec71d31983956ce7bc546b9b67bd4161bc2993a290f8172e3 \
     --hash=sha256:5f9af5ff8b9d99ab8ab16b158461bff3044b6657c8467dbc5e4f41f4cd87091e \
@@ -364,7 +367,9 @@ torchvision==0.29.1+rocm7.2 \
     --hash=sha256:e6086a15ce64636198d949a79f14a737f540bc59373602c2f479afb3cd5a4064 \
     --hash=sha256:e97407cce5079f5b1e5242d4131d7b4791b441770e6cae7043497d9a5e382c4e \
     --hash=sha256:f2e14ee721e6b4f41e55365ec3f014a1481704ec9026b34ee58e75d709cac8b7
-    # via -r requirements.in
+    # via
+    #   -c .repo-ops-holds.txt
+    #   -r requirements.in
 triton-rocm==3.8.0 \
     --hash=sha256:050527ad1be9736a6f58c7b40b1b7e3682e4ba311734cee528c2bce997504ed8 \
     --hash=sha256:226ee6dec7547aeb10ed63976cf9a25714bffc048a78d46afbc0ba0a54cb8ad6 \

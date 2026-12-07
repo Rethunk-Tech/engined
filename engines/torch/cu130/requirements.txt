@@ -342,11 +342,11 @@ nvidia-nccl-cu13==2.30.7 \
     --hash=sha256:ca786ffa5a647c75d4d1f5cc72a6c4f537947e2ba8823d7c8aaf768e7a7b9f77 \
     --hash=sha256:cefa7fdb9710efd0f39c5f1be1d61ff6fc9a996c451265bd7fbdcf9455ed4b50
     # via torch
-nvidia-nvjitlink==13.5.37 \
-    --hash=sha256:280d7cb9649704145f074b8dbde500de04ce02d0872e066e20a83c17bcaa93eb \
-    --hash=sha256:4465d4e8f2212118220b580c82523c5654f93a62906bd51d29d79bdfc12376c1 \
-    --hash=sha256:893f6f9a55b2720ed94913b5ba3332e972da8c78dfa2863d0244403dbd528ffc \
-    --hash=sha256:eb30348ae64c525180a280025dd12a089c3e2e1dc4e19cdd58f68c6edc622404
+nvidia-nvjitlink==13.5.79 \
+    --hash=sha256:65e301e7ebdad11a93179582067b56fda847f6c180471d2078817ecd6c7fbfe9 \
+    --hash=sha256:999db16f69b485ca0ce1c81fbdd28a308137662d8f6585790ab75b49510c83b8 \
+    --hash=sha256:a534ef0c7cc0fc58f682468b30e18ee4b2f91a42df1fd7d10f317df6621a9d63 \
+    --hash=sha256:a5921ccc7a3b110952e60bfac6b4886d296f526d51c07beeef7e51113651dcf0
     # via
     #   cuda-toolkit
     #   nvidia-cufft
@@ -480,6 +480,7 @@ torch==2.14.1+cu130 \
     --hash=sha256:f064c797bb497daf2b2b5e32b6d794abef087e3f24e758e6c6f8010bd2698319 \
     --hash=sha256:f143ff078be3bfd41579a4557a1ebcf01506f8223fad3ac68ce7bb6e88f96a12
     # via
+    #   -c .repo-ops-holds.txt
     #   -r requirements.in
     #   torchvision
 torchaudio==2.11.0+cu130 \
@@ -504,7 +505,9 @@ torchaudio==2.11.0+cu130 \
     --hash=sha256:f74949f9ace1e4a6cf9468bdb3211b9cfa0af6ea348125471ac71c8621d6c77d \
     --hash=sha256:f9b277a0d3b2ab4385778146b7e879716f36b6f2080f7190ec744e3383511791 \
     --hash=sha256:fa4de5984cc666557d4e5eea3c50735b1ccb39b2ae284efb14b721e642eef652
-    # via -r requirements.in
+    # via
+    #   -c .repo-ops-holds.txt
+    #   -r requirements.in
 torchvision==0.29.1+cu130 \
     --hash=sha256:08f02295d26ccb2054cafc8c21feacf9022384d5a0cd006fbbf1d59623af7522 \
     --hash=sha256:14d3195e5e657fef46d08de0d3470da03a983fa383d8aa279e36e47e95d991c6 \
@@ -530,7 +533,9 @@ torchvision==0.29.1+cu130 \
     --hash=sha256:dc329416b4abdc8bd6eb23977614f4dd9ca813e71645bd474d840c324d5a3bbc \
     --hash=sha256:ee88362d1285c07ed2835d003a93f2b89570d58bb57199828fc99c12be08acbb \
     --hash=sha256:fe6b3eec6932af8556b00f7588433a83069dc58c729f33fa868f75eb0e970eaa
-    # via -r requirements.in
+    # via
+    #   -c .repo-ops-holds.txt
+    #   -r requirements.in
 triton==3.8.0 \
     --hash=sha256:07a88b13e4f7e8b1769094238ab75109a5db2a8160a24ddc49c24d2efa44cb58 \
     --hash=sha256:197b0576cbcf354f27a2abdae638c72c03d93f2574844052887b0c98fd8f8e1c \
