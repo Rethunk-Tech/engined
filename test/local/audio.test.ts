@@ -66,7 +66,7 @@ function whisperModelsDir(): { dir?: string; error?: string } {
 
 const WHISPER_MODELS = whisperModelsDir()
 
-/** `models_dir: "/unused"` only satisfies whisper's `{models_dir}` placeholder enough to substitute cleanly; chatterbox-multi's spec has no such placeholder. */
+/** `models_dir: "/unused"` only satisfies a spec's `{models_dir}` placeholder enough to resolve its image; nothing is mounted from it. */
 function ttsEngine(id: string): EngineEntry {
   return {
     id,
@@ -101,11 +101,9 @@ describe.skipIf(!HAVE_CHATTERBOX)(
   ),
   () => {
     const lifecycle = new DockerLifecycle(dockerExec, undefined, TEST_NAME_PREFIX)
-    const engine: EngineEntry = {
-      id: 'chatterbox-multi',
-      args: {},
-      idle_stop_seconds: IDLE_STOP_SECONDS,
-      ready_timeout_s: READY_TIMEOUT_S,
+    const engine = loadLocalConfig().config?.engines.find((e) => e.id === 'chatterbox-multi')
+    if (engine === undefined) {
+      throw new Error(`${CONFIG_EXAMPLE} declares no chatterbox-multi engine`)
     }
     const loaded = loadSpec(engine, { enginesRoot: ENGINES_ROOT, bunx: BUNX })
     if (!isContainerSpec(loaded.spec)) {
