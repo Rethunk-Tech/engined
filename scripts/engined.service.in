@@ -59,6 +59,10 @@ ReadWritePaths=@STATE_DIR@
 # a box without Cursor start: a missing ReadWritePaths= target fails the unit
 # with 226/NAMESPACE.
 ReadWritePaths=-%h/.cursor
+# POST /engined/v1/engines/<id>/obtain writes an engine's weights into its
+# models_dir, which sits under the default model tree; without this every
+# obtain fails EROFS. A models_dir configured elsewhere needs its own entry.
+ReadWritePaths=-%h/.local/share/engined-models
 ProtectHome=read-only
 NoNewPrivileges=yes
 PrivateTmp=yes
