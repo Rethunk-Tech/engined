@@ -46,15 +46,47 @@ export function dropRanges(lines: readonly string[], ranges: readonly [number, n
   return lines.filter((_, i) => !ranges.some(([from, to]) => i >= from && i < to)).join('\n')
 }
 
-/** `toml` without every `[[route]]` block (and its sub-tables) whose `filename` is `filename`; `dropped` counts them. */
+/** The `"@/engine/model"` address a `[[route]]` block answers to, quoted as a hop or `wire_model` names it. */
+function routeAddress(block: readonly string[]): string | undefined {
+  const value = (key: string) =>
+    block
+      .map((l) => new RegExp(`^\\s*${key}\\s*=\\s*"([^"]*)"`).exec(l)?.[1])
+      .find((v) => v !== undefined)
+  const engine = value('engine')
+  const model = value('model')
+  return engine === undefined || model === undefined ? undefined : `"@/${engine}/${model}"`
+}
+
+/**
+ * `toml` without every `[[route]]` block (and its sub-tables) whose `filename` is
+ * `filename`, nor any route or chain that names a dropped route's address, since
+ * `loadConfig` refuses a reference to a route that is gone. `dropped` counts every block.
+ */
 export function dropRoutesWithFilename(
   toml: string,
   filename: string,
 ): { toml: string; dropped: number } {
   const lines = toml.split('\n')
-  const drop = tableBlocks(lines, 'route').filter(([from, to]) =>
+  const routes = tableBlocks(lines, 'route')
+  const candidates = [...routes, ...tableBlocks(lines, 'chain')]
+  const drop = routes.filter(([from, to]) =>
     lines.slice(from, to).some((l) => FILENAME_LINE.exec(l)?.[1] === filename),
   )
+  // for-of also visits the blocks pushed below, which is what makes the drop transitive.
+  for (const [from, to] of drop) {
+    const address = routeAddress(lines.slice(from, to))
+    if (address === undefined) {
+      continue
+    }
+    for (const block of candidates) {
+      if (
+        !drop.includes(block) &&
+        lines.slice(block[0], block[1]).some((l) => l.includes(address))
+      ) {
+        drop.push(block)
+      }
+    }
+  }
   return { toml: dropRanges(lines, drop), dropped: drop.length }
 }
 

@@ -86,3 +86,24 @@ test('loadConfigWithoutMissingWeights rethrows an error that is not a missing we
     loadConfigWithoutMissingWeights(file, join(import.meta.dir, '..', 'engines')),
   ).toThrow()
 })
+
+test('dropRoutesWithFilename also drops the routes and chains that name a dropped route, transitively', () => {
+  const toml = `${TOML}
+[[route]]
+engine = "opencode"
+model = "gone"
+wire_model = "@/llama/gone"
+
+[[chain]]
+id = "via-agent"
+hops = ["@/opencode/gone"]
+
+[[chain]]
+id = "kept"
+hops = ["@/llama/keep"]
+`
+  const { toml: out, dropped } = dropRoutesWithFilename(toml, 'b/gone.gguf')
+  expect(dropped).toBe(3)
+  expect(out).not.toContain('gone')
+  expect(out).toContain('id = "kept"')
+})
