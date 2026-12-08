@@ -7,14 +7,14 @@ reason = "piper's onnxruntime has no cp315 wheel; lift once onnxruntime publishe
 [[hold]]
 package = "torch"
 max_version = "2.14.1"
-reason = "PyPI 2.15.0 is a CUDA build; the ROCm 7.2 index (download.pytorch.org/whl/rocm7.2, torch-backend in engines/*/requirements.in) tops out at 2.14.1+rocm7.2, checked 2026-11-19"
+reason = "torch moves only with a matching torchaudio and torchvision on every engine index; the rocm7.2 and cu130 indexes top out at 2.14.1, and no index has a torchaudio or torchvision for 2.15"
 
 [[hold]]
 package = "torchaudio"
 max_version = "2.11.0"
-reason = "PyPI 2.11.1 is a CUDA build; the ROCm 7.2 index (download.pytorch.org/whl/rocm7.2, torch-backend in engines/*/requirements.in) tops out at 2.11.0+rocm7.2, checked 2026-11-19"
+reason = "pairs with torch 2.14.1 (held); no PyTorch index (cpu, cu130, rocm7.2) has 2.11.1, only PyPI's CUDA build"
 
 [[hold]]
 package = "torchvision"
 max_version = "0.29.1"
-reason = "PyPI 0.29.2 is a CUDA build; the ROCm 7.2 index (download.pytorch.org/whl/rocm7.2, torch-backend in engines/*/requirements.in) tops out at 0.29.1+rocm7.2, checked 2026-11-19"
+reason = "pairs with torch 2.14.1 (held); no PyTorch index (cpu, cu130, rocm7.2) has 0.29.2, only PyPI's CUDA build"
