@@ -6,7 +6,7 @@
 torch==2.14.1
 torchvision==0.29.1
 torchaudio==2.11.0
-comfyui-frontend-package==1.61.16
+comfyui-frontend-package==1.61.17
 torchsde
 numpy>=1.25.0
 einops
@@ -25,7 +25,7 @@ alembic
 SQLAlchemy>=2.0.0
 filelock
 av>=17.0.0
-comfy-kitchen==0.2.42
+comfy-kitchen==0.2.43
 comfy-aimdo==0.6.2
 requests
 simpleeval>=1.0.0
