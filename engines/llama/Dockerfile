@@ -21,7 +21,7 @@ ARG REPO=https://github.com/PrismML-Eng/llama.cpp.git
 # nothing recording which one a measurement was taken on.
 ARG LLAMA_COMMIT=84445367fbaf79c00ff64bc93a0689cdb3eee54d
 
-FROM quay.io/fedora/fedora:46@sha256:349403620f6aa88581a7b34539eacfeec3163fe81b175748664e80f62969e0cf AS builder
+FROM quay.io/fedora/fedora:46@sha256:9c08f5acc133e2bef82bfe7aacf840fd30ddc15d1ef060937cec3cfe64d75961 AS builder
 
 RUN dnf -y --nodocs --setopt=install_weak_deps=False install \
   git \
@@ -63,7 +63,7 @@ RUN cmake -S . -B build -G Ninja \
 
 RUN find /opt/llama.cpp/build -type f -name 'lib*.so*' -exec cp {} /usr/lib64/ \; && ldconfig
 
-FROM quay.io/fedora/fedora-minimal:46@sha256:9a168eb9a2942a5d30f1d65b5a33204f4f064c6a25ef53393dad2bbef5ce0eea
+FROM quay.io/fedora/fedora-minimal:46@sha256:88304540573751f25dc425a87122029bd634dbaddfe366e1649148c6bc868043
 ARG REPO
 ARG LLAMA_COMMIT
 LABEL org.opencontainers.image.source="${REPO}" \
