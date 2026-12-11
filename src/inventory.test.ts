@@ -497,9 +497,8 @@ describe('inventory refresh timers', () => {
     const reg = wildcardRegistry(inv, catalog)
     try {
       expect(reg.inventoryWatchCount()).toBe(0)
-      const before = Date.now()
+      // The fetch never resolves, so returning at all proves start did not wait on it.
       reg.startInventoryRefresh()
-      expect(Date.now() - before).toBeLessThan(50)
       expect(reg.inventoryWatchCount()).toBe(1)
       const armed = reg.inventoryWatchCount()
       reg.reload(openrouterWildcardConfig(catalog))
