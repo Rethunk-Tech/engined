@@ -487,29 +487,23 @@ export class DockerLifecycle {
     return this.table.status(id)
   }
 
-  /**
-   * Polls until ready or past the deadline. Sequential by nature -- each probe
-   * only matters once the previous one has failed -- so the awaits belong in a
-   * loop rather than a promise chain per interval.
-   */
-  private pollReady(hostPort: number, ready: ReadyProbe, deadline: number): Promise<boolean> {
-    return pollUntil(
-      async () => {
-        try {
-          // A container that accepts the connection and never answers would
-          // otherwise hold this probe past the deadline for Bun's idle timeout.
-          const res = await this.httpProbe(
-            `http://127.0.0.1:${hostPort}${ready.path}`,
-            ready.method ?? 'GET',
-            AbortSignal.timeout(Math.max(PROBE_MIN_MS, deadline - Date.now())),
-          )
-          return probeSaysReady(ready, res.status)
-        } catch {
-          return false // not listening yet
-        }
-      },
-      deadline,
-      READY_POLL_INTERVAL_MS,
+  /** Polls until ready or past the deadline: fast for the first 2 s of a start, then slower. */
+  private async pollReady(hostPort: number, ready: ReadyProbe, deadline: number): Promise<boolean> {
+    // A container that accepts the connection and never answers would
+    // otherwise hold this probe past the deadline for Bun's idle timeout.
+    const probe = (): Promise<boolean> =>
+      this.httpProbe(
+        `http://127.0.0.1:${hostPort}${ready.path}`,
+        ready.method ?? 'GET',
+        AbortSignal.timeout(Math.max(PROBE_MIN_MS, deadline - Date.now())),
+      ).then(
+        (res) => probeSaysReady(ready, res.status),
+        () => false, // not listening yet
+      )
+    const fastUntil = Math.min(deadline, Date.now() + 2 * MS_PER_SECOND)
+    return (
+      (await pollUntil(probe, fastUntil, READY_POLL_INTERVAL_MS / 5)) ||
+      (Date.now() < deadline && pollUntil(probe, deadline, READY_POLL_INTERVAL_MS))
     )
   }
 
