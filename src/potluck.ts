@@ -71,6 +71,8 @@ function learnedStatus(attempt: Attempt): 'live' | 'dead' | undefined {
  * USD this process has seen fingerprinted upstreams report, per UTC month.
  * A restart reloads the file; a call that reported no cost adds nothing.
  */
+const SPEND_FLUSH_INTERVAL_MS = 10_000
+
 export class DonorLedger {
   private readonly months = new Map<string, Map<string, number>>()
   private readonly opts: DonorLedgerOptions
@@ -84,10 +86,13 @@ export class DonorLedger {
    * copy of the month's spend with a total from zero.
    */
   private corrupt: boolean
+  private dirty: boolean
+  private timer: ReturnType<typeof setInterval> | undefined
 
   constructor(opts: DonorLedgerOptions = {}) {
     this.opts = opts
     this.corrupt = false
+    this.dirty = false
     this.load()
   }
 
@@ -120,7 +125,27 @@ export class DonorLedger {
     const month = this.months.get(key) ?? new Map<string, number>()
     month.set(upstreamId, (month.get(upstreamId) ?? 0) + costUsd)
     this.months.set(key, month)
-    this.save()
+    this.dirty = true
+    // Like UsageTracker: the cap reads memory, so the disk copy may lag by one
+    // interval instead of blocking the loop on an fsync per costed call.
+    if (this.timer === undefined) {
+      this.timer = setInterval(() => this.flush(), SPEND_FLUSH_INTERVAL_MS)
+      this.timer.unref?.()
+    }
+  }
+
+  /** Writes the totals if any call changed them since the last write. */
+  flush(): void {
+    if (this.dirty) {
+      this.dirty = false
+      this.save()
+    }
+  }
+
+  shutdown(): void {
+    clearInterval(this.timer)
+    this.timer = undefined
+    this.flush()
   }
 
   /**

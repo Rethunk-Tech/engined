@@ -4,7 +4,7 @@
  */
 
 import { expect, test } from 'bun:test'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { resolveRouteRedirect } from './agenticHop.ts'
 import { audioStart } from './audioDoor.ts'
@@ -95,7 +95,19 @@ test('a spend save interrupted before its rename leaves the previous totals on d
   const ledger = new DonorLedger({ stateRoot: dir, now: () => Date.UTC(2026, 9, 1) })
 
   ledger.note('u', 2, Date.UTC(2026, 9, 1))
+  ledger.flush()
   expect(readFileSync(file, 'utf8')).toBe(prior)
+})
+
+test('a costed call counts toward the cap at once and reaches disk on flush', () => {
+  const dir = join(TEST_ROOT, 'lazy-spend')
+  const now = Date.UTC(2026, 9, 1)
+  const ledger = new DonorLedger({ stateRoot: dir, now: () => now })
+  ledger.note('u', 2, now)
+  expect(ledger.spent('u', now)).toBe(2)
+  expect(existsSync(join(dir, 'donor-spend.json'))).toBe(false)
+  ledger.shutdown()
+  expect(new DonorLedger({ stateRoot: dir, now: () => now }).spent('u', now)).toBe(2)
 })
 
 test('a spend file that does not parse neither lifts the ceiling nor gets overwritten', () => {
@@ -111,6 +123,7 @@ test('a spend file that does not parse neither lifts the ceiling nor gets overwr
 
   expect(ledger.refusal(row, Date.UTC(2026, 9, 1))).toBeDefined()
   ledger.note(row.id, 5, Date.UTC(2026, 9, 1))
+  ledger.flush()
   expect(readFileSync(file, 'utf8')).toBe('{not json')
 })
 

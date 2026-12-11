@@ -207,6 +207,7 @@ export function runDaemon(make: {
       .then(() => {
         flushCallSummaries(door.ctx.doorOpts.write ?? writeToStdout)
         door.ctx.usage.shutdown()
+        door.ctx.donorSpend?.shutdown()
         cursorAgent?.stop()
         for (const s of bound) {
           s.stop()
