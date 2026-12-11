@@ -176,9 +176,23 @@ export function parseClaudeEnvelope(stdout: string): AgenticOutcome {
   return envelopeOutcome(envelope)
 }
 
+/**
+ * The answer text of a claude-shaped envelope. With `--json-schema` the
+ * validated object is expected under `structured_output` (the field name is
+ * read from the --help contract, not from a captured run), and is returned as
+ * its JSON text; otherwise, and whenever that field is absent, it is `result`.
+ */
+function envelopeResult(envelope: Record<string, unknown>): string | undefined {
+  const structured = envelope.structured_output
+  if (structured !== undefined && structured !== null) {
+    return JSON.stringify(structured)
+  }
+  return typeof envelope.result === 'string' ? envelope.result : undefined
+}
+
 /** The verdict a claude-shaped `result` envelope carries; failure lives in `is_error`, never the exit code. */
 function envelopeOutcome(envelope: Record<string, unknown>): AgenticOutcome {
-  const result = typeof envelope.result === 'string' ? envelope.result : undefined
+  const result = envelopeResult(envelope)
   // Carried on the failure path too: a run that errored after spending is a
   // run that spent, and dropping the figure there is how a month undercounts.
   const usage = envelopeUsage(envelope)

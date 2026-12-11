@@ -29,8 +29,9 @@ import {
   CURSOR_FLOOR,
   FORBIDDEN_AGENTIC_FLAGS,
 } from './agenticArgs.ts'
-import { promptsFromMessages, researchMode } from './agenticHop.ts'
+import { researchMode } from './agenticHop.ts'
 import { buildAgenticProbeRunner } from './agenticProbeHarness.ts'
+import { promptsFromMessages } from './agenticRequest.ts'
 import { applySandboxFloor } from './agenticSandbox.ts'
 import { pipedArgv, scopedArgv } from './agentScope.ts'
 // The envelope parser moved to agents.ts with the rest of what varies per

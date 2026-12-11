@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
 import type { AgenticSpawn } from './agentic.ts'
-import { CLAUDE_SPEC, chatRequest, PASSING_PROBE } from './doorFixtures.ts'
+import { CLAUDE_SPEC, chatRequest, OPENCODE_SPEC, PASSING_PROBE } from './doorFixtures.ts'
 import { createDoor } from './main.ts'
 import {
   BUNX,
@@ -156,5 +156,106 @@ test('reasoning_effort reaches claude as --effort only when the route lists the 
     expect(argv[argv.indexOf('--effort') + 1]).toBe('high')
   } finally {
     clearVerifiedVersion(id)
+  }
+})
+
+const PNG_URL = `data:image/png;base64,${Buffer.from('not-really-a-png').toString('base64')}`
+
+function claudeDoor(id: string, spawn: AgenticSpawn, spec = CLAUDE_SPEC) {
+  clearVerifiedVersion(id)
+  const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+  writeEngineSpec(root, id, spec)
+  const workdir = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
+  const cfg = config({
+    routes: [route({ engine: id, model: 'assistant', upstream: null })],
+    engines: [engine({ id, agent_version: '1.2.3' })],
+  })
+  const door = createDoor(
+    cfg,
+    { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
+    { agenticSpawn: spawn, write: () => undefined },
+  )
+  const ask = (extra: Record<string, unknown>, messages: unknown[] = []) =>
+    door.fetch(
+      chatRequest({
+        model: `@/${id}/assistant`,
+        messages: messages.length > 0 ? messages : [{ role: 'user', content: 'hi' }],
+        workdir,
+        ...extra,
+      }),
+    )
+  return { ask, workdir }
+}
+
+const SCHEMA_FORMAT = {
+  type: 'json_schema',
+  json_schema: { name: 'x', schema: { type: 'object', properties: { a: { type: 'string' } } } },
+}
+
+test('response_format json_schema reaches claude as --json-schema and its structured_output is the content; json_object stays refused', async () => {
+  const id = 'claude-schema'
+  const argvs: string[][] = []
+  const spawn: AgenticSpawn = (argv) => {
+    argvs.push([...argv])
+    return Promise.resolve({
+      stdout: JSON.stringify({ type: 'result', result: '', structured_output: { a: 'b' } }),
+      stderr: '',
+      exitCode: 0,
+    })
+  }
+  try {
+    const { ask } = claudeDoor(id, spawn)
+    const res = await ask({ response_format: SCHEMA_FORMAT })
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as { choices: { message: { content: string } }[] }
+    expect(body.choices[0]?.message.content).toBe('{"a":"b"}')
+    const argv = argvs[0] ?? []
+    expect(JSON.parse(argv[argv.indexOf('--json-schema') + 1] ?? '')).toEqual(
+      SCHEMA_FORMAT.json_schema.schema,
+    )
+    expect((await ask({ response_format: { type: 'json_object' } })).status).toBe(400)
+  } finally {
+    clearVerifiedVersion(id)
+  }
+})
+
+test('an image part is staged as a file under the workdir for claude, named in the prompt, and removed after; research and non-claude agents refuse it', async () => {
+  const id = 'claude-image'
+  let promptSeen = ''
+  let staged: string | undefined
+  const spawn: AgenticSpawn = (_argv, opts) => {
+    promptSeen = opts.input
+    staged = /(\S+image-1\.png)/.exec(opts.input)?.[1]
+    expect(staged !== undefined && readFileSync(staged, 'utf8')).toBe('not-really-a-png')
+    return Promise.resolve({
+      stdout: JSON.stringify({ type: 'result', result: 'ok' }),
+      stderr: '',
+      exitCode: 0,
+    })
+  }
+  const message = [
+    {
+      role: 'user',
+      content: [
+        { type: 'text', text: 'describe' },
+        { type: 'image_url', image_url: { url: PNG_URL } },
+      ],
+    },
+  ]
+  try {
+    const { ask, workdir } = claudeDoor(id, spawn)
+    const res = await ask({}, message)
+    expect(res.status).toBe(200)
+    expect(promptSeen).toContain(workdir)
+    expect(existsSync(staged ?? '')).toBe(false)
+    expect((await ask({ research: true }, message)).status).toBe(400)
+  } finally {
+    clearVerifiedVersion(id)
+  }
+  const other = claudeDoor('opencode-image', spawn, OPENCODE_SPEC)
+  try {
+    expect((await other.ask({}, message)).status).toBe(400)
+  } finally {
+    clearVerifiedVersion('opencode-image')
   }
 })

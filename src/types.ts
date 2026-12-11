@@ -202,6 +202,8 @@ export interface ModelCapabilities {
    * else, including a Cursor base with no such collision.
    */
   thinking?: boolean
+  /** `true` where `response_format: {type: "json_schema"}` is honoured (a claude agentic route); absent elsewhere. */
+  json_schema?: boolean
 }
 
 /**

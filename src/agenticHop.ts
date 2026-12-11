@@ -7,6 +7,14 @@
 
 import { defaultAgenticSpawn, type RunAgenticResult, runAgentic } from './agentic.ts'
 import { claudeModelEnv, resolveRedirect } from './agenticRedirect.ts'
+import {
+  claudeEffort,
+  jsonSchemaOf,
+  promptsFromMessages,
+  type StagedImages,
+  stageImages,
+  unhonourableFields,
+} from './agenticRequest.ts'
 import type { HopResult } from './chain.ts'
 import type { DoorContext } from './doorContext.ts'
 import {
@@ -19,90 +27,10 @@ import {
 } from './http.ts'
 import { launchScopedBaseUrl, launchUpstreamBaseUrl, mintLaunchNonce } from './launchNonce.ts'
 import { releaseLaunch } from './launchUpstream.ts'
-import { messageText } from './llamaSlots.ts'
-import { isRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
 import { loadSpec } from './spec.ts'
 import type { AgenticSpec } from './specTypes.ts'
 import type { EngineEntry, ResolvedRoute } from './types.ts'
-
-/** Splits chat messages across the CLI's prompt and system-prompt channels. */
-export function promptsFromMessages(body: Record<string, unknown>): {
-  prompt: string
-  systemPrompt: string | undefined
-} {
-  const messages = Array.isArray(body.messages) ? body.messages : []
-  const textsOf = (role: string): string[] =>
-    messages.flatMap((m) => (isRecord(m) && m.role === role ? [messageText(m)] : []))
-  const systemPrompt = textsOf('system').join('\n')
-  const prompt = messages
-    .flatMap((m) =>
-      isRecord(m) && (m.role === 'user' || m.role === 'assistant')
-        ? [messageText(m)].filter((text) => text !== '')
-        : [],
-    )
-    .join('\n')
-  return { prompt, systemPrompt: systemPrompt === '' ? undefined : systemPrompt }
-}
-
-/**
- * Whether a field's VALUE demands something no agent CLI has a channel for:
- * `agents.ts`'s whole contract is a prompt string in and answer text out
- * (`parse` yields a `result` string, `delta` an answer fragment), and an
- * agent's own `tools` are engined's read-only floor rather than the
- * caller's. So neither half of a tool loop can cross the boundary in either
- * direction, and dropping such a field silently hands a caller's tool loop
- * prose it will parse as an answer.
- *
- * Both spellings are here: a client sending OpenAI's original
- * `functions`/`function_call` pair asks for exactly what `tools`/
- * `tool_choice` asks for, so covering only the newer names leaves the same
- * tool loop reading prose under a different key.
- *
- * Keyed on the value and not the key, because the values that ask for
- * nothing are exactly what an agent already does: an empty `tools` offers
- * none, `tool_choice: "none"` forbids them outright, `"auto"` permits prose,
- * and `response_format: {type: "text"}` IS prose. Several
- * OpenAI-compatible clients send those unconditionally, and refusing them
- * would refuse traffic that wants nothing.
- *
- * `parallel_tool_calls` is absent: it constrains how tool calls are issued,
- * never that any are, so a body carrying it either also carries a `tools`
- * that demands them or asks for nothing at all.
- */
-const AGENTIC_UNHONOURABLE: Record<string, (value: unknown) => boolean> = {
-  tools: (v) => !Array.isArray(v) || v.length > 0,
-  tool_choice: (v) => v !== 'none' && v !== 'auto',
-  functions: (v) => !Array.isArray(v) || v.length > 0,
-  function_call: (v) => v !== 'none' && v !== 'auto',
-  response_format: (v) => !isRecord(v) || v.type !== 'text',
-}
-
-/** The two list-of-tools fields, which a `"none"` choice cancels however long the list is. */
-const AGENTIC_TOOL_LISTS = new Set(['tools', 'functions'])
-/**
- * Which of those fields this body carries a demanding value for, in the
- * order a caller would read them back. A caller's `null` unsets a wire
- * default (`withoutCallerNulls`) rather than demanding anything.
- *
- * A `"none"` choice is read across fields, not just on its own: it is the
- * caller asking for prose outright, so the tool list it accompanies demands
- * nothing either -- and a client that sends `"none"` is by definition one
- * carrying a list, which is the very shape this refusal exists to let
- * through.
- */
-function unhonourableFields(body: Record<string, unknown>): string[] {
-  const noneChosen = body.tool_choice === 'none' || body.function_call === 'none'
-  return Object.entries(AGENTIC_UNHONOURABLE)
-    .filter(([key, demands]) => {
-      if (noneChosen && AGENTIC_TOOL_LISTS.has(key)) {
-        return false
-      }
-      const value = body[key]
-      return value !== undefined && value !== null && demands(value)
-    })
-    .map(([key]) => key)
-}
 
 let agenticCallSeq = 0
 
@@ -278,6 +206,8 @@ interface AgenticLaunch {
   workdir: string | undefined
   research: boolean
   effort: string | undefined
+  jsonSchema: string | undefined
+  imagePaths: readonly string[]
   extraEnv: Record<string, string> | undefined
   req: AgenticHop['req']
   /** Called when the answer is handed off as a stream that outlives the hop; `run` settles when the child exits. */
@@ -287,6 +217,7 @@ interface AgenticLaunch {
 async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<HopResult> {
   const { spec, args, agentVersion, doorUrl, dialModel, workdir, research, effort, extraEnv, req } =
     launch
+  const { jsonSchema, imagePaths } = launch
   const { rawBody, signal } = req
   const wantsStream = rawBody.stream === true
   const deltas: string[] = []
@@ -295,7 +226,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
   const firstSignal = new Promise<'delta' | 'done'>((resolve) => {
     first = resolve
   })
-  const { prompt, systemPrompt } = promptsFromMessages(rawBody)
+  const { prompt, systemPrompt } = promptsFromMessages(rawBody, imagePaths)
   // A cancelled stream (a stalled reader) leaves the request signal live, so the stream needs its own kill.
   const kill = new AbortController()
   const run = runAgentic({
@@ -313,6 +244,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
     systemPrompt,
     research,
     effort,
+    jsonSchema,
     sandboxMask: ctx.getConfig().sandbox_mask,
     spawn: ctx.doorOpts.agenticSpawn ?? defaultAgenticSpawn,
     bunx: ctx.registryOpts.bunx,
@@ -391,15 +323,19 @@ function agenticSpecOf(ctx: DoorContext, engineEntry: EngineEntry): AgenticSpec 
  * naming the fields -- which `tools` on the `/openai/v1/models` row also
  * says, discoverable before the first call rather than after it.
  */
-function unhonourableRefusal(engineId: string, req: AgenticHop['req']): HopResult | null {
-  const unhonourable = unhonourableFields(req.rawBody)
+function unhonourableRefusal(
+  engineId: string,
+  req: AgenticHop['req'],
+  shape: LaunchShape,
+): HopResult | null {
+  const unhonourable = unhonourableFields(req.rawBody, shape)
   if (unhonourable.length === 0) {
     return null
   }
   const status = req.toolsHonourableElsewhere ? STATUS_BAD_GATEWAY : STATUS_BAD_REQUEST
   return hopError(
     status,
-    `engine "${engineId}" is agentic and cannot honour ${unhonourable.join(', ')} -- an agent CLI answers in prose, never in tool calls`,
+    `engine "${engineId}" is agentic and cannot honour ${unhonourable.join(', ')} -- an agent CLI answers in prose, never in tool calls or images (claude alone takes images and a json_schema)`,
   )
 }
 
@@ -422,9 +358,10 @@ async function preLaunchRefusal(
   ctx: DoorContext,
   engineId: string,
   req: AgenticHop['req'],
-  workdir: string | undefined,
+  launch: LaunchShape & { workdir: string | undefined },
 ): Promise<HopResult | null> {
-  const refusal = unhonourableRefusal(engineId, req)
+  const { workdir } = launch
+  const refusal = unhonourableRefusal(engineId, req, launch)
   if (refusal !== null && req.inChain) {
     return refusal
   }
@@ -452,24 +389,6 @@ export function researchMode(
   return typeof research === 'boolean'
     ? { ok: true, research }
     : { ok: false, error: 'research must be a boolean when present' }
-}
-
-/** claude's `--effort` level from `reasoning_effort`: absent is `undefined`, a level the route does not list is an error. Other agents ignore the field. */
-function claudeEffort(
-  agent: string,
-  body: Record<string, unknown>,
-  listed: readonly string[] | undefined,
-): string | undefined | { error: string } {
-  const level = body.reasoning_effort
-  if (agent !== 'claude' || level === undefined || level === null) {
-    return undefined
-  }
-  if (typeof level !== 'string' || !(listed ?? []).includes(level)) {
-    return {
-      error: `reasoning_effort must be one of: ${(listed ?? []).join(', ') || 'none (the route lists no levels)'}`,
-    }
-  }
-  return level
 }
 
 export async function execAgentic(
@@ -500,6 +419,7 @@ export async function execAgentic(
   // A streamed launch outlives this call, so its nonce is released when the
   // child exits rather than here.
   let handedOff = false
+  let staged: StagedImages | undefined
   try {
     const doorUrl = launchScopedBaseUrl(config.listen_port, nonce)
     const redirect = await resolveRouteRedirect(ctx, { engineId, modelSeg, route, nonce })
@@ -517,10 +437,15 @@ export async function execAgentic(
     if (typeof effort === 'object') {
       return hopError(STATUS_BAD_REQUEST, effort.error)
     }
-    const blocked = await preLaunchRefusal(ctx, engineId, req, workdir)
+    const blocked = await preLaunchRefusal(ctx, engineId, req, {
+      workdir,
+      agent: spec.agent,
+      research: requestedResearch.research,
+    })
     if (blocked !== null) {
       return blocked
     }
+    staged = workdir === undefined || workdir === '' ? undefined : stageImages(workdir, req.rawBody)
     return await launchAgentic(ctx, {
       spec,
       // Route beats engine, the same merge `llama.ts` applies to a
@@ -534,11 +459,16 @@ export async function execAgentic(
       workdir,
       research: requestedResearch.research,
       effort,
+      jsonSchema: spec.agent === 'claude' ? jsonSchemaOf(req.rawBody) : undefined,
+      imagePaths: staged?.paths ?? [],
       extraEnv,
       req,
       onHandoff: (run) => {
         handedOff = true
-        const release = () => releaseLaunch(ctx, nonce)
+        const release = () => {
+          releaseLaunch(ctx, nonce)
+          staged?.cleanup()
+        }
         run.then(release, release)
         req.onHandoff?.(run)
       },
@@ -546,6 +476,7 @@ export async function execAgentic(
   } finally {
     if (!handedOff) {
       releaseLaunch(ctx, nonce)
+      staged?.cleanup()
     }
   }
 }

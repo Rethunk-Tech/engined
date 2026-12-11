@@ -27,6 +27,7 @@ import {
   argKeysAsFlags,
   argvFromArgs,
   assertNoForbiddenFlags,
+  CLAUDE_JSON_SCHEMA_FLAG,
   FORBIDDEN_AGENTIC_FLAGS,
 } from './agenticArgs.ts'
 import { applySandboxFloor, SANDBOX_FIX } from './agenticSandbox.ts'
@@ -183,6 +184,8 @@ interface BuildArgvInput {
   research?: boolean
   /** The caller's `reasoning_effort`, already checked against the route's own list; only claude takes it. */
   effort?: string
+  /** `response_format` json_schema as JSON text; claude only (`--json-schema`). */
+  jsonSchema?: string
   /** Overrides the agent's own `resolveBinary` for a test, which cannot redirect `Bun.which` or `homedir()` in-process. Ignored for an npm-pinned agent. */
   resolveBinary?: () => string
 }
@@ -215,6 +218,7 @@ export function buildArgv(input: BuildArgvInput): string[] {
       input.research === true,
       input.effort,
     ),
+    ...(input.jsonSchema === undefined ? [] : [...CLAUDE_JSON_SCHEMA_FLAG, input.jsonSchema]),
     ...argvFromArgs(input.args),
   ]
 }
@@ -246,6 +250,7 @@ interface RunAgenticInput {
   systemPrompt?: string
   research?: boolean
   effort?: string
+  jsonSchema?: string
   spawn: AgenticSpawn
   /** The absolute path `resolveBunx` produced, which refuses to be empty. */
   bunx: string
@@ -493,6 +498,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     systemPrompt: input.systemPrompt,
     research: input.research,
     effort: input.effort,
+    jsonSchema: input.jsonSchema,
     resolveBinary: input.resolveBinary,
   })
   const env: Record<string, string> = {

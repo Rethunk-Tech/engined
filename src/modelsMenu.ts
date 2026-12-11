@@ -192,6 +192,15 @@ async function modelRow(
     contextIn,
     routeContextOut(route, engine, status, contextIn),
   )
+  const spec = ctx.registry.specFor(route.engine)
+  if (spec?.kind === 'agentic-cli') {
+    // Only claude is handed images (as files) and a json_schema; see `agenticRequest.ts`.
+    if (spec.agent === 'claude') {
+      capabilities.json_schema = true
+    } else {
+      capabilities.input = capabilities.input?.filter((kind) => kind !== 'image')
+    }
+  }
   // A bridged route has no image input of its own -- roleCapabilities gives
   // a chat route `input: ["text"]` -- but a caller sending an image gets one
   // handled anyway, so the menu must say so.
