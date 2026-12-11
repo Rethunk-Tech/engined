@@ -864,7 +864,7 @@ test('start: a stale container by this name is removed and recreated from the cu
     true,
   )
   expect(calls.some((c) => c[0] === 'start')).toBe(false)
-  const runCall = calls.find((c) => c[0] === 'run' && c.includes('--name'))
+  const runCall = calls.find((c) => c[0] === 'run' && c.includes('engined-stale'))
   expect(runCall).toContain(DistinguishingArg)
 })
 
@@ -1400,7 +1400,7 @@ describe('the port proxy and network that pair with every engine', () => {
     ])
   })
 
-  test('start clears any earlier pair, then builds network, engine, proxy and the join in order', async () => {
+  test('start clears any earlier pair, then builds the network and engine beside the proxy, and joins them last', async () => {
     const calls: string[][] = []
     const lifecycle = new DockerLifecycle(
       recordingExec(calls, (argv) =>
@@ -1413,12 +1413,12 @@ describe('the port proxy and network that pair with every engine', () => {
     const verbs = calls
       .filter((c) => !['image', 'inspect', 'ps'].includes(c[0] ?? ''))
       .map((c) => (c[0] === 'run' ? `run ${c[c.indexOf('--name') + 1]}` : c.slice(0, 3).join(' ')))
-    expect(verbs).toEqual([
-      'rm -f engined-pair',
-      'network rm -f',
-      'network create --internal',
-      'run engined-pair',
-      'run engined-pair.proxy',
+    // The proxy run overlaps network create -> engine run; only real
+    // dependencies are ordered, and the join waits for all three.
+    const at = (v: string) => verbs.indexOf(v)
+    expect(at('network create --internal')).toBeLessThan(at('run engined-pair'))
+    expect(verbs.slice(0, 2)).toEqual(['rm -f engined-pair', 'network rm -f'])
+    expect(verbs.slice(5)).toEqual([
       'network connect engined-pair.net',
       'port engined-pair.proxy 6379/tcp',
     ])

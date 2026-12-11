@@ -257,23 +257,28 @@ export async function runContainer(
   if (!removed.ok) {
     return removed
   }
-  const steps = [
-    networkCreateArgs(containerName),
-    buildRunArgs(containerName, spec),
-    proxyRunArgs(containerName, containerPort, specDigest(spec)),
-    ['network', 'connect', networkName(containerName), proxyName(containerName)],
-  ]
-  for (const argv of steps) {
-    // Sequential by nature: each step needs the one before it to exist.
+  // The proxy starts on the default bridge and needs nothing until `network
+  // connect`, so it runs beside network create -> engine run.
+  const step = async (argv: string[]): Promise<Result> => {
     const res = await exec(argv)
-    if (res.exitCode !== 0) {
-      return {
-        ok: false,
-        error: res.stderr.trim() || `docker ${argv[0]} ${argv[1]} failed for ${containerName}`,
-      }
-    }
+    return res.exitCode === 0
+      ? { ok: true }
+      : {
+          ok: false,
+          error: res.stderr.trim() || `docker ${argv[0]} ${argv[1]} failed for ${containerName}`,
+        }
   }
-  return { ok: true }
+  const engine = async (): Promise<Result> => {
+    const net = await step(networkCreateArgs(containerName))
+    return net.ok ? step(buildRunArgs(containerName, spec)) : net
+  }
+  const proxy = step(proxyRunArgs(containerName, containerPort, specDigest(spec)))
+  const [engineRes, proxyRes] = await Promise.all([engine(), proxy])
+  const failed = [engineRes, proxyRes].find((r) => !r.ok)
+  if (failed) {
+    return failed
+  }
+  return step(['network', 'connect', networkName(containerName), proxyName(containerName)])
 }
 
 /** Read off the proxy, which holds the publish and listens on the engine's own container port. */
