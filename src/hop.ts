@@ -19,6 +19,7 @@ import {
   sseFrames,
 } from './http.ts'
 import { reportedModelFrom } from './llama.ts'
+import { splitLongUserMessages } from './promptSplit.ts'
 import { HEADER_QUEUE_MS, HEADER_START_MS, type Usage } from './provenance.ts'
 import { errMessage, isRecord, parseRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
@@ -88,6 +89,13 @@ function applyRouteFilters(
     delete out[key]
   }
   return route.set_params === undefined ? out : { ...out, ...route.set_params }
+}
+
+function maybeSplitMessages(
+  body: Record<string, unknown>,
+  route: ResolvedRoute,
+): Record<string, unknown> {
+  return route.split_messages === true ? splitLongUserMessages(body) : body
 }
 
 /**
@@ -179,7 +187,7 @@ async function execLlama(
   // Both fetchBuffered and fetchStreamed take this same `init`, so
   // rewriting `model` once here fixes both proxy paths.
   const init = openAiRequestInit(
-    applyRouteFilters(req.rawBody, route),
+    maybeSplitMessages(applyRouteFilters(req.rawBody, route), route),
     route.model ?? modelSeg,
     req.signal,
   )

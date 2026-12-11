@@ -168,3 +168,52 @@ test('a remote hop does not follow an upstream redirect', async () => {
     dest.stop()
   }
 })
+
+test('split_messages splits a long user message on an opted-in route only', async () => {
+  const long = `${'a line of prose here.\n'.repeat(12)}\n${'more prose continues.\n'.repeat(600)}`
+  const sent = async (splitMessages: boolean): Promise<{ role: string; content: string }[]> => {
+    const { root } = llamaDoorConfig(TEST_ROOT)
+    const cfg = config({
+      engines: [engine({ id: 'local-llama', models_dir: '/data/gguf', models_max: 1 })],
+      routes: [
+        route({
+          engine: 'local-llama',
+          model: 'ornith',
+          filename: 'x.gguf',
+          role: 'chat',
+          split_messages: splitMessages || undefined,
+        }),
+      ],
+    })
+    const recorded: { body: string }[] = []
+    const door = createLlamaDoor(cfg, root, {
+      llamaHttpClient: makeLlamaHttpClient(recorded),
+      write: () => undefined,
+    })
+    await door.fetch(
+      chatRequest({
+        model: '@/local-llama/ornith',
+        messages: [
+          { role: 'system', content: 'sys' },
+          { role: 'user', content: long },
+        ],
+      }),
+    )
+    const body = JSON.parse(recorded[0]?.body ?? '{}') as {
+      messages: { role: string; content: string }[]
+    }
+    return body.messages
+  }
+  const plain = await sent(false)
+  expect(plain.map((m) => m.content)).toEqual(['sys', long])
+  const split = await sent(true)
+  expect(split.length).toBeGreaterThan(3)
+  expect(split[0]?.content).toBe('sys')
+  expect(split.slice(1).every((m) => m.role === 'user')).toBe(true)
+  expect(
+    split
+      .slice(1)
+      .map((m) => m.content)
+      .join(''),
+  ).toBe(long)
+})

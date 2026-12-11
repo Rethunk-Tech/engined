@@ -67,6 +67,7 @@ export const ROUTE_KEYS = new Set([
   'streaming',
   'slot_long_threshold',
   'vision_bridge',
+  'split_messages',
   'args',
   'strip_params',
   'set_params',
@@ -123,5 +124,6 @@ export const WILDCARD_FORBIDDEN_KEYS = [
   'wire_model',
   'slot_long_threshold',
   'vision_bridge',
+  'split_messages',
   'args',
 ] as const

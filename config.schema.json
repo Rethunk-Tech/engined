@@ -450,6 +450,10 @@
           "type": "string",
           "description": "Address of a vision route that captions image attachments for this chat route."
         },
+        "split_messages": {
+          "type": "boolean",
+          "description": "Splits long user messages at structural boundaries so a hybrid model reuses its cached prompt prefix."
+        },
         "args": {
           "type": "object",
           "additionalProperties": {

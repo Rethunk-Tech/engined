@@ -15,6 +15,7 @@ export type RouteField =
   | 'fim'
   | 'keep_resident'
   | 'slot_long_threshold'
+  | 'split_messages'
   | 'args'
 
 export interface FieldPlan {
@@ -63,6 +64,7 @@ export function routePlan(input: {
       reason: 'needs a role',
     },
     slot_long_threshold: { disposition: 'allowed' },
+    split_messages: { disposition: 'allowed' },
     wire_model: { disposition: 'allowed' },
     vision:
       role === 'vision'

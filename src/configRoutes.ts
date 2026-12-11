@@ -53,6 +53,7 @@ export interface RawRoute {
   log?: 'summary'
   slot_long_threshold?: number
   vision_bridge?: string
+  split_messages?: boolean
   args: Record<string, unknown>
   strip_params?: string[]
   set_params?: Record<string, unknown>
@@ -222,6 +223,7 @@ export function parseRouteRaw(
     log: parseLog(raw.log, site, file),
     slot_long_threshold: slotLongThreshold,
     vision_bridge: visionBridge,
+    split_messages: optional(raw.split_messages, 'boolean', `${site} "split_messages"`, file),
     args,
     strip_params,
     set_params,
@@ -425,6 +427,7 @@ export function resolveRoute({
     log: raw.log,
     slot_long_threshold: raw.slot_long_threshold,
     vision_bridge: raw.vision_bridge,
+    split_messages: raw.split_messages,
     args: raw.args,
     strip_params: raw.strip_params,
     set_params: raw.set_params,

@@ -220,6 +220,9 @@ const ROUTE_FIELDS: Fields = {
     ['summary'],
   ),
   slot_long_threshold: positive('Token count at or above which a request goes to a long slot.'),
+  split_messages: bool(
+    'Splits long user messages at structural boundaries so a hybrid model reuses its cached prompt prefix.',
+  ),
   vision_bridge: str(
     'Address of a vision route that captions image attachments for this chat route.',
   ),

@@ -349,6 +349,8 @@ export interface ResolvedRoute extends ModelCapabilities {
    * elsewhere. `DEFAULT_SLOT_LONG_THRESHOLD` when the route leaves it unset.
    */
   slot_long_threshold?: number
+  /** Opt-in: long string user messages are split at structural boundaries before the llama proxy, so a hybrid model resumes its cached prompt at more points. */
+  split_messages?: boolean
   /** Rendered into this model's section of the presets INI, verbatim. */
   args: Record<string, unknown>
   /**

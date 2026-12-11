@@ -122,11 +122,14 @@ message's start. Measured on ornith with a 31k-token prompt changed at 85%:
 
 VS Code Copilot sends its agent instructions as one ~15k-token user message
 that changes somewhere per chat, so new chats reused only the ~16k-token tool
-block and took ~30 s. [engined-vscode](https://github.com/Rethunk-Tech/engined-vscode)
-splits long user messages at structural boundaries (its prompt splitter); new
-chats then reprocess about 520 tokens, 2-6 s end to end. A consumer that sends long,
-partly-changing messages to a hybrid route gets the same benefit from
-splitting them.
+block and took ~30 s. Splitting long user messages at structural boundaries
+made new chats reprocess about 520 tokens, 2-6 s end to end.
+
+Set `split_messages = true` on the route and the door does this for every
+caller: user messages over 8000 characters are cut into ~2000-character user
+messages at blank lines and closing tags, never inside a code fence or JSON
+value, with the same cut points for the same prefix. It is on for the shipped
+ornith route and off by default; consumers do not need their own splitter.
 
 Measured and not worth it for this: `--checkpoint-min-step 1024` (default
 8192) reused exactly as much as the default, and `--cache-idle-slots` with the

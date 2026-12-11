@@ -193,6 +193,9 @@ engine = "llama"
 upstream = "local"
 model = "ornith"
 filename = "gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTPv2-25G-ICE.gguf"
+split_messages = true # Opt-in: user messages over 8000 chars are split at blank lines and
+# closing tags (never inside a code fence or JSON) so this hybrid model resumes
+# its cached prompt past a change inside one huge message; see docs/tuning.md.
 role = "chat"                                                         # chat | vision | embedding | rerank. Required: occupancy is one
 # resident GGUF per role, so without a role models_max has
 # nothing to share out.
