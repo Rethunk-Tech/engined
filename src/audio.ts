@@ -309,19 +309,30 @@ export function ndjsonFrames(body: ReadableStream<Uint8Array<ArrayBuffer>>): Asy
 async function* parseNdjson(reader: {
   read(): Promise<{ done: boolean; value?: string }>
 }): AsyncGenerator<Frame> {
-  let pending = ''
+  // Only the newly read piece is searched for a newline; a frame spanning many
+  // reads is joined once, when it completes.
+  let pieces: string[] = []
   for (let read = await reader.read(); !read.done; read = await reader.read()) {
-    pending += read.value ?? ''
-    const lines = pending.split('\n')
-    pending = lines.pop() ?? ''
-    for (const line of lines) {
-      const frame = parseRecord(line)
-      if (frame !== null) {
-        yield frame
+    const lines = (read.value ?? '').split('\n')
+    const tail = lines.pop() ?? ''
+    for (const [i, line] of lines.entries()) {
+      if (i === 0) {
+        pieces.push(line)
+        const frame = parseRecord(pieces.join(''))
+        pieces = []
+        if (frame !== null) {
+          yield frame
+        }
+      } else {
+        const frame = parseRecord(line)
+        if (frame !== null) {
+          yield frame
+        }
       }
     }
+    pieces.push(tail)
   }
-  const last = parseRecord(pending)
+  const last = parseRecord(pieces.join(''))
   if (last !== null) {
     yield last
   }
