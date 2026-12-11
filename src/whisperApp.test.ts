@@ -173,24 +173,26 @@ function fakeCli() {
   }
 }
 
-const WAV_CLIP = new Uint8Array(
-  Bun.spawnSync([
-    'ffmpeg',
-    '-v',
-    'error',
-    '-f',
-    'lavfi',
-    '-i',
-    'sine=duration=0.1',
-    '-ar',
-    '16000',
-    '-ac',
-    '1',
-    '-f',
-    'wav',
-    'pipe:1',
-  ]).stdout,
-)
+/** 0.1 s of 16 kHz mono 16-bit silence: a real fmt and data chunk, built here so the suite needs no ffmpeg. */
+const WAV_CLIP = (() => {
+  const dataBytes = 3200
+  const view = new DataView(new ArrayBuffer(44 + dataBytes))
+  const ascii = (at: number, s: string) =>
+    [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
+  ascii(0, 'RIFF')
+  view.setUint32(4, 36 + dataBytes, true)
+  ascii(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, 16_000, true)
+  view.setUint32(28, 32_000, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  ascii(36, 'data')
+  view.setUint32(40, dataBytes, true)
+  return new Uint8Array(view.buffer)
+})()
 
 const streamPost = (wrapper: string) =>
   fetch(`${wrapper}/v1/audio/transcriptions/stream`, { method: 'POST', body: WAV_CLIP })
