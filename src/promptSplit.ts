@@ -15,7 +15,7 @@ export interface SplitOptions {
   splitAboveChars: number
 }
 
-export const DEFAULT_SPLIT: SplitOptions = { chunkChars: 2000, splitAboveChars: 8000 }
+const DEFAULT_SPLIT: SplitOptions = { chunkChars: 2000, splitAboveChars: 8000 }
 
 /** Higher is a better place to cut. */
 const Tier = {

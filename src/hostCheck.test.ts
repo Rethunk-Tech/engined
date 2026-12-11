@@ -9,15 +9,14 @@ import { makeTestRoot } from './test-support.ts'
 
 const TEST_ROOT = makeTestRoot('engined-host-')
 
-// Runs first: the tailnet answer is cached for the process, so only the first
-// lookup waits on the probe and every later one answers at once.
 test('only the first tailnet lookup awaits; later ones answer from the cache', async () => {
-  const first = isAllowedHost('box.tail.net', [], () => Promise.resolve('box.tail.net'))
+  const { isAllowedHost: fresh } = await import(`./hostCheck.ts?first=${crypto.randomUUID()}`)
+  const first = fresh('box.tail.net', [], () => Promise.resolve('box.tail.net'))
   expect(first).toBeInstanceOf(Promise)
   expect(await first).toBe(true)
   const never = () => Promise.reject(new Error('probe must not run'))
-  expect(isAllowedHost('box.tail.net', [], never)).toBe(true)
-  expect(isAllowedHost('evil.example.net', [], never)).toBe(false)
+  expect(fresh('box.tail.net', [], never)).toBe(true)
+  expect(fresh('evil.example.net', [], never)).toBe(false)
 })
 
 test('IPs, localhost, this machine and allowlisted names pass; other names do not', async () => {

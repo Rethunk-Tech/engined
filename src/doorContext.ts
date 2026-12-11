@@ -3,8 +3,7 @@
  * test may inject, the live state a handler reads, and the comfy mediation
  * table that state carries. They live here rather than in `src/main.ts`
  * because the door's verb modules are imported BY main -- a type declared
- * there could only reach them as an import { KeepWarm } from './keepWarm.ts'
-import cycle.
+ * there could only reach them as an import cycle.
  */
 
 import process from 'node:process'
@@ -14,6 +13,7 @@ import type { DockerLifecycle } from './docker.ts'
 import type { EngineRegistry } from './engines.ts'
 import type { Exec as SecretExec } from './exec.ts'
 import type { HttpClient } from './http.ts'
+import type { KeepWarm } from './keepWarm.ts'
 import { LlamaRouter } from './llama.ts'
 import type { ModelDiscovery } from './modelDiscovery.ts'
 import type { DonorLedger } from './potluck.ts'
@@ -31,7 +31,7 @@ export interface Door {
   /** One-arg callers always get a `Response`; `server` is only for the comfy websocket upgrade. */
   fetch: {
     (req: Request): Response | Promise<Response>
-    (req: Request, server: EnginedServer): Response | Promise<Response> | undefined
+    (req: Request, server: EnginedServer): Response | Promise<Response | undefined> | undefined
   }
   /**
    * Re-reads `path`. Invalid TOML keeps the running config and records the

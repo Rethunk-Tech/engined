@@ -8,6 +8,7 @@ import { EngineRegistry } from './engines.ts'
 import { HeldError } from './errors/held.ts'
 import type { Exec } from './exec.ts'
 import type { HttpClient } from './http.ts'
+import { KeepWarm } from './keepWarm.ts'
 import { type LlamaHop, LlamaRouter, reportedModelFrom } from './llama.ts'
 import { buildLlamaSpec, explicitParallel, renderPresetIni } from './llamaSpec.ts'
 import {
@@ -491,13 +492,13 @@ test('a queued waiter whose caller aborts is dropped before the swap it would ha
 })
 
 test('release unloads an idle resident model and leaves the container up; a held lease refuses it', async () => {
-  const { a, router, calls, release, res1 } = await gatedPair()
+  const { router, calls, release, res1 } = await gatedPair()
   expect(await router.release()).toEqual({ busy: ['a'] })
   expect(calls.some((c) => c.path === UNLOAD_PATH)).toBe(false)
   release()
   await res1
   expect(await router.release('other')).toEqual({ unloaded: [] })
-  expect(await router.release()).toEqual({ unloaded: [a.model] })
+  expect(await router.release()).toEqual({ unloaded: ['a'] })
   expect(calls.filter((c) => c.path === UNLOAD_PATH).map((c) => c.body?.model)).toEqual(['a'])
   expect(router.residentModel('chat')).toBeNull()
 })
@@ -1203,6 +1204,7 @@ test('retiring a stale llama router releases its keep_resident pin', async () =>
       presetHostPath: presetPath,
     }),
     lifecycle,
+    keepWarm: new KeepWarm(lifecycle, () => undefined),
     registryOpts: { enginesRoot: ENGINES_ROOT, bunx: BUNX, lifecycle },
     doorOpts: { llamaHttpClient: client, llamaPresetHostPath: presetPath },
     llamaRouters: new Map(),

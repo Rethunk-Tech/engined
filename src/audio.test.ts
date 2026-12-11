@@ -11,6 +11,7 @@ import type { DoorContext } from './doorContext.ts'
 import { EngineRegistry } from './engines.ts'
 import type { Exec, ExecResult } from './exec.ts'
 import { errorMessageOf, type HttpClient, jsonErrorBody, STATUS_BAD_GATEWAY } from './http.ts'
+import { KeepWarm } from './keepWarm.ts'
 import { ProbeStore } from './probeStore.ts'
 import { CONTENT_ENDPOINT_TRANSCRIPTIONS } from './routeServes.ts'
 import { loadSpec } from './spec.ts'
@@ -356,6 +357,7 @@ function doorFrom(
     getConfig: () => cfg,
     registry,
     lifecycle,
+    keepWarm: new KeepWarm(lifecycle, (id) => registry.entry(id)?.idle_stop_seconds),
     registryOpts: { enginesRoot: ENGINES_ROOT, bunx: BUNX, lifecycle },
     doorOpts: { write },
     llamaRouters: new Map(),

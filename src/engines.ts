@@ -19,7 +19,7 @@ import {
   type ReleaseFetch,
   releaseComfyMemory,
 } from './comfyQueue.ts'
-import { type DockerLifecycle, dockerExec } from './docker.ts'
+import type { DockerLifecycle } from './docker.ts'
 import { realPairLifecycle } from './dockerLifecycle.ts'
 import {
   baseStatus,
@@ -31,7 +31,6 @@ import {
   isLocalLlama,
   statusFrom,
 } from './engineEntries.ts'
-import type { Exec } from './exec.ts'
 import { Inventory } from './inventory.ts'
 import { InventoryWatch } from './inventoryWatch.ts'
 import { writeLocalPreset } from './llamaSpec.ts'
@@ -50,7 +49,6 @@ import type { Config, EngineEntry, Upstream } from './types.ts'
 declare const ENGINED_COMMIT: string | undefined
 
 export class EngineRegistry {
-  private readonly exec: Exec
   private readonly lifecycle: DockerLifecycle
   private readonly specOptions: SpecLoadOptions
   private readonly releaseFetch: ReleaseFetch
@@ -73,7 +71,6 @@ export class EngineRegistry {
   private readonly residency: ModelResidency
 
   constructor(config: Config, opts: RegistryOptions) {
-    this.exec = opts.exec ?? dockerExec
     this.lifecycle = opts.lifecycle ?? realPairLifecycle(opts)
     this.specOptions = {
       enginesRoot: opts.enginesRoot,

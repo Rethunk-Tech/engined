@@ -88,12 +88,9 @@ const CONTENT_ENDPOINTS = new Set([
   CONTENT_ENDPOINT_TRANSCRIPTIONS,
   CONTENT_ENDPOINT_TRANSLATIONS,
 ])
+const LOGS_RE = new RegExp(`^${ENGINED_ENGINES_PATH}/([^/]+)/logs$`)
+const RESOURCES_RE = new RegExp(`^${ENGINED_ENGINES_PATH}/([^/]+)/resources$`)
 const START_PATH = '/engined/v1/start'
-function engineVerbRe(verb: string): RegExp {
-  return new RegExp(`^${ENGINED_ENGINES_PATH}/([^/]+)/${verb}$`)
-}
-const LOGS_RE = engineVerbRe('logs')
-const RESOURCES_RE = engineVerbRe('resources')
 /** Origin refusals are 403 and carry no engine detail: the caller failed the door, not an engine. */
 function refuse(message: string): Response {
   return jsonError(STATUS_FORBIDDEN, message)
@@ -120,7 +117,7 @@ function checkFetchSite(req: Request): Response | null {
 }
 
 /** The llama.cpp routes proxied straight through: always the one local llama engine. */
-const EXTRAS_RE = engineVerbRe('(tokenize|apply-template)')
+const EXTRAS_RE = new RegExp(`^${ENGINED_ENGINES_PATH}/([^/]+)/(tokenize|apply-template)$`)
 
 export type { Door }
 
@@ -368,12 +365,18 @@ export function createDoor(
   }
 
   function fetch(req: Request): Response | Promise<Response>
-  function fetch(req: Request, server: EnginedServer): Response | Promise<Response> | undefined
-  function fetch(req: Request, server?: EnginedServer): Response | Promise<Response> | undefined {
+  function fetch(
+    req: Request,
+    server: EnginedServer,
+  ): Response | Promise<Response | undefined> | undefined
+  function fetch(
+    req: Request,
+    server?: EnginedServer,
+  ): Response | Promise<Response | undefined> | undefined {
     const out = handle(req, server)
     if (out instanceof Promise) {
       return out.then(
-        (res) => settleBodies(req, res),
+        (res) => (res === undefined ? undefined : settleBodies(req, res)),
         (err: unknown) => {
           abandonBodies(req)
           throw err
@@ -383,7 +386,10 @@ export function createDoor(
     return out === undefined ? out : settleBodies(req, out)
   }
 
-  function handle(req: Request, server?: EnginedServer): Response | Promise<Response> | undefined {
+  function handle(
+    req: Request,
+    server?: EnginedServer,
+  ): Response | Promise<Response | undefined> | undefined {
     try {
       const refusal = checkOrigin(req, config.allowed_hosts)
       if (refusal instanceof Promise) {

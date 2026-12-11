@@ -65,7 +65,7 @@ export function routeEngineVerb(
     case 'stop':
       return handleStop(ctx.registry, id)
     case 'release':
-      return ctx.registry.specFor(id)?.kind === 'llama'
+      return ctx.registry.isLocalLlama(id)
         ? handleLlamaRelease(ctx, id, new URL(req.url))
         : handleRelease(ctx.registry, id)
     case 'hold':

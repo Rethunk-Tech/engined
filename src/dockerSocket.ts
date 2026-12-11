@@ -7,7 +7,7 @@ import { isRecord } from './records.ts'
  */
 export type PairReader = (names: readonly string[]) => Promise<boolean | undefined>
 
-export const DOCKER_SOCKET = '/var/run/docker.sock'
+const DOCKER_SOCKET = '/var/run/docker.sock'
 
 async function readRunning(socketPath: string, name: string): Promise<boolean | undefined> {
   try {

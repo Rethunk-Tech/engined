@@ -98,6 +98,9 @@ export function isAllowedHost(
     return true
   }
   const host = bareHost(authority)
+  if (host === '') {
+    return false
+  }
   if (
     isIP(host) !== 0 ||
     host === 'localhost' ||

@@ -107,7 +107,7 @@ function makeRebind(args: {
     }
     if (fresh.listen !== undefined) {
       for (const s of args.getBound()) {
-        s.stop()
+        s.stop(true)
       }
       args.setBound(fresh.listen)
       door.served.listen = fresh.listenPort as number

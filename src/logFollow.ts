@@ -53,13 +53,15 @@ export function followLogsResponse(
       }
       const pump = async (source: 'stdout' | 'stderr', body: ReadableStream<Uint8Array>) => {
         let pending = ''
-        for await (const text of body.pipeThrough(new TextDecoderStream())) {
-          const lines = (pending + text).split('\n')
+        const decoder = new TextDecoder()
+        for await (const chunk of body) {
+          const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n')
           pending = lines.pop() ?? ''
           for (const line of lines) {
             send('line', { stream: source, line })
           }
         }
+        pending += decoder.decode()
         if (pending !== '') {
           send('line', { stream: source, line: pending })
         }

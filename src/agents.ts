@@ -91,7 +91,7 @@ function envelopeUsage(envelope: Record<string, unknown>): Usage | undefined {
 }
 
 /** What shapes one launch beyond the agent's fixed argv. */
-export interface LaunchOptions {
+interface LaunchOptions {
   /** Launch in the agent's streamed output format, for a caller reading deltas as they print. */
   streaming?: boolean
   /** Caller-supplied system instructions, passed through an agent's dedicated system-prompt channel. */

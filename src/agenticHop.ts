@@ -12,6 +12,7 @@ import {
   type ImageBlock,
   imagesOf,
   jsonSchemaOf,
+  type LaunchShape,
   promptsFromMessages,
   unhonourableFields,
 } from './agenticRequest.ts'
