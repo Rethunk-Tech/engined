@@ -5,5 +5,5 @@ torch==2.14.1
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
 kokoro==0.9.4
 soundfile==0.14.0
-fastapi==0.166.0
+fastapi==0.167.0
 uvicorn[standard]==0.56.0
