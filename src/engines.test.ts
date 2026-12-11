@@ -88,6 +88,19 @@ async function comfyStillRunningAfter(reg: EngineRegistry, lifecycle: DockerLife
   expect(lifecycle.getStatus('comfy').private_url).not.toBeNull()
 }
 
+/** Six more polls at the tests' 15 ms span the idle window: each had the chance to stop it. */
+async function comfyStillRunningAfterPolls(
+  reg: EngineRegistry,
+  lifecycle: DockerLifecycle,
+  polls: () => number,
+) {
+  const seen = polls()
+  for (let i = 0; i < 2000 && polls() < seen + 6; i++) {
+    await Bun.sleep(2)
+  }
+  await comfyStillRunningAfter(reg, lifecycle, 0)
+}
+
 async function expectWhisperSwitchBusy(
   reg: EngineRegistry,
   runLog: string[][],
@@ -649,7 +662,9 @@ describe('comfy: idle timer driven by /queue polling', () => {
       async (reg, lifecycle) => {
         await startedComfyRunning(reg, lifecycle)
 
-        await Bun.sleep(300)
+        for (let i = 0; i < 2000 && reg.get('comfy')?.state !== 'installed'; i++) {
+          await Bun.sleep(2)
+        }
 
         const after = reg.get('comfy')
         expect(after?.state).toBe('installed')
@@ -659,18 +674,22 @@ describe('comfy: idle timer driven by /queue polling', () => {
   })
 
   test('a non-empty queue never lets the idle timer fire', async () => {
+    let polls = 0
     await withComfyRegistry(
       {
         exec: comfyExec(),
         cfg: comfyConfig(),
-        queueFetch: () => Promise.resolve(BUSY_QUEUE),
+        queueFetch: () => {
+          polls += 1
+          return Promise.resolve(BUSY_QUEUE)
+        },
         comfyPollIntervalMs: 15,
       },
       async (reg, lifecycle) => {
         const started = await reg.start('comfy')
         expect(started.state).toBe('running')
 
-        await comfyStillRunningAfter(reg, lifecycle, 300)
+        await comfyStillRunningAfterPolls(reg, lifecycle, () => polls)
       },
     )
   })
@@ -988,7 +1007,9 @@ describe('comfy: a container that dies underneath engined', () => {
         await startedComfyRunning(reg, lifecycle)
 
         comfyLive.alive = false
-        await Bun.sleep(300)
+        for (let i = 0; i < 2000 && reg.get('comfy')?.state !== 'installed'; i++) {
+          await Bun.sleep(2)
+        }
 
         // Never a 200 naming a dead address: the door reports what docker says.
         const after = reg.get('comfy')
@@ -999,17 +1020,21 @@ describe('comfy: a container that dies underneath engined', () => {
   })
 
   test('a refused poll against a container still up leaves it running', async () => {
+    let polls = 0
     await withComfyRegistry(
       {
         exec: comfyExecLiveness({ alive: true }),
         cfg: comfyLongIdleConfig(),
-        queueFetch: () => Promise.reject(new Error('socket hang up')),
+        queueFetch: () => {
+          polls += 1
+          return Promise.reject(new Error('socket hang up'))
+        },
         comfyPollIntervalMs: 15,
       },
       async (reg, lifecycle) => {
         expect((await reg.start('comfy')).state).toBe('running')
 
-        await comfyStillRunningAfter(reg, lifecycle, 300)
+        await comfyStillRunningAfterPolls(reg, lifecycle, () => polls)
       },
     )
   })
