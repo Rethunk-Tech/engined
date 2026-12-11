@@ -220,6 +220,11 @@ export class LlamaRouter {
     return swapped
   }
 
+  /** Unloads the models no lease holds, container left up; see `RoleScheduler.unloadIdle`. */
+  release(model?: string): Promise<{ unloaded: string[] } | { busy: string[] }> {
+    return this.scheduler.unloadIdle((id) => this.upstream.unload(id), model)
+  }
+
   /** Every role currently doing something, for the door's own status report; takes no lease. */
   contention(): RoleContention[] {
     return this.scheduler.contention()

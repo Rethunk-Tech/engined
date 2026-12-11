@@ -116,6 +116,41 @@ export class RoleScheduler {
   }
 
   /**
+   * Unloads the resident model of every role (or only `model`'s) through
+   * `unload`, leaving the container up. Refuses with `busy` and unloads
+   * nothing while any matching role holds a lease, is queued, or is mid-swap.
+   */
+  async unloadIdle(
+    unload: (modelId: string) => Promise<void>,
+    model?: string,
+  ): Promise<{ unloaded: string[] } | { busy: string[] }> {
+    const held = [...this.roleStates.values()].filter(
+      (s) => s.activeModelId !== null && (model === undefined || s.activeModelId === model),
+    )
+    const busy = held.filter(
+      (s) => s.activeCount > 0 || s.queue.length > 0 || s.pumping || s.evicting || s.claiming,
+    )
+    if (busy.length > 0) {
+      return { busy: busy.map((s) => s.activeModelId ?? '') }
+    }
+    const unloaded: string[] = []
+    for (const state of held) {
+      const id = state.activeModelId ?? ''
+      state.evicting = true
+      try {
+        await unload(id)
+        state.activeModelId = null
+        state.capacity = Number.POSITIVE_INFINITY
+        unloaded.push(id)
+      } finally {
+        state.evicting = false
+        this.wakeSlotWaiter()
+      }
+    }
+    return { unloaded }
+  }
+
+  /**
    * A fresh child holds nothing, so no role has a resident model or a known
    * capacity any more. `activeCount` is not the child's state though: it
    * counts leases callers are still holding and will each release exactly

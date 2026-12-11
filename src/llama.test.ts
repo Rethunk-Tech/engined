@@ -490,6 +490,18 @@ test('a queued waiter whose caller aborts is dropped before the swap it would ha
   expect(bTouched).toBe(false)
 })
 
+test('release unloads an idle resident model and leaves the container up; a held lease refuses it', async () => {
+  const { a, router, calls, release, res1 } = await gatedPair()
+  expect(await router.release()).toEqual({ busy: ['a'] })
+  expect(calls.some((c) => c.path === UNLOAD_PATH)).toBe(false)
+  release()
+  await res1
+  expect(await router.release('other')).toEqual({ unloaded: [] })
+  expect(await router.release()).toEqual({ unloaded: [a.model] })
+  expect(calls.filter((c) => c.path === UNLOAD_PATH).map((c) => c.body?.model)).toEqual(['a'])
+  expect(router.residentModel('chat')).toBeNull()
+})
+
 test('/models/load only triggers; readiness is polled via /v1/models until "loaded"', async () => {
   const e = engine()
   const a = model({ id: 'a', filename: 'a.gguf' })
