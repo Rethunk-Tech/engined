@@ -177,8 +177,9 @@ function fakeCli() {
 const WAV_CLIP = (() => {
   const dataBytes = 3200
   const view = new DataView(new ArrayBuffer(44 + dataBytes))
-  const ascii = (at: number, s: string) =>
-    [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)))
+  const ascii = (at: number, s: string) => {
+    for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i))
+  }
   ascii(0, 'RIFF')
   view.setUint32(4, 36 + dataBytes, true)
   ascii(8, 'WAVEfmt ')
