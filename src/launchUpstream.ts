@@ -20,7 +20,7 @@ import {
   STATUS_PAYMENT_REQUIRED,
 } from './http.ts'
 import { errMessage } from './records.ts'
-import { resolveUpstream, upstreamUrl } from './upstream.ts'
+import { forgetUpstreamSecret, resolveUpstream, upstreamUrl } from './upstream.ts'
 
 const LAUNCH_UPSTREAM_PATHS = new Set(['/v1/messages', '/v1/messages/count_tokens', '/v1/models'])
 
@@ -102,6 +102,7 @@ export async function forwardLaunchUpstream(
   } catch (err) {
     return jsonError(STATUS_BAD_GATEWAY, errMessage(err))
   }
+  forgetUpstreamSecret(upstream, res.status)
   // Bun's fetch already decoded the body but keeps `content-encoding`; passed
   // back, the child would decode it a second time.
   const out = new Headers(res.headers)

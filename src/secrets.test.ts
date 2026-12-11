@@ -6,7 +6,9 @@ import type { Exec, ExecResult } from './exec.ts'
 import {
   clearSecret,
   ENGINED_KEYRING_SERVICE,
+  forgetSecret,
   resolveSecret,
+  resolveSecretCached,
   seedLegacySecrets,
   storeSecret,
 } from './secrets.ts'
@@ -244,5 +246,48 @@ describe('the engined keyring namespace', () => {
     expect(outcome.ok ? '' : outcome.fix).toBe(
       "secret-tool store --label='engined openai-api/default' service engined name openai-api username default",
     )
+  })
+})
+
+describe('resolveSecretCached', () => {
+  const countingExec = (results: ExecResult[]): { exec: Exec; calls: () => number } => {
+    let n = 0
+    return {
+      exec: () => {
+        const r = results[Math.min(n, results.length - 1)] as ExecResult
+        n += 1
+        return Promise.resolve(r)
+      },
+      calls: () => n,
+    }
+  }
+  const found = { stdout: 'k1\n', stderr: '', exitCode: 0 }
+
+  test('a found secret is looked up once until forgotten', async () => {
+    const ref = { ...REF, username: 'cache-hit' }
+    const { exec, calls } = countingExec([found])
+    await resolveSecretCached(ref, exec)
+    await resolveSecretCached(ref, exec)
+    expect(calls()).toBe(1)
+    forgetSecret(ref)
+    await resolveSecretCached(ref, exec)
+    expect(calls()).toBe(2)
+  })
+
+  test('a locked keyring is never cached, so it recovers on the next call', async () => {
+    const ref = { ...REF, username: 'cache-locked' }
+    const { exec } = countingExec([{ stdout: '', stderr: 'Could not connect', exitCode: 1 }, found])
+    expect((await resolveSecretCached(ref, exec)).ok).toBe(false)
+    expect((await resolveSecretCached(ref, exec)).ok).toBe(true)
+  })
+
+  test('storing a new value drops the cached one', async () => {
+    const ref = { ...REF, username: 'cache-store' }
+    const { exec, calls } = countingExec([found])
+    await resolveSecretCached(ref, exec)
+    await storeSecret(ref, 'k2', exec, join(mkdtempSync(join(tmpdir(), 'sec-')), 'legacy.json'))
+    const before = calls()
+    await resolveSecretCached(ref, exec)
+    expect(calls()).toBe(before + 1)
   })
 })

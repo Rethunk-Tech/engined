@@ -105,6 +105,38 @@ function settleLegacy(ref: KeyringRef, file: string): void {
   }
 }
 
+/** A hit lives this long; a 401/403 from the upstream, or a store/clear in this process, drops it sooner. */
+const SECRET_TTL_MS = 60_000
+const secretCache = new Map<string, { value: string; at: number; exec: Exec }>()
+
+/** Forgets one ref's cached value. */
+export function forgetSecret(ref: KeyringRef): void {
+  secretCache.delete(refKey(ref))
+}
+
+/**
+ * `resolveSecret` for the request path: only a found secret is remembered, so
+ * a locked or missing keyring is looked up again on the next call and a
+ * keyring unlocked after boot recovers without a reload.
+ */
+export async function resolveSecretCached(
+  ref: KeyringRef,
+  exec: Exec = secretExec,
+): Promise<SecretOutcome> {
+  const key = refKey(ref)
+  const hit = secretCache.get(key)
+  if (hit !== undefined && hit.exec === exec && Date.now() - hit.at < SECRET_TTL_MS) {
+    return { ok: true, value: hit.value }
+  }
+  const outcome = await resolveSecret(ref, exec)
+  if (outcome.ok) {
+    secretCache.set(key, { value: outcome.value, at: Date.now(), exec })
+  } else {
+    secretCache.delete(key)
+  }
+  return outcome
+}
+
 const LOCKED_FIX = 'keyring is locked; resolves automatically once the operator signs in'
 
 /** The prefixed item, or on a miss, a pending ref's old item moved under the prefix. */
@@ -158,6 +190,7 @@ export async function storeSecret(
   exec: Exec = secretExec,
   legacyFile: string = legacySecretsFile(),
 ): Promise<{ ok: boolean; error?: string }> {
+  forgetSecret(ref)
   const result = await exec(['store', `--label=${label(ref)}`, ...attributes(ref)], value)
   if (result.exitCode !== 0) {
     return { ok: false, error: result.stderr.trim() || `exit ${result.exitCode}` }
@@ -176,6 +209,7 @@ export async function clearSecret(
   exec: Exec = secretExec,
   legacyFile: string = legacySecretsFile(),
 ): Promise<{ ok: boolean; error?: string }> {
+  forgetSecret(ref)
   settleLegacy(ref, legacyFile)
   const result = await exec(['clear', ...attributes(ref)])
   const stderr = result.stderr.trim()

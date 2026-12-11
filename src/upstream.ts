@@ -16,7 +16,7 @@
 
 import type { Exec as SecretExec } from './exec.ts'
 import { STATUS_BAD_GATEWAY, STATUS_UNAVAILABLE } from './http.ts'
-import { resolveSecret } from './secrets.ts'
+import { forgetSecret, resolveSecretCached } from './secrets.ts'
 import type { Upstream } from './types.ts'
 
 /** Where an upstream actually is, and what proves we may talk to it. */
@@ -41,12 +41,20 @@ const LEADING_SLASHES = /^\/+/
 /** Anchored on the segment boundary so `/v1beta/...` is left alone. */
 const DOOR_VERSION_PREFIX = /^\/openai\/v1(?=\/)/
 
+/** Drops the cached secret after the upstream refused it, so the next call reads the keyring again. */
+export function forgetUpstreamSecret(upstream: Upstream, status: number): void {
+  if (upstream.secret !== undefined && (status === 401 || status === 403)) {
+    forgetSecret(upstream.secret)
+  }
+}
+
 /**
  * The raw secret, which only `resolveUpstream` turns into its one header.
  *
- * Resolved per request, never cached — a `--user` unit boots before the login
- * keyring unlocks, and every upstream-addressed engine must recover at the
- * operator's next sign-in without a reload.
+ * A found secret is cached briefly (`resolveSecretCached`); a locked or
+ * missing one never is — a `--user` unit boots before the login keyring
+ * unlocks, and every upstream-addressed engine must recover at the operator's
+ * next sign-in without a reload.
  */
 async function resolveUpstreamSecret(
   upstream: Upstream,
@@ -63,7 +71,7 @@ async function resolveUpstreamSecret(
       error: `upstream "${upstream.id}" has no configured secret`,
     }
   }
-  const outcome = await resolveSecret(upstream.secret, secretExec)
+  const outcome = await resolveSecretCached(upstream.secret, secretExec)
   return outcome.ok
     ? {
         ok: true,

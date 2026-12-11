@@ -24,7 +24,7 @@ import { errMessage, isRecord, parseRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
 import { pickUsage } from './streamUsage.ts'
 import type { Config, Egress, EngineEntry, EngineKind, ResolvedRoute } from './types.ts'
-import { resolveUpstream, upstreamPath, upstreamUrl } from './upstream.ts'
+import { forgetUpstreamSecret, resolveUpstream, upstreamPath, upstreamUrl } from './upstream.ts'
 
 /**
  * Executing one hop of a request: which engine and upstream it lands on, the
@@ -366,6 +366,7 @@ async function execRemoteHttp(
   } catch (err) {
     return { status: STATUS_BAD_GATEWAY, body: jsonErrorBody(STATUS_BAD_GATEWAY, errMessage(err)) }
   }
+  forgetUpstreamSecret(upstream, response.status)
   const { stream, modelReported, usage } = await readHopBody(response, req.setContentType)
   return { status: response.status, stream, modelReported, usage }
 }
