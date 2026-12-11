@@ -11,7 +11,7 @@ import { MS_PER_SECOND } from './records.ts'
 export class KeepWarm {
   private readonly keeps = new Map<
     string,
-    { until: number; epoch: number; timer: ReturnType<typeof setTimeout> }
+    { until: number; epoch: number | undefined; timer: ReturnType<typeof setTimeout> }
   >()
   private readonly lifecycle: DockerLifecycle
   private readonly idleStopOf: (id: string) => number | undefined
@@ -29,7 +29,7 @@ export class KeepWarm {
       return undefined
     }
     const until = Date.now() + seconds * MS_PER_SECOND
-    const epoch = this.lifecycle.leaseEpoch(id)
+    const epoch = this.lifecycle.getStatus(id).lease_epoch
     const held = this.keeps.get(id)
     const live = held?.epoch === epoch ? held : undefined
     if (live !== undefined && live.until >= until) {
@@ -43,7 +43,7 @@ export class KeepWarm {
     }
     const timer = setTimeout(() => {
       this.keeps.delete(id)
-      if (this.lifecycle.leaseEpoch(id) === epoch) {
+      if (this.lifecycle.getStatus(id).lease_epoch === epoch) {
         this.lifecycle.endLease(id, idleStopSeconds)
       }
     }, seconds * MS_PER_SECOND)

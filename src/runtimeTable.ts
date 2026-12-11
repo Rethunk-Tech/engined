@@ -19,6 +19,10 @@ export interface RuntimeStatus {
    * positive, so a listing of an engine that is not held carries no field.
    */
   held_until?: string
+  /** The container's deterministic name, for a caller that talks to docker about it directly. */
+  container_name?: string
+  /** Changes whenever a stop wipes the engine's leases, so a holder can tell its lease did not survive. */
+  lease_epoch?: number
   /**
    * ISO-8601 instant the idle-stop timer will fire. Present only while that
    * timer is armed on a running engine with no leases.
@@ -162,6 +166,8 @@ export class RuntimeTable {
       fix: rt.fix,
       last_error: rt.lastError,
       active_leases: rt.state === 'running' ? rt.activeLeases : undefined,
+      container_name: rt.containerName,
+      lease_epoch: rt.leaseEpoch,
       ...(rt.heldUntil !== undefined && this.heldMsFor(id) > 0
         ? { held_until: new Date(rt.heldUntil).toISOString() }
         : {}),

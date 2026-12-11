@@ -13,7 +13,7 @@ export function followLogs(
   if (spec === undefined || !isContainerSpec(spec)) {
     return jsonError(STATUS_NOT_FOUND, `"${id}" is unknown or runs no container of its own`)
   }
-  return followLogsResponse(ctx.lifecycle.containerNameOf(id), tail, signal)
+  return followLogsResponse(ctx.lifecycle.getStatus(id).container_name ?? id, tail, signal)
 }
 
 /**

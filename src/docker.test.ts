@@ -277,7 +277,7 @@ test('start: two concurrent calls against a stopped engine spawn exactly one con
     ),
   ).toEqual([false, true])
   expect(aRest.idle_until).toMatch(ISO_INSTANT)
-  const { idle_until: _idleUntil, ...withoutIdle } = aRest
+  const { idle_until: _idle, container_name: _name, lease_epoch: _epoch, ...withoutIdle } = aRest
   expect(withoutIdle).toEqual({
     state: 'running',
     private_url: `127.0.0.1:${STUB_HOST_PORT_A}`,
