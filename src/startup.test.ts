@@ -43,12 +43,12 @@ async function runDaemon(env: Record<string, string>): Promise<{ code: number; s
 
 /** Polls `probe` until it answers something other than `undefined`; the daemon is a real process, so there is no event to await. */
 async function eventually<T>(probe: () => Promise<T | undefined>): Promise<T | undefined> {
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 500; i++) {
     const got = await probe().catch(() => undefined)
     if (got !== undefined) {
       return got
     }
-    await Bun.sleep(100)
+    await Bun.sleep(10)
   }
   return undefined
 }
