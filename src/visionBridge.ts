@@ -189,6 +189,48 @@ async function captionOneImage(
   }
 }
 
+/** Memory only, never written or logged: a caption describes the caller's image. */
+const CAPTION_CACHE_MAX = 64
+const captionCaches = new WeakMap<DoorContext, Map<string, Promise<CaptionOutcome>>>()
+
+/**
+ * One caption per (image url, bridge address): a hit, or a caption already
+ * in flight, is shared. Only the call that starts the caption returns
+ * `started`, so provenance lists the captions actually run. A failure is
+ * never kept.
+ */
+function captionShared(
+  ctx: DoorContext,
+  args: Parameters<typeof captionOneImage>[1],
+): { outcome: Promise<CaptionOutcome>; started: boolean } {
+  let cache = captionCaches.get(ctx)
+  if (!cache) {
+    cache = new Map()
+    captionCaches.set(ctx, cache)
+  }
+  const key = `${args.bridgeAddress}\0${new Bun.CryptoHasher('sha256').update(args.url).digest('hex')}`
+  const hit = cache.get(key)
+  if (hit) {
+    cache.delete(key)
+    cache.set(key, hit)
+    return { outcome: hit, started: false }
+  }
+  const outcome = captionOneImage(ctx, args).then((o) => {
+    if (!o.ok) {
+      cache.delete(key)
+    }
+    return o
+  })
+  cache.set(key, outcome)
+  if (cache.size > CAPTION_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) {
+      cache.delete(oldest)
+    }
+  }
+  return { outcome, started: true }
+}
+
 export type BridgeResult =
   | { ok: true; body: Record<string, unknown>; attempts: Attempt[] }
   | { ok: false; response: Response; attempts: Attempt[] }
@@ -225,13 +267,16 @@ export async function bridgeImages(
         continue
       }
       imageIndex += 1
-      const outcome = await captionOneImage(ctx, {
+      const shared = captionShared(ctx, {
         bridgeAddress: opts.bridgeAddress,
         url: part.image_url.url,
         signal: opts.signal,
         launchScoped: opts.launchScoped,
       })
-      attempts.push(outcome.attempt)
+      const outcome = await shared.outcome
+      if (shared.started || !outcome.ok) {
+        attempts.push(outcome.attempt)
+      }
       if (!outcome.ok || outcome.caption === undefined) {
         return {
           ok: false,
