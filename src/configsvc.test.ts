@@ -172,7 +172,18 @@ test('a minted token signs in repeatedly, the session slides for 12 hours and lo
   const shell = await h.call('/')
   expect(shell.status).toBe(200)
   expect(shell.headers.get('x-frame-options')).toBe('DENY')
-  expect(await shell.text()).toContain('id="app"')
+  const html = await shell.text()
+  expect(html).toContain('id="app"')
+  const script = [...html.matchAll(/src="([^"]+)"/g)]
+    .map((m) => m[1] as string)
+    .find((s) => s.endsWith('.js'))
+  expect(script).toBeDefined()
+  const js = await (
+    await h.call(
+      script?.startsWith('/') ? (script as string) : `/${(script as string).replace(/^\.\//, '')}`,
+    )
+  ).text()
+  expect(js).toContain('Potluck')
   const framed = await h.call('/', { headers: { 'Sec-Fetch-Site': 'cross-site' } })
   expect(framed.status).toBe(403)
   expect(framed.headers.get('x-frame-options')).toBe('DENY')
@@ -234,18 +245,6 @@ test('an upstream Enable/Disable header writes true and Enable drops the key', a
 test('settings potluck writes a loadable table only when every required field is set', async () => {
   const h = await harness()
   const cookie = await h.signIn()
-  const html = await (await h.call('/')).text()
-  const script = [...html.matchAll(/src="([^"]+)"/g)]
-    .map((m) => m[1] as string)
-    .find((s) => s.endsWith('.js'))
-  expect(script).toBeDefined()
-  const js = await (
-    await h.call(
-      script?.startsWith('/') ? (script as string) : `/${(script as string).replace(/^\.\//, '')}`,
-    )
-  ).text()
-  expect(js).toContain('Potluck')
-
   const post = async (path: string, body: unknown) =>
     (await h.call(path, { method: 'POST', cookie, body: JSON.stringify(body) })).json() as Promise<{
       ok?: boolean
