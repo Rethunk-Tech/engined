@@ -26,6 +26,7 @@ import {
   ENGINES_ROOT,
   engine,
   makeTestRoot,
+  manualTimers,
   portResult,
 } from './test-support.ts'
 import type { Volume } from './types.ts'
@@ -200,11 +201,15 @@ const STUB_HOST_PORT_B = 40_001
 const STUB_HOST_PORT_C = 40_002
 const IDLE_STOP_SECONDS = 0.03
 
+const timed = (exec: Exec, timers: ReturnType<typeof manualTimers>) =>
+  new DockerLifecycle(exec, readyProbe, undefined, { timers })
+
 function idleLifecycle() {
   const stopLog: string[][] = []
-  const lifecycle = new DockerLifecycle(buildExec({ stopLog, port: STUB_HOST_PORT_B }), readyProbe)
+  const timers = manualTimers()
+  const lifecycle = timed(buildExec({ stopLog, port: STUB_HOST_PORT_B }), timers)
   const opts = { idleStopSeconds: IDLE_STOP_SECONDS, readyTimeoutS: 1 }
-  return { stopLog, lifecycle, opts }
+  return { stopLog, lifecycle, opts, timers }
 }
 
 function startMissRunPortExec(
@@ -233,9 +238,7 @@ function startMissRunPortExec(
   }
 }
 
-const OUTLAST_WAIT_MS = 80
 const SHORT_WAIT_MS = 10
-const PAST_IDLE_WAIT_MS = 60
 const START_OPTS = { idleStopSeconds: 60, readyTimeoutS: 1 }
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 
@@ -301,21 +304,18 @@ test('a throw inside doStart does not wedge the next start', async () => {
 })
 
 test('a held lease outlasts idle-stop; a lease-less start still counts down', async () => {
-  const { stopLog, lifecycle, opts } = idleLifecycle()
+  const { stopLog, lifecycle, opts, timers } = idleLifecycle()
 
   await lifecycle.start('idle-test', SPEC, opts)
   lifecycle.beginLease('idle-test')
 
-  // A lease is held: outlasting idleStopSeconds must not stop it mid-use.
-  await Bun.sleep(OUTLAST_WAIT_MS)
-  expect(stopLog.length).toBe(0)
-  expect(lifecycle.getStatus('idle-test').state).toBe('running')
+  // A lease is held: no countdown is armed, so nothing can stop it mid-use.
+  expect(timers.pending.size).toBe(0)
 
-  // Last lease ends: idle-stop is armed now, and fires after idleStopSeconds.
+  // Last lease ends: idle-stop is armed now, and fires when its time comes.
   lifecycle.endLease('idle-test', opts.idleStopSeconds)
-  await Bun.sleep(SHORT_WAIT_MS)
-  expect(stopLog.length).toBe(0)
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  expect(timers.pending.size).toBe(1)
+  await timers.fire(() => stopLog.length === 1)
   expect(stopLog.length).toBe(1)
   expect(lifecycle.getStatus('idle-test').state).toBe('installed')
 
@@ -323,16 +323,16 @@ test('a held lease outlasts idle-stop; a lease-less start still counts down', as
   await lifecycle.start('idle-test', SPEC, opts)
   lifecycle.beginLease('idle-test')
   lifecycle.endLease('idle-test', opts.idleStopSeconds)
-  await Bun.sleep(SHORT_WAIT_MS)
   await lifecycle.start('idle-test', SPEC, opts)
   lifecycle.beginLease('idle-test')
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  expect(timers.pending.size).toBe(0)
   expect(stopLog.length).toBe(1)
 })
 
 test('an engine warmed by start and never dispatched to still idle-stops', async () => {
   const stopLog: string[][] = []
-  const lifecycle = new DockerLifecycle(buildExec({ stopLog, port: STUB_HOST_PORT_B }), readyProbe)
+  const timers = manualTimers()
+  const lifecycle = timed(buildExec({ stopLog, port: STUB_HOST_PORT_B }), timers)
 
   // POST /engined/v1/engines/:id/start with no request behind it: nothing will ever
   // call endLease, so before the countdown was armed here too this container
@@ -342,7 +342,7 @@ test('an engine warmed by start and never dispatched to still idle-stops', async
     readyTimeoutS: 1,
   })
 
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  await timers.fire(() => stopLog.length === 1)
   expect(stopLog.length).toBe(1)
   expect(lifecycle.getStatus('warm-only').state).toBe('installed')
 })
@@ -369,19 +369,17 @@ test('idle_until is the armed stop instant, and leaves when a lease is held or t
 })
 
 test('concurrent leases: the countdown starts only when the last one is released', async () => {
-  const { stopLog, lifecycle, opts } = idleLifecycle()
+  const { stopLog, lifecycle, opts, timers } = idleLifecycle()
 
   await lifecycle.start('two-leases', SPEC, opts)
   lifecycle.beginLease('two-leases')
   lifecycle.beginLease('two-leases')
 
   lifecycle.endLease('two-leases', opts.idleStopSeconds)
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
-  expect(stopLog.length).toBe(0)
-  expect(lifecycle.getStatus('two-leases').state).toBe('running')
+  expect(timers.pending.size).toBe(0)
 
   lifecycle.endLease('two-leases', opts.idleStopSeconds)
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  await timers.fire(() => stopLog.length === 1)
   expect(stopLog.length).toBe(1)
 })
 
@@ -1035,7 +1033,8 @@ test('a lease held when the container dies underneath engined does not survive t
     args[0] === 'inspect' && gone.yet
       ? Promise.resolve({ stdout: '', stderr: 'No such object', exitCode: 1 })
       : live(args)
-  const lifecycle = new DockerLifecycle(exec, readyProbe)
+  const timers = manualTimers()
+  const lifecycle = timed(exec, timers)
   const opts = { idleStopSeconds: IDLE_STOP_SECONDS, readyTimeoutS: 1 }
 
   await lifecycle.start('queue-lease', SPEC, opts)
@@ -1054,7 +1053,7 @@ test('a lease held when the container dies underneath engined does not survive t
 
   // A lease surviving the death would leave refreshIdle refusing to arm, and
   // the restarted container would hold its GPU until the daemon restarts.
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  await timers.fire(() => stopLog.length === 2)
   expect(stopLog.length).toBe(2)
   expect(lifecycle.getStatus('queue-lease').state).toBe('installed')
 })
@@ -1064,14 +1063,15 @@ test('an orphan adopted on a status GET counts down like one this process starte
   const live = buildExec({ stopLog, port: STUB_HOST_PORT_A })
   const exec: Exec = (args) =>
     args[0] === 'ps' ? Promise.resolve(orphanPs(matchingOrphan())) : live(args)
-  const lifecycle = new DockerLifecycle(exec, readyProbe)
+  const timers = manualTimers()
+  const lifecycle = timed(exec, timers)
 
   // The first status GET after an unclean exit: nothing else in this process
   // will ever arm this engine, since adoption happens once.
   const probed = await lifecycle.probe('orphan', SPEC, undefined, IDLE_STOP_SECONDS)
   expect(probed.state).toBe('running')
 
-  await Bun.sleep(PAST_IDLE_WAIT_MS)
+  await timers.fire(() => stopLog.length === 1)
   expect(stopLog.length).toBe(1)
   expect(lifecycle.getStatus('orphan').state).toBe('installed')
 })

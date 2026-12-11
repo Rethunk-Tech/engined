@@ -434,3 +434,29 @@ export function stockedModelsDir(root: string, id: string): string {
   }
   return dir
 }
+
+/** Idle-stop countdowns that fire when a test says so, not when a clock runs out. */
+export function manualTimers() {
+  const pending = new Map<object, () => void>()
+  return {
+    pending,
+    set: (fn: () => void): object => {
+      const handle = {}
+      pending.set(handle, fn)
+      return handle
+    },
+    clear: (handle: object) => {
+      pending.delete(handle)
+    },
+    /** Fires every armed countdown, then waits for what it triggers to be seen. */
+    async fire(done: () => boolean): Promise<void> {
+      for (const [handle, fn] of [...pending]) {
+        pending.delete(handle)
+        fn()
+      }
+      for (let i = 0; i < 200 && !done(); i++) {
+        await Bun.sleep(0)
+      }
+    },
+  }
+}
