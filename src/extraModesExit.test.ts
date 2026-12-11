@@ -41,7 +41,9 @@ test.each([
   [['--engines'], '--engines requires --json'],
 ])('%j is a usage error naming the mistake', async (args, message) => {
   expect(await extraModeExit(argv(...args))).toBe(USAGE)
-  expect(err.join('')).toContain(message)
+  expect(err.join('')).toStartWith(`engined: ${message}`)
+  expect(err.join('')).toContain('usage: engined')
+  expect(out.join('')).toBe('')
 })
 
 test('help and version answer on stdout and exit 0', async () => {

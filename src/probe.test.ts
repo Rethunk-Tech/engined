@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { version } from '../package.json' with { type: 'json' }
 import { FatalError } from './errors/fatal.ts'
 import { runProbes } from './probe.ts'
 import {
@@ -251,28 +250,25 @@ test("the probe unit's ExecStart names the flag extraModes.ts branches on", () =
   expect(flag).toBe('--probe')
 })
 
-test.each(['--help', '-h'])(
-  '%s prints usage and exits 0 without starting the door',
-  async (flag) => {
-    const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), flag], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ])
-    expect(code).toBe(0)
-    expect(stdout).toContain('usage: engined')
-    expect(stdout).toContain('commands:')
-    expect(stdout).toContain('flags:')
-    expect(stdout).toContain('--engines --json')
-    expect(stdout).toContain('no text listing')
-    expect(stdout).toContain('--version')
-    expect(stderr).toBe('')
-  },
-)
+test.each(['--help'])('%s prints usage and exits 0 without starting the door', async (flag) => {
+  const proc = Bun.spawn(['bun', join(import.meta.dir, 'main.ts'), flag], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  })
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ])
+  expect(code).toBe(0)
+  expect(stdout).toContain('usage: engined')
+  expect(stdout).toContain('commands:')
+  expect(stdout).toContain('flags:')
+  expect(stdout).toContain('--engines --json')
+  expect(stdout).toContain('no text listing')
+  expect(stdout).toContain('--version')
+  expect(stderr).toBe('')
+})
 
 const RERANK_ROW = { id: '@/llama/rerank', role: 'rerank', state: 'installed' }
 /** A transcription route that has NOT declared `translate`: the one that must refuse. */
@@ -612,25 +608,6 @@ test('--probe --json includes discovery.claude.last_error when refresh fails', a
   )
 })
 
-test('--json without --engines, --probe, or --doctor is a usage error', async () => {
-  const configHome = join(mkdtempSync(join(PROBE_ROOT, 'bare-')), 'config')
-  mkdirSync(configHome, { recursive: true })
-  const run = await runCli(['--json'], { XDG_CONFIG_HOME: configHome })
-  expect(run.code).toBe(FatalError.USAGE_EXIT_CODE)
-  expect(run.stderr.startsWith('engined: --json requires --engines, --probe, or --doctor\n')).toBe(
-    true,
-  )
-  expect(run.stderr).toContain('usage: engined')
-  expect(run.stdout).toBe('')
-})
-
-test('--version prints engined semver and exits 0', async () => {
-  const run = await runCli(['--version'], {})
-  expect(run.code).toBe(0)
-  expect(run.stdout).toBe(`engined ${version}\n`)
-  expect(run.stderr).toBe('')
-})
-
 test('an unknown flag is a usage error', async () => {
   const configHome = join(mkdtempSync(join(PROBE_ROOT, 'unknown-')), 'config')
   mkdirSync(configHome, { recursive: true })
@@ -702,24 +679,6 @@ test('--engines --json warns on stderr when the served config failed to reload',
   } finally {
     server.stop(true)
   }
-})
-
-test('--engines without --json is refused, and so is combining it with --probe', async () => {
-  const configHome = join(mkdtempSync(join(PROBE_ROOT, 'engines-flags-')), 'config')
-  mkdirSync(configHome, { recursive: true })
-  const env = { XDG_CONFIG_HOME: configHome }
-  const bare = await runCli(['--engines'], env)
-  expect(bare.code).toBe(FatalError.USAGE_EXIT_CODE)
-  expect(bare.stderr.startsWith('engined: --engines requires --json\n')).toBe(true)
-  expect(bare.stderr).toContain('usage: engined')
-  expect(bare.stdout).toBe('')
-  const both = await runCli(['--engines', '--probe'], env)
-  expect(both.code).toBe(FatalError.USAGE_EXIT_CODE)
-  expect(both.stderr.startsWith('engined: --engines and --probe are mutually exclusive\n')).toBe(
-    true,
-  )
-  expect(both.stderr).toContain('usage: engined')
-  expect(both.stdout).toBe('')
 })
 
 const TRANSLATE_ROW = {
