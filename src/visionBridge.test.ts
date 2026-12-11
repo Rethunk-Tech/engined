@@ -239,6 +239,43 @@ test('a caller abort reaches the bridge dispatch and refuses rather than hanging
   expect(errorMessageOf(body)).toContain('client disconnected')
 })
 
+test('a caller that hangs up does not fail another caller sharing its caption', async () => {
+  const { cfg, root } = bridgedDoorConfig()
+  const door = createLlamaDoor(cfg, root, {
+    llamaHttpClient: withLlamaControl(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () => resolve(Response.json({ choices: [{ message: { content: 'shared cap' } }] })),
+            60,
+          ),
+        ),
+    ),
+    write: () => undefined,
+  })
+  const body = JSON.stringify({
+    model: '@/local-llama/ornith',
+    messages: [
+      {
+        role: 'user',
+        content: [{ type: 'image_url', image_url: { url: 'https://x/shared.png' } }],
+      },
+    ],
+  })
+  const abortA = new AbortController()
+  const a = door.fetch(
+    new Request('http://engined/openai/v1/chat/completions', {
+      method: 'POST',
+      body,
+      signal: abortA.signal,
+    }),
+  )
+  const b = door.fetch(chatRequest(JSON.parse(body)))
+  setTimeout(() => abortA.abort(), 10)
+  expect((await a).status).toBe(502)
+  expect((await b).status).toBe(200)
+})
+
 test('GET /openai/v1/models advertises image input and the bridge address on the bridged route', async () => {
   const { cfg, root } = bridgedDoorConfig()
   const door = createLlamaDoor(cfg, root, {
