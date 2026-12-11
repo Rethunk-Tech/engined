@@ -244,6 +244,8 @@ test('split_messages splits a long user message on an opted-in route only', asyn
       .map((m) => m.content)
       .join(''),
   ).toBe(long)
+})
+
 describe('a remote anthropic-wire upstream', () => {
   const remoteConfig = (
     base: string,
