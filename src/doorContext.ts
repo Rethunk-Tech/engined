@@ -193,8 +193,11 @@ export interface ComfyBinding {
  */
 function logModeFor(ctx: DoorContext, record: CallRecord): 'summary' | undefined {
   const routes = ctx.getConfig().routes
+  // Sibling counts need the whole list, but only a route that sets `log` can
+  // answer, so no address is built for the rest.
   const route = routes.find(
-    (r) => addressForRoute(r, siblingRouteCount(r, routes)) === record.requested,
+    (r) =>
+      r.log !== undefined && addressForRoute(r, siblingRouteCount(r, routes)) === record.requested,
   )
   return route?.log
 }
