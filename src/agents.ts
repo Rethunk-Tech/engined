@@ -25,6 +25,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
   AGENTIC_FLOOR,
+  CLAUDE_EFFORT_FLAG,
   CLAUDE_MCP_CONFIG_FLAG,
   CLAUDE_OUTPUT_FORMAT,
   CLAUDE_STREAM_FORMAT,
@@ -115,6 +116,7 @@ interface AgentCliCommon {
     streaming?: boolean,
     systemPrompt?: string,
     research?: boolean,
+    effort?: string,
   ) => string[]
   /** The only place this agent's success is decided. */
   parse: (stdout: string) => AgenticOutcome
@@ -500,7 +502,7 @@ const AGENTS: Record<string, AgentCli> = {
     // which already holds every pin claude has been proved on.
     installCache: () => join(stateDir(), CLAUDE_INSTALL_DIR),
     wire: AGENT_WIRES.claude,
-    launch: (mcpConfigPath, streaming, systemPrompt, research) => [
+    launch: (mcpConfigPath, streaming, systemPrompt, research, effort) => [
       '-p',
       ...(streaming === true ? CLAUDE_STREAM_FORMAT : CLAUDE_OUTPUT_FORMAT),
       ...(research === true
@@ -509,6 +511,7 @@ const AGENTS: Record<string, AgentCli> = {
       ...(systemPrompt === undefined
         ? []
         : ['--append-system-prompt-file', 'append-system-prompt']),
+      ...(effort === undefined ? [] : [...CLAUDE_EFFORT_FLAG, effort]),
       // --strict-mcp-config is a bare switch; a positional path would become the prompt.
       ...CLAUDE_MCP_CONFIG_FLAG,
       mcpConfigPath,

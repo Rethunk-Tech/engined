@@ -146,6 +146,20 @@ test('buildArgv: research replaces claude file tools with the web tools while no
   expect(research).toContain('--strict-mcp-config')
 })
 
+test('buildArgv: claude carries effort as --effort and cursor ignores it', () => {
+  const base = {
+    bunx: BUNX,
+    agentVersion: PIN,
+    args: {},
+    mcpConfigPath: MCP_CONFIG_PATH,
+    effort: 'high',
+  }
+  const claude = buildArgv({ ...base, agent: 'claude' })
+  expect(claude[claude.indexOf('--effort') + 1]).toBe('high')
+  expect(claude.filter((a) => a === '--effort')).toHaveLength(1)
+  expect(buildArgv({ ...base, agent: 'opencode' })).not.toContain('--effort')
+})
+
 test('researchMode: accepts true, false and absence, but rejects non-boolean values', () => {
   expect(researchMode({ research: true })).toEqual({ ok: true, research: true })
   expect(researchMode({ research: false })).toEqual({ ok: true, research: false })

@@ -277,6 +277,7 @@ interface AgenticLaunch {
   dialModel: string
   workdir: string | undefined
   research: boolean
+  effort: string | undefined
   extraEnv: Record<string, string> | undefined
   req: AgenticHop['req']
   /** Called when the answer is handed off as a stream that outlives the hop; `run` settles when the child exits. */
@@ -284,7 +285,8 @@ interface AgenticLaunch {
 }
 
 async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<HopResult> {
-  const { spec, args, agentVersion, doorUrl, dialModel, workdir, research, extraEnv, req } = launch
+  const { spec, args, agentVersion, doorUrl, dialModel, workdir, research, effort, extraEnv, req } =
+    launch
   const { rawBody, signal } = req
   const wantsStream = rawBody.stream === true
   const deltas: string[] = []
@@ -310,6 +312,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
     prompt,
     systemPrompt,
     research,
+    effort,
     sandboxMask: ctx.getConfig().sandbox_mask,
     spawn: ctx.doorOpts.agenticSpawn ?? defaultAgenticSpawn,
     bunx: ctx.registryOpts.bunx,
@@ -451,6 +454,24 @@ export function researchMode(
     : { ok: false, error: 'research must be a boolean when present' }
 }
 
+/** claude's `--effort` level from `reasoning_effort`: absent is `undefined`, a level the route does not list is an error. Other agents ignore the field. */
+function claudeEffort(
+  agent: string,
+  body: Record<string, unknown>,
+  listed: readonly string[] | undefined,
+): string | undefined | { error: string } {
+  const level = body.reasoning_effort
+  if (agent !== 'claude' || level === undefined || level === null) {
+    return undefined
+  }
+  if (typeof level !== 'string' || !(listed ?? []).includes(level)) {
+    return {
+      error: `reasoning_effort must be one of: ${(listed ?? []).join(', ') || 'none (the route lists no levels)'}`,
+    }
+  }
+  return level
+}
+
 export async function execAgentic(
   ctx: DoorContext,
   { engineId, modelSeg, route, req }: AgenticHop,
@@ -492,6 +513,10 @@ export async function execAgentic(
     }
     const extraEnv = redirect.env ?? ambientAgentEnv(spec.agent, modelSeg, route)
     const workdir = typeof req.rawBody.workdir === 'string' ? req.rawBody.workdir : undefined
+    const effort = claudeEffort(spec.agent, req.rawBody, route?.reasoning)
+    if (typeof effort === 'object') {
+      return hopError(STATUS_BAD_REQUEST, effort.error)
+    }
     const blocked = await preLaunchRefusal(ctx, engineId, req, workdir)
     if (blocked !== null) {
       return blocked
@@ -508,6 +533,7 @@ export async function execAgentic(
       dialModel: route?.wire_model ?? modelSeg,
       workdir,
       research: requestedResearch.research,
+      effort,
       extraEnv,
       req,
       onHandoff: (run) => {

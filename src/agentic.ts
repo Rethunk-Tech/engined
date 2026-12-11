@@ -206,6 +206,8 @@ interface BuildArgvInput {
   systemPrompt?: string
   /** Use the claude research floor, which has web search and no file tools. */
   research?: boolean
+  /** The caller's `reasoning_effort`, already checked against the route's own list; only claude takes it. */
+  effort?: string
   /** Overrides the agent's own `resolveBinary` for a test, which cannot redirect `Bun.which` or `homedir()` in-process. Ignored for an npm-pinned agent. */
   resolveBinary?: () => string
 }
@@ -236,6 +238,7 @@ export function buildArgv(input: BuildArgvInput): string[] {
       input.streaming === true,
       input.systemPrompt,
       input.research === true,
+      input.effort,
     ),
     ...argvFromArgs(input.args),
   ]
@@ -267,6 +270,7 @@ interface RunAgenticInput {
   prompt: string
   systemPrompt?: string
   research?: boolean
+  effort?: string
   spawn: AgenticSpawn
   /** The absolute path `resolveBunx` produced, which refuses to be empty. */
   bunx: string
@@ -512,6 +516,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     streaming: input.onDelta !== undefined,
     systemPrompt: input.systemPrompt,
     research: input.research,
+    effort: input.effort,
     resolveBinary: input.resolveBinary,
   })
   const env: Record<string, string> = {

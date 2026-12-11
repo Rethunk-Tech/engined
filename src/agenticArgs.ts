@@ -26,6 +26,9 @@ export const CLAUDE_OUTPUT_FORMAT = ['--output-format', 'json'] as const
  */
 export const CLAUDE_MCP_CONFIG_FLAG = ['--mcp-config'] as const
 
+/** Carries the caller's `reasoning_effort`; prepended so `[engine.args]` cannot double it. */
+export const CLAUDE_EFFORT_FLAG = ['--effort'] as const
+
 /** The streamed form: `stream-json` needs `--verbose` in print mode, and partial messages are what make it a stream of deltas rather than one chunk per turn. */
 export const CLAUDE_STREAM_FORMAT = [
   '--output-format',
@@ -61,7 +64,13 @@ export const CURSOR_FLOOR = ['--mode', 'ask', '--trust'] as const
  * `agents.ts` composes each launch from exactly these.
  */
 export const AGENT_PREPENDED_ARGV: Record<string, readonly (readonly string[])[]> = {
-  claude: [CLAUDE_OUTPUT_FORMAT, CLAUDE_STREAM_FORMAT, AGENTIC_FLOOR, CLAUDE_MCP_CONFIG_FLAG],
+  claude: [
+    CLAUDE_OUTPUT_FORMAT,
+    CLAUDE_STREAM_FORMAT,
+    AGENTIC_FLOOR,
+    CLAUDE_MCP_CONFIG_FLAG,
+    CLAUDE_EFFORT_FLAG,
+  ],
   cursor: [CURSOR_OUTPUT_FORMAT, CURSOR_FLOOR],
 }
 
