@@ -79,7 +79,7 @@ async function models(deps: ConfigsvcDeps): Promise<Response> {
 /** Shipped engines with the files already sitting in each one's default weights directory. */
 async function shipped(deps: ConfigsvcDeps): Promise<Response> {
   const engines = await Promise.all(
-    shippedEngines(deps.enginesRoot).map(async (engine) => ({
+    shippedEngines(deps.enginesRoot, deps.modelsHome).map(async (engine) => ({
       ...engine,
       files: engine.models_path === undefined ? [] : await listModelFiles(engine.models_path),
     })),

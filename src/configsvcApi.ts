@@ -39,6 +39,8 @@ export interface ConfigsvcDeps extends ValidateEnv {
   audit: (line: string) => void
   fetch: typeof fetch
   doctor: () => Promise<DoctorReport>
+  /** Where shipped engines' weights are listed from; absent means each engine's default under `~`. */
+  modelsHome?: string
 }
 
 export interface RequestInfo {

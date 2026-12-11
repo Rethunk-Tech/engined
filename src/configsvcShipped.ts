@@ -1,6 +1,6 @@
 /** The engines this install ships (`engines/<id>/spec.toml`), as the starter wizard needs to see them. */
 import { readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expandConfigPath } from './configParse.ts'
 import { isRecord } from './records.ts'
 
@@ -30,7 +30,15 @@ function defaultModelsDir(id: string): string {
   return `~/.local/share/engined-models/${id === 'llama' ? 'llm' : id}`
 }
 
-export function shippedEngines(enginesRoot: string): ShippedEngine[] {
+const homed = (dir: string, modelsHome?: string): string =>
+  modelsHome === undefined ? dir : join(modelsHome, basename(dir))
+
+/**
+ * `modelsHome` replaces where `models_path` is read from, never the tilde
+ * `models_dir` the config writes; a test points it at a scratch dir so the
+ * operator's real downloads are not walked.
+ */
+export function shippedEngines(enginesRoot: string, modelsHome?: string): ShippedEngine[] {
   let ids: string[]
   try {
     ids = readdirSync(enginesRoot).sort()
@@ -62,7 +70,7 @@ export function shippedEngines(enginesRoot: string): ShippedEngine[] {
         artifacts: Array.isArray(spec.artifact) && spec.artifact.length > 0,
         devices: stringList(spec.devices),
         models_dir: dir,
-        models_path: dir === undefined ? undefined : expandConfigPath(dir),
+        models_path: dir === undefined ? undefined : expandConfigPath(homed(dir, modelsHome)),
       },
     ]
   })
