@@ -30,6 +30,7 @@ import {
   FORBIDDEN_AGENTIC_FLAGS,
 } from './agenticArgs.ts'
 import { applySandboxFloor, SANDBOX_FIX } from './agenticSandbox.ts'
+import { STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
 import {
   type AgentCli,
@@ -37,6 +38,7 @@ import {
   type AgentTarget,
   agentCli,
   agentDelta,
+  agentRetains,
 } from './agents.ts'
 import { ambientEnv } from './env.ts'
 import type { ExecResult } from './exec.ts'
@@ -45,27 +47,10 @@ import { stateDir } from './paths.ts'
 import type { Usage } from './provenance.ts'
 import { workdirForbidden } from './sandbox.ts'
 
-const STDERR_TAIL_CHARS = 300
-// stderrTail only ever reads the final STDERR_TAIL_CHARS of what is captured
-// here, so keeping the whole run in memory -- a runaway agent's endless
-// retry log, say -- buys nothing but risk. Some slack over STDERR_TAIL_CHARS
-// covers whitespace that collapses away in stderrTail itself.
-const STDERR_CAPTURE_SLACK_FACTOR = 4
-const STDERR_CAPTURE_CHARS = STDERR_TAIL_CHARS * STDERR_CAPTURE_SLACK_FACTOR
-
 /** Whitespace-collapsed last few hundred characters: enough to name the fault, bounded so a fix line stays a line. */
 function stderrTail(stderr: string): string | undefined {
   const flat = stderr.replace(/\s+/g, ' ').trim()
   return flat === '' ? undefined : flat.slice(-STDERR_TAIL_CHARS)
-}
-
-/** The stream as text, trimmed to its last `STDERR_CAPTURE_CHARS` as each chunk arrives -- never holds more than that in memory regardless of how much the child writes. */
-async function tailText(stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<string> {
-  let tail = ''
-  for await (const chunk of stream.pipeThrough(new TextDecoderStream())) {
-    tail = (tail + chunk).slice(-STDERR_CAPTURE_CHARS)
-  }
-  return tail
 }
 
 /**
@@ -105,6 +90,12 @@ interface AgenticSpawnOptions {
   signal?: AbortSignal
   /** Each stdout chunk as it arrives, ahead of the buffered whole the promise resolves with. */
   onStdout?: (chunk: string) => void
+  /**
+   * With `onStdout`, which complete stdout lines the resolved `stdout` keeps.
+   * A streamed run is already parsed line by line for deltas, so only what the
+   * agent's parser reads at exit (its verdict and answer lines) is retained.
+   */
+  retain?: (line: string) => boolean
 }
 
 export type AgenticSpawn = (argv: string[], opts: AgenticSpawnOptions) => Promise<ExecResult>
@@ -154,7 +145,7 @@ export async function defaultAgenticSpawn(
   child.stdin.end()
   try {
     const [stdout, stderr, exitCode] = await Promise.all([
-      teeText(child.stdout, opts.onStdout),
+      teeText(child.stdout, opts.onStdout, opts.retain),
       tailText(child.stderr),
       child.exited,
     ])
@@ -171,22 +162,6 @@ export async function defaultAgenticSpawn(
     opts.signal?.removeEventListener('abort', onAbort)
     clearTimeout(killTimer)
   }
-}
-
-/** The whole stream as text, with each chunk also handed to `onChunk` as it lands. */
-async function teeText(
-  stream: ReadableStream<Uint8Array<ArrayBuffer>>,
-  onChunk?: (chunk: string) => void,
-): Promise<string> {
-  if (onChunk === undefined) {
-    return new Response(stream).text()
-  }
-  let all = ''
-  for await (const text of stream.pipeThrough(new TextDecoderStream())) {
-    all += text
-    onChunk(text)
-  }
-  return all
 }
 
 interface BuildArgvInput {
@@ -389,6 +364,7 @@ async function spawnAndParse(
     input: input.prompt,
     signal: input.signal,
     onStdout,
+    retain: (line) => agentRetains(agent.id, line),
   })
   if (onDelta !== undefined) {
     const text = agentDelta(agent.id, pending)

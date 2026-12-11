@@ -1091,6 +1091,28 @@ test('defaultAgenticSpawn: stderr is capped to its tail, earlier lines dropped',
   expect(result.stderr.length).toBeLessThanOrEqual(1200)
 })
 
+test('defaultAgenticSpawn: a streamed run keeps only the lines retain accepts, including an unterminated last one', async () => {
+  const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-retain-'))
+  const argv = [
+    '/bin/sh',
+    '-c',
+    'printf "progress-1\\nprogress-2\\n{\\"type\\":\\"result\\"}\\nprogress-3\\n{\\"type\\":\\"result\\",\\"n\\":2}"',
+  ]
+  const result = await defaultAgenticSpawn(
+    argv,
+    {
+      cwd: dir,
+      env: {},
+      input: '',
+      onStdout: () => undefined,
+      retain: (line) => line.includes('"result"'),
+    },
+    null,
+  )
+
+  expect(result.stdout).toBe('{"type":"result"}\n{"type":"result","n":2}\n')
+})
+
 function requireEnv(env: Record<string, string | undefined>, key: string): string {
   const value = env[key]
   if (value === undefined) {

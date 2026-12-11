@@ -122,6 +122,8 @@ interface AgentCliCommon {
   parse: (stdout: string) => AgenticOutcome
   /** The answer text one stdout event adds, for a caller streaming the answer as it is produced; `""` for anything that is not answer text. */
   delta: (event: Record<string, unknown>) => string
+  /** Whether a streamed stdout event is something `parse` reads at exit; every other line is dropped as it arrives. */
+  retains: (event: Record<string, unknown>) => boolean
   /**
    * Renders whatever this agent needs in order to be pointed at a model, and
    * returns the environment naming it plus a `cleanup` for whatever it wrote
@@ -237,6 +239,18 @@ export function agentDelta(agentId: string, line: string): string {
   const event = eventOf(line)
   const agent = AGENTS[agentId]
   return event === null || agent === undefined ? '' : agent.delta(event)
+}
+
+/** What a stream-json agent's parser reads at exit: its `result` line. */
+function isResultEvent(event: Record<string, unknown>): boolean {
+  return event.type === 'result'
+}
+
+/** Whether one streamed stdout line is read by `agentId`'s parser at exit. */
+export function agentRetains(agentId: string, line: string): boolean {
+  const event = eventOf(line)
+  const agent = AGENTS[agentId]
+  return event !== null && agent?.retains(event) === true
 }
 
 /** `{"name":"APIError","data":{"message":"..."}}` -- the message where there is one, the name otherwise. */
@@ -518,6 +532,7 @@ const AGENTS: Record<string, AgentCli> = {
     ],
     parse: parseClaudeEnvelope,
     delta: claudeDelta,
+    retains: isResultEvent,
   },
   opencode: {
     id: 'opencode',
@@ -527,6 +542,8 @@ const AGENTS: Record<string, AgentCli> = {
     launch: () => ['run', '--format', 'json'],
     parse: parseOpencodeEvents,
     delta: answerTextOf,
+    retains: (event) =>
+      event.type === 'text' || event.type === 'error' || event.type === 'step_finish',
     configure: renderOpencodeConfig,
   },
   cursor: {
@@ -546,6 +563,7 @@ const AGENTS: Record<string, AgentCli> = {
     launch: () => ['-p', ...CURSOR_OUTPUT_FORMAT, ...CURSOR_FLOOR],
     parse: parseCursorEvents,
     delta: cursorDelta,
+    retains: isResultEvent,
     // No `configure`: `CURSOR_API_KEY` is checked against Cursor's own key
     // format client-side before any network attempt, so a third-party key is
     // rejected without a connection. No key this box holds passes
