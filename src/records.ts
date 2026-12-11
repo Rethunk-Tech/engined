@@ -55,7 +55,20 @@ export async function pollUntil(
     if (Date.now() >= deadline) {
       return false
     }
-    await Bun.sleep(intervalMs)
+    await sleepUnlessAborted(Math.min(intervalMs, Math.max(0, deadline - Date.now())), signal)
   }
   return false
+}
+
+/** A sleep an abort cuts short, so a hang-up is not paid for as a full interval. */
+async function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal === undefined) {
+    await Bun.sleep(ms)
+    return
+  }
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const timer = setTimeout(resolve, ms)
+  signal.addEventListener('abort', () => resolve(), { once: true })
+  await promise
+  clearTimeout(timer)
 }
