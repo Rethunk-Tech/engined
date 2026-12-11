@@ -34,6 +34,16 @@ describe('classifyPrompt', () => {
     )
   })
 
+  test('a repeated long prefix reuses its tokenization and a changed prefix does not', async () => {
+    const path = tinyAbGguf('memo')
+    const head = 'a'.repeat(20_000)
+    const first = await classifyPrompt(path, `${head}b`, 256)
+    const again = await classifyPrompt(path, `${head}bbb`, 256)
+    expect(again).toEqual(first)
+    const changed = await classifyPrompt(path, `b${head.slice(1)}b`, 256)
+    expect(changed.fingerprint).not.toBe(first.fingerprint)
+  })
+
   test('a token-poor prefix does not tokenize the rest of a long prompt', async () => {
     const path = join(TEST_ROOT, `sparse-${Math.random().toString(36).slice(2)}.gguf`)
     const bTokens = ['b']
