@@ -105,6 +105,14 @@ export interface PromptClassification {
 /** ~8 chars/token is a high estimate; a prefix this long is enough to decide long vs short without walking the rest of the prompt. */
 const PREFIX_CHARS_PER_TOKEN = 8
 
+/**
+ * Later turns of one conversation, and keystrokes in one file, share their
+ * first `step` chars; tokenizing that slice is the hot cost. Only a text
+ * longer than the slice is keyed, since then the ids depend on the slice alone.
+ */
+const PREFIX_CACHE_MAX = 32
+const prefixIds = new Map<string, number[]>()
+
 async function tokenIdsOf(
   ggufPath: string,
   text: string,
@@ -115,7 +123,27 @@ async function tokenIdsOf(
     const need = Math.max(longThresholdTokens, FINGERPRINT_TOKEN_COUNT)
     const step = need * PREFIX_CHARS_PER_TOKEN
     let end = Math.min(text.length, step)
-    let ids = bpeTokenIds(vocab, text.slice(0, end))
+    const prefix = text.slice(0, end)
+    const key =
+      text.length > step
+        ? `${ggufPath}\0${need}\0${createHash('sha256').update(prefix).digest('hex')}`
+        : undefined
+    const cached = key === undefined ? undefined : prefixIds.get(key)
+    if (key !== undefined && cached !== undefined) {
+      prefixIds.delete(key)
+      prefixIds.set(key, cached)
+      return cached
+    }
+    let ids = bpeTokenIds(vocab, prefix)
+    if (key !== undefined && ids.length >= need) {
+      prefixIds.set(key, ids)
+      if (prefixIds.size > PREFIX_CACHE_MAX) {
+        const first = prefixIds.keys().next().value
+        if (first !== undefined) {
+          prefixIds.delete(first)
+        }
+      }
+    }
     while (ids.length < need && end < text.length) {
       end = Math.min(text.length, end * 2)
       ids = bpeTokenIds(vocab, text.slice(0, end))
