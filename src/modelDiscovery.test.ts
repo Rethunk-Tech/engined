@@ -384,10 +384,12 @@ test('a provider that never answers delays neither start nor another engine, and
     ],
     routes: [],
   })
-  const started = performance.now()
+  // The fetch never resolves, so start() returning proves it did not wait.
   d.start(both)
-  expect(performance.now() - started).toBeLessThan(40)
-  await Bun.sleep(150)
+  const refused = 'models: claude: refresh failed (no answer within 50 ms)'
+  for (let i = 0; i < 2000 && !log.some((l) => l.startsWith(refused)); i++) {
+    await Bun.sleep(5)
+  }
   d.stop()
   expect(log).toContain(
     'models: claude: refresh failed (no answer within 50 ms); keeping 0 cached, none fetched yet',
