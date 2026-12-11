@@ -147,6 +147,23 @@ test('an image content part is captioned by the bridge route and spliced into th
   expect(JSON.stringify(record)).not.toContain('red circle')
 })
 
+test('one image repeated in a request and across requests is captioned once', async () => {
+  const { door, bridgeCalls, mainCalls } = bridgedLoggedDoor()
+  const img = { type: 'image_url', image_url: { url: 'data:image/png;base64,BBBB' } }
+  for (const content of [[img, img], [img]]) {
+    const res = await door.fetch(
+      chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content }] }),
+    )
+    await res.json()
+  }
+  expect(bridgeCalls).toHaveLength(1)
+  const first = mainCalls[0]?.messages as { content: unknown[] }[]
+  expect(first[0]?.content).toEqual([
+    { type: 'text', text: '[Image 1: a red circle on white]' },
+    { type: 'text', text: '[Image 2: a red circle on white]' },
+  ])
+})
+
 test('a text-only chat request to a bridged route is dispatched unchanged', async () => {
   const { cfg, root } = bridgedDoorConfig()
   const bridgeCalls: RecordedBody[] = []
