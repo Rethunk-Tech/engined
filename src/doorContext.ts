@@ -3,7 +3,8 @@
  * test may inject, the live state a handler reads, and the comfy mediation
  * table that state carries. They live here rather than in `src/main.ts`
  * because the door's verb modules are imported BY main -- a type declared
- * there could only reach them as an import cycle.
+ * there could only reach them as an import { KeepWarm } from './keepWarm.ts'
+import cycle.
  */
 
 import process from 'node:process'
@@ -91,6 +92,8 @@ export interface DoorContext {
   getConfig: () => Config
   registry: EngineRegistry
   lifecycle: DockerLifecycle
+  /** Defers an engine's idle-stop for a bounded time (`POST /engined/v1/start` with `keep_for_seconds`). */
+  keepWarm: KeepWarm
   registryOpts: RegistryOptions
   doorOpts: DoorOptions
   llamaRouters: Map<string, LlamaRouter>

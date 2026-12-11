@@ -326,6 +326,8 @@ export interface StartRow {
   state: EngineState
   /** True when this call launched the engine; false when it was already running. */
   started: boolean
+  /** When the engine's idle-stop is deferred to, present only when the call asked for `keep_for_seconds` and the engine is running. */
+  keep_until?: string
   fix?: string
 }
 

@@ -17,6 +17,7 @@ import {
   STATUS_BAD_REQUEST,
   STATUS_NOT_FOUND,
 } from './http.ts'
+import { followLogs } from './logFollow.ts'
 import { errMessage } from './records.ts'
 import type { EngineStatus, StartResponse, StartRow } from './responses.ts'
 import {
@@ -211,6 +212,17 @@ async function startRoute(ctx: DoorContext, route: ResolvedRoute): Promise<Start
   return row
 }
 
+/** `keep_for_seconds` from a start body: absent is `undefined`, a non-number below 1 is a 400, anything above the hold ceiling is clamped to it. */
+function keepForSeconds(value: unknown): number | undefined | Response {
+  if (value === undefined || value === null) {
+    return undefined
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 1) {
+    return jsonError(STATUS_BAD_REQUEST, 'keep_for_seconds must be a number of at least 1')
+  }
+  return Math.min(Math.trunc(value), MAX_HOLD_SECONDS)
+}
+
 /**
  * `POST /engined/v1/start`: a model address or a chain name, resolved to the
  * route(s) it names and started where "started" means something. Never hands
@@ -226,8 +238,22 @@ export async function handleStart(ctx: DoorContext, req: Request): Promise<Respo
   if (!resolved.ok) {
     return jsonError(STATUS_BAD_REQUEST, resolved.error)
   }
+  const keepSeconds = keepForSeconds(parsed.body.keep_for_seconds)
+  if (keepSeconds instanceof Response) {
+    return keepSeconds
+  }
   try {
-    const data = await Promise.all(resolved.routes.map((route) => startRoute(ctx, route)))
+    const rows = await Promise.all(resolved.routes.map((route) => startRoute(ctx, route)))
+    const data =
+      keepSeconds === undefined
+        ? rows
+        : rows.map((row) => {
+            const until =
+              row.upstream === LOCAL_UPSTREAM
+                ? ctx.keepWarm.keep(row.engine, keepSeconds)
+                : undefined
+            return until === undefined ? row : { ...row, keep_until: new Date(until).toISOString() }
+          })
     return Response.json({ object: 'list', data } satisfies StartResponse)
   } catch (err) {
     return jsonError(engineErrorStatus(err), errMessage(err))
@@ -284,7 +310,7 @@ async function answer(
  * `?follow=true` streams instead of dumping: see `logFollow.ts`.
  */
 export async function handleLogs(
-  registry: EngineRegistry,
+  ctx: DoorContext,
   id: string,
   url: URL,
   signal: AbortSignal,
@@ -295,10 +321,9 @@ export async function handleLogs(
     ? Math.min(Math.max(1, Math.trunc(asked)), MAX_LOG_TAIL)
     : DEFAULT_LOG_TAIL
   if (url.searchParams.get('follow') === 'true') {
-    const followed = registry.followLogs(id, tail, signal)
-    return followed instanceof Response ? followed : jsonError(STATUS_NOT_FOUND, followed.error)
+    return followLogs(ctx, id, tail, signal)
   }
-  const res = await registry.logs(id, tail)
+  const res = await ctx.registry.logs(id, tail)
   return 'error' in res ? jsonError(STATUS_NOT_FOUND, res.error) : Response.json(res)
 }
 

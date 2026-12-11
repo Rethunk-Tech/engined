@@ -37,6 +37,7 @@ import {
 } from './http.ts'
 import { IMAGE_GET_RE, responseForImageGet } from './imageStore.ts'
 import { Inventory } from './inventory.ts'
+import { KeepWarm } from './keepWarm.ts'
 import { LAUNCH_NONCE_RE, LAUNCH_UPSTREAM_RE } from './launchNonce.ts'
 import { forwardLaunchUpstream } from './launchUpstream.ts'
 import { ModelDiscovery } from './modelDiscovery.ts'
@@ -161,7 +162,7 @@ const GET_ROUTES: Route<GetArgs>[] = [
   {
     methods: GET_HEAD,
     match: pathPattern(LOGS_RE),
-    handle: ([id = ''], { ctx, url, signal }) => handleLogs(ctx.registry, id, url, signal),
+    handle: ([id = ''], { ctx, url, signal }) => handleLogs(ctx, id, url, signal),
   },
   {
     methods: GET_HEAD,
@@ -301,6 +302,7 @@ function createDoorContext(
     getConfig,
     registry,
     lifecycle,
+    keepWarm: new KeepWarm(lifecycle, (id) => registry.entry(id)?.idle_stop_seconds),
     registryOpts,
     doorOpts,
     llamaRouters: new Map(),

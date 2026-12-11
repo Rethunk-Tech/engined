@@ -1,4 +1,20 @@
-import { SSE_CONTENT_TYPE } from './http.ts'
+import type { DoorContext } from './doorContext.ts'
+import { jsonError, SSE_CONTENT_TYPE, STATUS_NOT_FOUND } from './http.ts'
+import { isContainerSpec } from './specTypes.ts'
+
+/** `GET .../logs?follow=true`: 404 for an engine that is unknown or runs no container, else the followed stream. */
+export function followLogs(
+  ctx: DoorContext,
+  id: string,
+  tail: number,
+  signal: AbortSignal,
+): Response {
+  const spec = ctx.registry.specFor(id)
+  if (spec === undefined || !isContainerSpec(spec)) {
+    return jsonError(STATUS_NOT_FOUND, `"${id}" is unknown or runs no container of its own`)
+  }
+  return followLogsResponse(ctx.lifecycle.containerNameOf(id), tail, signal)
+}
 
 /**
  * `docker logs -f --tail N` as SSE, one `line` event per log line (`stream` is

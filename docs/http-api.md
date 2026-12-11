@@ -575,12 +575,20 @@ hop is going to answer. A bare `@/<model>` address warms every route offering
 that model, since one address can name more than one engine there; the two-
 and three-segment forms are already engine-specific and warm exactly one.
 
-Response rows are `{address, engine, upstream, state, started, fix?}` — never
+Response rows are `{address, engine, upstream, state, started, keep_until?, fix?}` — never
 a `url`: reaching an engine is a separate request to the door, by address,
 and this verb only answers what state it is in. `started` is `true` only when
 this call is the one that launched the engine, `false` when it was already
 running -- the field a caller polling for "is it warming" can read once
 instead of hitting `/openai/v1/models` on a loop.
+
+`keep_for_seconds` (optional, at least 1, capped at the hold ceiling of 3600)
+defers idle-stop for each running local engine the address resolves to until
+that many seconds from now, and the row then carries `keep_until`, an ISO
+instant. A later call extends the deferral and a shorter one never shortens
+it; one call per presence window replaces a caller-side re-warm timer. It
+holds one lease, so idle-stop re-arms from the engine's `idle_stop_seconds`
+once the instant passes.
 
 On a llama route this loads the named
 GGUF, so the first real request does not pay the cold load. The warm goes

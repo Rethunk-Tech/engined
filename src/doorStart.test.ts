@@ -267,6 +267,29 @@ describe('POST /engined/v1/start: a modelless first hop', () => {
   })
 })
 
+describe('POST /engined/v1/start: keep_for_seconds', () => {
+  const keepRequest = (keep: unknown) =>
+    new Request('http://engined/engined/v1/start', {
+      method: 'POST',
+      body: JSON.stringify({ model: '@/local-llama/ornith', keep_for_seconds: keep }),
+    })
+
+  test('a running engine reports when its idle-stop is deferred to, clamped to the hold ceiling; a non-positive value is a 400', async () => {
+    const { cfg, root } = llamaDoorConfig(TEST_ROOT)
+    const { door } = recordingStartDoor(cfg, root)
+    const before = Date.now()
+    const res = await door.fetch(keepRequest(1_000_000))
+    expect(res.status).toBe(200)
+    const [row] = ((await res.json()) as { data: { keep_until?: string }[] }).data
+    const until = Date.parse(row?.keep_until ?? '')
+    expect(until).toBeGreaterThan(before + 3_500_000)
+    expect(until).toBeLessThanOrEqual(Date.now() + 3_600_000)
+    expect((await door.fetch(keepRequest(0))).status).toBe(400)
+    const plain = await startOk(door, '@/local-llama/ornith')
+    expect(plain.data[0]).not.toHaveProperty('keep_until')
+  })
+})
+
 describe('POST /engined/v1/start: the started field', () => {
   test('is true only on the call that launches the engine', async () => {
     const flags = await startedFlagsAcrossTwoCalls()
