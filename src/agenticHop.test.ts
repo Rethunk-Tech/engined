@@ -117,3 +117,44 @@ test('cancelling a streamed agentic answer kills the child', async () => {
     clearVerifiedVersion(id)
   }
 })
+
+test('reasoning_effort reaches claude as --effort only when the route lists the level; otherwise 400', async () => {
+  const id = 'claude-effort'
+  clearVerifiedVersion(id)
+  const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+  writeEngineSpec(root, id, CLAUDE_SPEC)
+  const workdir = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
+  const cfg = config({
+    routes: [route({ engine: id, model: 'assistant', upstream: null, reasoning: ['low', 'high'] })],
+    engines: [engine({ id, agent_version: '1.2.3' })],
+  })
+  const argvs: string[][] = []
+  const spawn: AgenticSpawn = (argv) => {
+    argvs.push([...argv])
+    return Promise.resolve({ stdout: '', stderr: '', exitCode: 1 })
+  }
+  try {
+    const door = createDoor(
+      cfg,
+      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
+      { agenticSpawn: spawn, write: () => undefined },
+    )
+    const ask = (reasoningEffort: string) =>
+      door.fetch(
+        chatRequest({
+          model: `@/${id}/assistant`,
+          messages: [{ role: 'user', content: 'hi' }],
+          workdir,
+          reasoning_effort: reasoningEffort,
+        }),
+      )
+    const refused = await ask('xhigh')
+    expect(refused.status).toBe(400)
+    expect(argvs).toHaveLength(0)
+    await ask('high')
+    const argv = argvs[0] ?? []
+    expect(argv[argv.indexOf('--effort') + 1]).toBe('high')
+  } finally {
+    clearVerifiedVersion(id)
+  }
+})
