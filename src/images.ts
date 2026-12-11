@@ -178,14 +178,14 @@ export function commonValues(
   }
 }
 
-/** The prompt ids comfy answered, one per image asked for. `values` is per image, because the seed walks. */
-async function submitAll({
+/** The prompt id comfy answered for image `index`. `values` is per image, because the seed walks. */
+async function submitOne({
   ctx,
   route,
   base,
   httpClient,
   workflow,
-  n,
+  index,
   values,
   signal,
   clientId,
@@ -195,45 +195,41 @@ async function submitAll({
   base: string
   httpClient: HttpClient
   workflow: unknown
-  n: number
+  index: number
   values: (index: number) => Record<string, unknown>
   signal?: AbortSignal
   /** Set only while a caller is listening for progress, so comfy addresses frames to that socket. */
   clientId?: string
-}): Promise<string[] | Refusal> {
-  const ids: string[] = []
-  for (let index = 0; index < n; index++) {
-    // One prompt per image rather than a batch: the door submits one at a time
-    // anyway, and a batch that fails half way answers with neither an image
-    // nor a count a caller can act on.
-    const filled = fillWorkflow(workflow, values(index))
-    let promptId: string | undefined
-    const answered = await submitComfyPrompt({
-      ctx,
-      engineId: route.engine,
-      base,
-      httpClient,
-      body: JSON.stringify(
-        clientId === undefined ? { prompt: filled } : { prompt: filled, client_id: clientId },
-      ),
-      signal,
-      onAnswered: (res, text) => {
-        const id = comfyPromptId(text)
-        if (res.ok && id !== undefined) {
-          promptId = id
-        }
-        return new Response(text, { status: res.status })
-      },
-    })
-    if (promptId === undefined) {
-      return {
-        status: answered.status === STATUS_OK ? STATUS_BAD_GATEWAY : answered.status,
-        error: `@/${route.engine} refused the render: ${(await answered.text()).slice(0, ENGINE_ERROR_CHARS)}`,
+}): Promise<string | Refusal> {
+  // One prompt per image rather than a batch: the door submits one at a time
+  // anyway, and a batch that fails half way answers with neither an image
+  // nor a count a caller can act on.
+  const filled = fillWorkflow(workflow, values(index))
+  let promptId: string | undefined
+  const answered = await submitComfyPrompt({
+    ctx,
+    engineId: route.engine,
+    base,
+    httpClient,
+    body: JSON.stringify(
+      clientId === undefined ? { prompt: filled } : { prompt: filled, client_id: clientId },
+    ),
+    signal,
+    onAnswered: (res, text) => {
+      const id = comfyPromptId(text)
+      if (res.ok && id !== undefined) {
+        promptId = id
       }
+      return new Response(text, { status: res.status })
+    },
+  })
+  if (promptId === undefined) {
+    return {
+      status: answered.status === STATUS_OK ? STATUS_BAD_GATEWAY : answered.status,
+      error: `@/${route.engine} refused the render: ${(await answered.text()).slice(0, ENGINE_ERROR_CHARS)}`,
     }
-    ids.push(promptId)
   }
-  return ids
+  return promptId
 }
 
 interface ImageJob {
@@ -335,29 +331,32 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
     if (clientId !== undefined && emit !== undefined) {
       stopProgress = watchComfyProgress(base, clientId, emit, signal)
     }
-    const ids = await submitAll({
-      ctx,
-      route,
-      base,
-      httpClient,
-      workflow,
-      n,
-      values,
-      signal,
-      clientId,
-    })
-    if (!Array.isArray(ids)) {
-      return refuse(ids)
-    }
     const deadline = Date.now() + ctx.getConfig().chat_timeout_seconds * MS_PER_SECOND
     const rendered: RenderedImage[] = []
-    for (const id of ids) {
+    // Image i+1 is submitted once /history shows image i done, so the GPU is
+    // never left waiting for the container's queue check to come round.
+    for (let index = 0; index < n; index++) {
+      const id = await submitOne({
+        ctx,
+        route,
+        base,
+        httpClient,
+        workflow,
+        index,
+        values,
+        signal,
+        clientId,
+      })
+      if (typeof id !== 'string') {
+        return refuse(id)
+      }
       const images = await collectRenderedImages({
         base,
         httpClient,
         promptId: id,
         deadline,
         signal,
+        pollMs: ctx.doorOpts.imageHistoryPollMs,
       })
       if (!Array.isArray(images)) {
         return refuse(images)

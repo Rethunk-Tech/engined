@@ -135,7 +135,7 @@ async function imagesDoor(
       exec: buildExec({ port: opts.port ?? 41_100, containerPort: COMFY_CONTAINER_PORT }),
       probe: () => Promise.resolve({ status: 200 }),
     },
-    { comfyHttpClient, write: opts.write },
+    { comfyHttpClient, write: opts.write, comfyDrainPollMs: 5, imageHistoryPollMs: 5 },
   )
   await door.registry.start('comfy')
   return door
@@ -278,8 +278,20 @@ describe('POST /openai/v1/images/generations', () => {
 
   test('n images are n renders, each with its own seed', async () => {
     const submitted: string[] = []
-    const door = await imagesDoor(rendersInstantly(submitted))
+    const order: string[] = []
+    const inner = rendersInstantly(submitted)
+    const door = await imagesDoor((url, init) => {
+      const target = String(url)
+      if (target.includes('/prompt')) {
+        order.push('submit')
+      } else if (target.includes('/history/')) {
+        order.push('history')
+      }
+      return inner(url, init)
+    })
     const res = await generate(door, { model: '@/comfy/local', prompt: 'a red cube', n: 3 })
+    // Each image is collected before the next is submitted.
+    expect(order.slice(0, 4)).toEqual(['submit', 'history', 'submit', 'history'])
     const body = (await res.json()) as { data: unknown[] }
 
     expect(res.status).toBe(200)

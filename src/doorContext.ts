@@ -65,6 +65,10 @@ export interface DoorOptions {
   extrasHttpClient?: HttpClient
   /** Defaults to the real `fetch`; a test overrides it so the comfy proxy never reaches a real container. */
   comfyHttpClient?: HttpClient
+  /** How often a held-back comfy prompt re-checks the container's queue; a test passes a few ms. */
+  comfyDrainPollMs?: number
+  /** How often a finished render's `/history` is re-read; a test passes a few ms. */
+  imageHistoryPollMs?: number
   /** Injected so a test can capture the provenance line instead of reading real stdout. */
   write?: (line: string) => void
   /** Reaches both the registry that writes the preset and the router that mounts it; a test overrides it so neither touches the real state dir. */

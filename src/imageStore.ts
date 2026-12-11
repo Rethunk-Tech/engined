@@ -42,8 +42,8 @@ export interface Refusal {
   error: string
 }
 
-/** How often the door asks whether the render has finished. A diffusion step is hundreds of milliseconds, so a tighter poll only costs round trips. */
-const HISTORY_POLL_MS = 400
+/** How often the door asks whether the render has finished; the next image waits on this answer, so it bounds the GPU's idle gap. */
+const HISTORY_POLL_MS = 100
 
 /** 128 bits: the id is guessed, not enumerated, and is the only string joined onto imagesDir(). */
 const IMAGE_ID_BYTES = 16
@@ -284,12 +284,14 @@ export async function collectRenderedImages({
   promptId,
   deadline,
   signal,
+  pollMs = HISTORY_POLL_MS,
 }: {
   base: string
   httpClient: HttpClient
   promptId: string
   deadline: number
   signal?: AbortSignal
+  pollMs?: number
 }): Promise<RenderedImage[] | Refusal> {
   let names: string[] | undefined
   const finished = await pollUntil(
@@ -299,7 +301,7 @@ export async function collectRenderedImages({
       return names !== undefined
     },
     deadline,
-    HISTORY_POLL_MS,
+    pollMs,
     signal,
   )
   if (signal?.aborted === true) {

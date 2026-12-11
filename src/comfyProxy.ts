@@ -281,7 +281,7 @@ export async function submitComfyPrompt({
       return forwarded !== undefined
     },
     Date.now() + timeoutMs,
-    COMFY_DRAIN_POLL_MS,
+    ctx.doorOpts.comfyDrainPollMs ?? COMFY_DRAIN_POLL_MS,
     signal,
   )
   if (forwarded !== undefined) {

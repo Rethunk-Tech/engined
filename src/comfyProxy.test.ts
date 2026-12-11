@@ -104,7 +104,7 @@ async function comfyDoor(
       exec: buildExec({ port, containerPort: COMFY_CONTAINER_PORT }),
       probe: () => Promise.resolve({ status: 200 }),
     },
-    { comfyHttpClient },
+    { comfyHttpClient, comfyDrainPollMs: 5 },
   )
   await door.registry.start('comfy')
   return door
@@ -1143,9 +1143,15 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     holding.push('job-0')
 
     const second = submit()
-    // Long enough to cover several drain polls: if the gate did not hold, the
-    // second prompt would already be sitting in the container beside the first.
-    await Bun.sleep(300)
+    // Three more queue reads past the first submission's own: several drain
+    // polls have gone by, and if the gate did not hold, the second prompt
+    // would already be sitting in the container beside the first.
+    const queueReads = () => calls.filter((c) => isQueueRead(c.url, c.init)).length
+    const before = queueReads()
+    for (let i = 0; i < 400 && queueReads() < before + 3; i++) {
+      await Bun.sleep(5)
+    }
+    expect(queueReads()).toBeGreaterThanOrEqual(before + 3)
     expect(calls.filter((c) => c.url.includes('/prompt'))).toHaveLength(1)
 
     holding.length = 0
