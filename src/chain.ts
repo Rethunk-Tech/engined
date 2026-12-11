@@ -467,7 +467,8 @@ function finalizeTerminal(
       headers,
     }
   }
-  const scanner = new StreamUsage()
+  // A hop that already read its usage from a parsed body has nothing to scan for.
+  const scanner = result.usage === undefined ? new StreamUsage() : undefined
   const stream = wrapStream(
     result.stream,
     (ok, streamFailure) => {
@@ -478,11 +479,11 @@ function finalizeTerminal(
       // After the last frame, which is where an upstream states the total --
       // and still worth reading on a failed stream, since what was spent
       // before it died was spent.
-      attempt.usage = scanner.done() ?? attempt.usage
+      attempt.usage = scanner?.done() ?? attempt.usage
       emit(opts, attempts, engine, upstreamUsed)
     },
     (chunk) => {
-      scanner.push(chunk)
+      scanner?.push(chunk)
     },
     opts.stallMs,
   )
