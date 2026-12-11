@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createDoor } from './main.ts'
 import { BUNX, config, engine, makeTestRoot, writeEngineSpec } from './test-support.ts'
@@ -40,7 +40,7 @@ test('obtain streams the missing artifact commands, skips what is present, and r
     root,
     'slow',
     spec(
-      `${volume}[[artifact]]\npath = "/models/slow.txt"\nobtain = "sleep 0.4; printf x > ${models}/slow.txt"\n`,
+      `${volume}[[artifact]]\npath = "/models/slow.txt"\nobtain = "while [ ! -e ${models}/release ]; do sleep 0.01; done; printf x > ${models}/slow.txt"\n`,
     ),
   )
   writeEngineSpec(root, 'bare', spec(''))
@@ -78,6 +78,7 @@ test('obtain streams the missing artifact commands, skips what is present, and r
 
   const first = await door.fetch(post('slow'))
   expect((await door.fetch(post('slow'))).status).toBe(409)
+  writeFileSync(join(models, 'release'), '')
   expect(await first.text()).toContain('"exitCode":0')
   expect((await door.fetch(post('slow'))).status).toBe(200)
 })
