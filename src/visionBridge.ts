@@ -215,12 +215,16 @@ function captionShared(
     cache.set(key, hit)
     return { outcome: hit, started: false }
   }
-  const outcome = captionOneImage(ctx, args).then((o) => {
-    if (!o.ok) {
-      cache.delete(key)
-    }
-    return o
-  })
+  // Detached from every caller: one caller hanging up must not fail the
+  // others sharing this caption, so each waiter races its own signal instead.
+  const outcome = captionOneImage(ctx, { ...args, signal: new AbortController().signal }).then(
+    (o) => {
+      if (!o.ok) {
+        cache.delete(key)
+      }
+      return o
+    },
+  )
   cache.set(key, outcome)
   if (cache.size > CAPTION_CACHE_MAX) {
     const oldest = cache.keys().next().value
@@ -229,6 +233,34 @@ function captionShared(
     }
   }
   return { outcome, started: true }
+}
+
+/** The shared caption, or a client-disconnect failure the moment this caller's own signal aborts. */
+function waitFor(
+  outcome: Promise<CaptionOutcome>,
+  signal: AbortSignal,
+  bridgeAddress: string,
+): Promise<CaptionOutcome> {
+  const { engine, model } = parseHop(bridgeAddress)
+  const start = Date.now()
+  const gone = (): CaptionOutcome => ({
+    ok: false,
+    attempt: {
+      engine,
+      model,
+      ok: false,
+      failure: 'client disconnected',
+      duration_ms: Date.now() - start,
+    },
+  })
+  if (signal.aborted) {
+    return Promise.resolve(gone())
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve(gone())
+    signal.addEventListener('abort', onAbort, { once: true })
+    outcome.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+  })
 }
 
 export type BridgeResult =
@@ -273,7 +305,7 @@ export async function bridgeImages(
         signal: opts.signal,
         launchScoped: opts.launchScoped,
       })
-      const outcome = await shared.outcome
+      const outcome = await waitFor(shared.outcome, opts.signal, opts.bridgeAddress)
       if (shared.started || !outcome.ok) {
         attempts.push(outcome.attempt)
       }
