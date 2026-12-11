@@ -1014,7 +1014,7 @@ test('defaultAgenticSpawn: aborting kills the real worker process, not just the 
   const argv = [
     '/bin/sh',
     '-c',
-    'while true; do date +%s%N >> "$HEARTBEAT_FILE"; sleep 0.05; done & wait',
+    'while true; do date +%s%N >> "$HEARTBEAT_FILE"; sleep 0.05; done & echo $! > "$HEARTBEAT_FILE.pid"; wait',
   ]
   const controller = new AbortController()
   const promise = defaultAgenticSpawn(
@@ -1030,21 +1030,30 @@ test('defaultAgenticSpawn: aborting kills the real worker process, not just the 
 
   const countLines = () => readFileSync(heartbeat, 'utf8').split('\n').filter(Boolean).length
   // Let the worker actually start writing before killing it.
-  await Bun.sleep(300)
+  for (let i = 0; i < 2000 && countLines() === 0; i++) {
+    await Bun.sleep(5)
+  }
   expect(countLines()).toBeGreaterThan(0)
+  const workerPid = Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
+  /** Gone, or a zombie nobody has reaped yet: either way it runs nothing. */
+  const workerDead = () => {
+    try {
+      return (
+        readFileSync(`/proc/${workerPid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z') === true
+      )
+    } catch {
+      return true
+    }
+  }
+  expect(workerDead()).toBe(false)
 
   controller.abort()
   await expect(promise).rejects.toThrow()
 
-  // The rejection above proves the PROMISE settled -- it proves nothing
-  // about the process. Two more samples, a beat apart: if the worker
-  // survived, the count would still be climbing between them.
-  await Bun.sleep(400)
-  const justAfterKill = countLines()
-  await Bun.sleep(400)
-  const settled = countLines()
-
-  expect(settled).toBe(justAfterKill)
+  for (let i = 0; i < 2000 && !workerDead(); i++) {
+    await Bun.sleep(5)
+  }
+  expect(workerDead()).toBe(true)
 }, 10_000)
 
 /**
