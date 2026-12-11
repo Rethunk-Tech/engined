@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { settleBodies } from './bodyHold.ts'
 import { EngineBusyError } from './errors/engineBusy.ts'
 import { HeldError } from './errors/held.ts'
 import {
@@ -293,8 +294,42 @@ test('a finite Content-Length past the cap is over the limit; an absent or unpar
   ).toBeUndefined()
 })
 
+test('a JSON body keeps its budget until the response is done, and a hang-up gives it back', async () => {
+  const saved = bodyBudget.limit
+  // Earlier tests read bodies with no door around them to settle the budget.
+  bodyBudget.inFlight = 0
+  bodyBudget.limit = 80
+  try {
+    const post = (signal?: AbortSignal) =>
+      new Request('http://127.0.0.1/x', {
+        method: 'POST',
+        body: JSON.stringify({ pad: 'x'.repeat(40) }),
+        signal,
+      })
+    const first = post()
+    expect(await readJsonBody(first)).toHaveProperty('pad')
+    const refused = await readJsonBody(post())
+    expect((refused as Response).status).toBe(503)
+    // A streamed reply holds the budget until its last chunk is read.
+    const reply = settleBodies(first, new Response('ok'))
+    expect(bodyBudget.inFlight).toBeGreaterThan(0)
+    await reply.text()
+    expect(bodyBudget.inFlight).toBe(0)
+    const hungUp = new AbortController()
+    const second = post(hungUp.signal)
+    expect(await readJsonBody(second)).toHaveProperty('pad')
+    expect(bodyBudget.inFlight).toBeGreaterThan(0)
+    hungUp.abort()
+    expect(bodyBudget.inFlight).toBe(0)
+  } finally {
+    bodyBudget.limit = saved
+  }
+})
+
 test('a body that would push the bodies being read past the shared budget is 503 with Retry-After', async () => {
   const saved = bodyBudget.limit
+  // Earlier tests read bodies with no door around them to settle the budget.
+  bodyBudget.inFlight = 0
   bodyBudget.limit = 100
   try {
     let first!: ReadableStreamDefaultController<Uint8Array>

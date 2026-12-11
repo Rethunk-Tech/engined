@@ -5,6 +5,7 @@
  * is the bug this file exists to prevent.
  */
 
+import { holdBody } from './bodyHold.ts'
 import { EngineBusyError } from './errors/engineBusy.ts'
 import { HeldError } from './errors/held.ts'
 import { isRecord, MEBIBYTE, parseRecord } from './records.ts'
@@ -483,14 +484,9 @@ export async function readCappedForm(
   if (read instanceof Response) {
     return read
   }
-  try {
-    // The boundary lives in the caller's Content-Type, so the headers travel with the bytes.
-    return await new Response(read.bytes, { headers: req.headers })
-      .formData()
-      .catch(() => undefined)
-  } finally {
-    read.release()
-  }
+  holdBody(req, read.release)
+  // The boundary lives in the caller's Content-Type, so the headers travel with the bytes.
+  return await new Response(read.bytes, { headers: req.headers }).formData().catch(() => undefined)
 }
 
 /** A request body within the JSON routes' ceiling, decoded, or the 413/400 to return instead. */
@@ -509,10 +505,14 @@ export async function readCappedText(req: Request): Promise<string | Response> {
  * `Response` back means exactly that; the caller returns it unchanged.
  */
 export async function readJsonBody(req: Request): Promise<Record<string, unknown> | Response> {
-  const raw = await readCappedText(req)
-  if (raw instanceof Response) {
-    return raw
+  const read = await readBudgeted(req, MAX_JSON_BODY_BYTES, () =>
+    jsonError(STATUS_PAYLOAD_TOO_LARGE, 'JSON body too large'),
+  )
+  if (read instanceof Response) {
+    return read
   }
+  holdBody(req, read.release)
+  const raw = new TextDecoder().decode(read.bytes)
   return parseRecord(raw) ?? jsonError(STATUS_BAD_REQUEST, 'invalid JSON body')
 }
 

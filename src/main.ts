@@ -1,6 +1,7 @@
 /** The door: dual-family `Bun.serve`, Origin/Host check, OpenAI-shaped routes. */
 import process from 'node:process'
 import { resetSpeechCache } from './audioSpeech.ts'
+import { abandonBodies, settleBodies } from './bodyHold.ts'
 import { loadComfyBindings } from './comfyBindings.ts'
 import { COMFY_WS_SUFFIX, type EnginedServer, matchComfyPath } from './comfyProxy.ts'
 import { handleComfyProxy, handleComfyWsUpgrade } from './comfyRoutes.ts'
@@ -100,7 +101,7 @@ function checkOrigin(
   if (allowed instanceof Promise) {
     return allowed.then((ok) => (ok ? checkFetchSite(req) : refuse(HOST_REFUSAL(authority ?? ''))))
   }
-  return allowed ? checkFetchSite(req) : refuse(HOST_REFUSAL(authority ?? ''))
+  return allowed === true ? checkFetchSite(req) : refuse(HOST_REFUSAL(authority ?? ''))
 }
 
 function checkFetchSite(req: Request): Response | null {
@@ -363,6 +364,20 @@ export function createDoor(
   function fetch(req: Request): Response | Promise<Response>
   function fetch(req: Request, server: EnginedServer): Response | Promise<Response> | undefined
   function fetch(req: Request, server?: EnginedServer): Response | Promise<Response> | undefined {
+    const out = handle(req, server)
+    if (out instanceof Promise) {
+      return out.then(
+        (res) => settleBodies(req, res),
+        (err: unknown) => {
+          abandonBodies(req)
+          throw err
+        },
+      )
+    }
+    return out === undefined ? out : settleBodies(req, out)
+  }
+
+  function handle(req: Request, server?: EnginedServer): Response | Promise<Response> | undefined {
     try {
       const refusal = checkOrigin(req, config.allowed_hosts)
       if (refusal instanceof Promise) {
@@ -370,7 +385,7 @@ export function createDoor(
           .then((r) => r ?? admitted(req, server))
           .catch((err: unknown) => jsonError(STATUS_INTERNAL_SERVER_ERROR, errMessage(err)))
       }
-      if (refusal) {
+      if (refusal instanceof Response) {
         return refusal
       }
       return admitted(req, server)
