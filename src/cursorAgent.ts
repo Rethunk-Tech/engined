@@ -425,7 +425,7 @@ export interface CursorAgentServer {
  */
 export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServer {
   const server = http2.createServer()
-  server.on('stream', (stream: ServerHttp2Stream, headers) => {
+  server.on('stream', async (stream: ServerHttp2Stream, headers) => {
     // The same rule as main.ts's checkOrigin: a browser page that reached this
     // port carries an Origin or a Sec-Fetch-Site other than `none`; the Cursor
     // CLI sends neither.
@@ -436,7 +436,7 @@ export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServ
       return
     }
     const authority = headers[':authority'] ?? headers.host
-    if (!isAllowedHost(authority, deps.allowedHosts?.() ?? [])) {
+    if (!(await isAllowedHost(authority, deps.allowedHosts?.() ?? []))) {
       stream.respond({ ':status': STATUS_FORBIDDEN })
       stream.end()
       return

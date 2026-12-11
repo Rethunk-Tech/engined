@@ -9,7 +9,18 @@ import { makeTestRoot } from './test-support.ts'
 
 const TEST_ROOT = makeTestRoot('engined-host-')
 
-test('IPs, localhost, this machine and allowlisted names pass; other names do not', () => {
+// Runs first: the tailnet answer is cached for the process, so only the first
+// lookup waits on the probe and every later one answers at once.
+test('only the first tailnet lookup awaits; later ones answer from the cache', async () => {
+  const first = isAllowedHost('box.tail.net', [], () => Promise.resolve('box.tail.net'))
+  expect(first).toBeInstanceOf(Promise)
+  expect(await first).toBe(true)
+  const never = () => Promise.reject(new Error('probe must not run'))
+  expect(isAllowedHost('box.tail.net', [], never)).toBe(true)
+  expect(isAllowedHost('evil.example.net', [], never)).toBe(false)
+})
+
+test('IPs, localhost, this machine and allowlisted names pass; other names do not', async () => {
   const allowed = ['box.example.com']
   for (const ok of [
     '127.0.0.1:29200',
@@ -22,10 +33,10 @@ test('IPs, localhost, this machine and allowlisted names pass; other names do no
     'Box.Example.Com:80',
     undefined,
   ]) {
-    expect(isAllowedHost(ok, allowed)).toBe(true)
+    expect(await isAllowedHost(ok, allowed)).toBe(true)
   }
   for (const bad of ['evil.example.net:29200', 'localhost.evil.net', 'box.example.com.evil.net']) {
-    expect(isAllowedHost(bad, allowed)).toBe(false)
+    expect(await isAllowedHost(bad, allowed)).toBe(false)
   }
 })
 

@@ -35,58 +35,80 @@ function ownNames(): Set<string> {
   return hostnameNames
 }
 
+/** Asks `tailscale` for its MagicDNS name without blocking the event loop. */
+export type TailnetProbe = () => Promise<string | undefined>
+
+const tailscaleProbe: TailnetProbe = async () => {
+  try {
+    const proc = Bun.spawn(['tailscale', 'status', '--json'], {
+      timeout: TAILSCALE_TIMEOUT_MS,
+      stdout: 'pipe',
+      stderr: 'ignore',
+    })
+    const parsed: unknown = JSON.parse(await new Response(proc.stdout).text())
+    const self = isRecord(parsed) ? parsed.Self : undefined
+    const dns = isRecord(self) ? self.DNSName : undefined
+    return typeof dns === 'string' && dns !== '' ? bareHost(dns) : undefined
+  } catch {
+    // No tailscale yet, or it is not up: retried after the cooldown.
+    return
+  }
+}
+
+let inflight: Promise<string | undefined> | undefined
+
+function refreshTailnet(probe: TailnetProbe): Promise<string | undefined> {
+  inflight ??= probe()
+    .then((name) => {
+      tailnet = { name, at: Date.now() }
+      return name
+    })
+    .finally(() => {
+      inflight = undefined
+    })
+  return inflight
+}
+
 /**
  * The tailnet MagicDNS name, when `tailscale` answers with one.
  *
  * The unit can boot before `tailscale` is up, so a probe that found nothing is
  * not the machine's final set of names. The cache is time-bounded rather than
- * final: a name that appears later is picked up on the next miss past the
- * cooldown, and a name that changes (a tailscaled restart) likewise. Only a
- * `Host` that already missed reaches this, and a warm cache answers it without
- * a spawn, so a hostile name costs one probe per cooldown rather than one per
- * request.
+ * final: past the cooldown the cached answer is still returned at once while
+ * one background probe refreshes it, so a hostile `Host` costs one probe per
+ * cooldown and no request waits on `tailscale` after the first.
  */
-function tailnetName(): string | undefined {
-  const now = Date.now()
-  if (tailnet !== undefined && now - tailnet.at < TAILSCALE_RETRY_MS) {
-    return tailnet.name
+function tailnetName(probe: TailnetProbe): string | undefined | Promise<string | undefined> {
+  if (tailnet === undefined) {
+    return refreshTailnet(probe)
   }
-  let name: string | undefined
-  try {
-    const out = Bun.spawnSync(['tailscale', 'status', '--json'], {
-      timeout: TAILSCALE_TIMEOUT_MS,
-      stderr: 'ignore',
-    })
-    const parsed: unknown = JSON.parse(out.stdout.toString())
-    const self = isRecord(parsed) ? parsed.Self : undefined
-    const dns = isRecord(self) ? self.DNSName : undefined
-    if (typeof dns === 'string' && dns !== '') {
-      name = bareHost(dns)
-    }
-  } catch {
-    // No tailscale yet, or it is not up: retried after the cooldown.
+  if (Date.now() - tailnet.at >= TAILSCALE_RETRY_MS) {
+    refreshTailnet(probe)
   }
-  tailnet = { name, at: now }
-  return name
+  return tailnet.name
 }
 
 /** A missing `Host` (HTTP/1.0) is allowed; so are IP literals, `localhost`, `*.localhost`, this machine's names, and `allowed`. */
 export function isAllowedHost(
   authority: string | null | undefined,
   allowed: readonly string[],
-): boolean {
+  probe: TailnetProbe = tailscaleProbe,
+): boolean | Promise<boolean> {
   if (authority === null || authority === undefined || authority === '') {
     return true
   }
   const host = bareHost(authority)
-  return (
+  if (
     isIP(host) !== 0 ||
     host === 'localhost' ||
     host.endsWith('.localhost') ||
     allowed.includes(host) ||
-    ownNames().has(host) ||
-    tailnetName() === host
-  )
+    ownNames().has(host)
+  ) {
+    return true
+  }
+  const name = tailnetName(probe)
+  return name instanceof Promise ? name.then((n) => n === host) : name === host
 }
 
 export const HOST_REFUSAL = (authority: string): string =>

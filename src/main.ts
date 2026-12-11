@@ -91,11 +91,19 @@ function refuse(message: string): Response {
   return jsonError(STATUS_FORBIDDEN, message)
 }
 /** A `Host` that is not an IP, a local name or on `allowed_hosts` is refused (DNS rebinding). Any `Origin` is refused, including `"null"`. A present `Sec-Fetch-Site` other than `none` is refused the same way: a no-cors GET carries no Origin, and the door serves no page of its own, so `same-origin` can only come from a page whose name was rebound to this host. No Origin and no Sec-Fetch-Site (CLI/server) is unaffected. */
-function checkOrigin(req: Request, allowedHosts: readonly string[]): Response | null {
+function checkOrigin(
+  req: Request,
+  allowedHosts: readonly string[],
+): Response | null | Promise<Response | null> {
   const authority = req.headers.get('Host')
-  if (!isAllowedHost(authority, allowedHosts)) {
-    return refuse(HOST_REFUSAL(authority ?? ''))
+  const allowed = isAllowedHost(authority, allowedHosts)
+  if (allowed instanceof Promise) {
+    return allowed.then((ok) => (ok ? checkFetchSite(req) : refuse(HOST_REFUSAL(authority ?? ''))))
   }
+  return allowed ? checkFetchSite(req) : refuse(HOST_REFUSAL(authority ?? ''))
+}
+
+function checkFetchSite(req: Request): Response | null {
   const site = req.headers.get('Sec-Fetch-Site')
   if (req.headers.get('Origin') !== null || (site !== null && site !== 'none')) {
     return refuse('cross-origin requests are refused')
@@ -357,9 +365,25 @@ export function createDoor(
   function fetch(req: Request, server?: EnginedServer): Response | Promise<Response> | undefined {
     try {
       const refusal = checkOrigin(req, config.allowed_hosts)
+      if (refusal instanceof Promise) {
+        return refusal
+          .then((r) => r ?? admitted(req, server))
+          .catch((err: unknown) => jsonError(STATUS_INTERNAL_SERVER_ERROR, errMessage(err)))
+      }
       if (refusal) {
         return refusal
       }
+      return admitted(req, server)
+    } catch (err) {
+      return jsonError(STATUS_INTERNAL_SERVER_ERROR, errMessage(err))
+    }
+  }
+
+  function admitted(
+    req: Request,
+    server?: EnginedServer,
+  ): Response | Promise<Response> | undefined {
+    try {
       if (!(live || isEnginesList(req))) {
         return jsonError(STATUS_UNAVAILABLE, fault?.message ?? 'no valid config is loaded')
       }
