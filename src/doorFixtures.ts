@@ -44,7 +44,7 @@ kind = "openai-http"
 upstream = "self"
 image = "ghcr.io/example/llama@sha256:aaaa"
 obtain = "pull"
-serves = ["/openai/v1/chat/completions", "/openai/v1/embeddings"]
+serves = ["/openai/v1/chat/completions", "/openai/v1/embeddings", "/openai/v1/responses", "/anthropic/v1/messages", "/anthropic/v1/messages/count_tokens"]
 command = []
 
 [ready]

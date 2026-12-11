@@ -20,6 +20,8 @@ import {
 } from './routeAddress.ts'
 import {
   CONTENT_ENDPOINT_CHAT,
+  CONTENT_ENDPOINT_MESSAGES,
+  CONTENT_ENDPOINT_RESPONSES,
   CONTENT_ENDPOINT_SPEECH,
   CONTENT_ENDPOINT_TRANSCRIPTIONS,
   routeServes,
@@ -309,6 +311,8 @@ export function resolveQualified(segments: readonly string[], ctx: ResolveCtx): 
  */
 export const CHAIN_ENDPOINTS: ReadonlySet<string> = new Set([
   CONTENT_ENDPOINT_CHAT,
+  CONTENT_ENDPOINT_MESSAGES,
+  CONTENT_ENDPOINT_RESPONSES,
   CONTENT_ENDPOINT_SPEECH,
   CONTENT_ENDPOINT_TRANSCRIPTIONS,
 ])

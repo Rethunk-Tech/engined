@@ -39,7 +39,7 @@ type SecretResolution =
 const TRAILING_SLASHES = /\/+$/
 const LEADING_SLASHES = /^\/+/
 /** Anchored on the segment boundary so `/v1beta/...` is left alone. */
-const DOOR_VERSION_PREFIX = /^\/openai\/v1(?=\/)/
+const DOOR_VERSION_PREFIX = /^\/(?:openai\/v1|anthropic)(?=\/)/
 
 /** Drops the cached secret after the upstream refused it, so the next call reads the keyring again. */
 export function forgetUpstreamSecret(upstream: Upstream, status: number): void {

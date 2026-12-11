@@ -14,6 +14,10 @@ export const CONTENT_ENDPOINT_IMAGE_EDITS = '/openai/v1/images/edits'
 export const CONTENT_ENDPOINT_RERANK = '/openai/v1/rerank'
 /** The legacy OpenAI completions shape, mapped onto llama-server's `/infill` — see `completions.ts`. Never claimed by a role: it answers alongside chat on the same route, opted into per route by `fim`, not exclusive to it. */
 export const CONTENT_ENDPOINT_COMPLETIONS = '/openai/v1/completions'
+/** The OpenAI Responses verb and the Anthropic Messages verb with its token counter: chat-role verbs, answered by llama-server's own `/v1/responses`, `/v1/messages` and `/v1/messages/count_tokens`. */
+export const CONTENT_ENDPOINT_RESPONSES = '/openai/v1/responses'
+export const CONTENT_ENDPOINT_MESSAGES = '/anthropic/v1/messages'
+export const CONTENT_ENDPOINT_COUNT_TOKENS = '/anthropic/v1/messages/count_tokens'
 export const OPENAI_MODELS_PATH = '/openai/v1/models'
 
 /**

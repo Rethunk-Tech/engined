@@ -51,6 +51,27 @@ describe('StreamUsage', () => {
     })
   })
 
+  test('Anthropic input and output tokens merge across message_start and message_delta', () => {
+    const u = new StreamUsage()
+    u.push(
+      enc.encode(
+        'event: message_start\ndata: {"message":{"usage":{"input_tokens":13,"output_tokens":1}}}\n\n',
+      ),
+    )
+    u.push(enc.encode('event: message_delta\ndata: {"usage":{"output_tokens":5}}\n\n'))
+    expect(u.done()).toMatchObject({ prompt_tokens: 13, completion_tokens: 5 })
+  })
+
+  test('a Responses stream is read from response.completed', () => {
+    const u = new StreamUsage()
+    u.push(
+      enc.encode(
+        'data: {"type":"response.completed","response":{"usage":{"input_tokens":7,"output_tokens":9,"total_tokens":16}}}\n\n',
+      ),
+    )
+    expect(u.done()).toMatchObject({ prompt_tokens: 7, completion_tokens: 9, total_tokens: 16 })
+  })
+
   test('a JSON body with no SSE framing still yields its usage', () => {
     const u = new StreamUsage()
     u.push(enc.encode('{"id":"x","usage":{"prompt_tokens":4,"cost":0.05}}'))

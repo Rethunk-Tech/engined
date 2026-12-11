@@ -47,6 +47,33 @@ test('a local openai-http hop is proxied with no door fields', async () => {
   expect(body).not.toHaveProperty('max_egress')
 })
 
+test.each([
+  ['/anthropic/v1/messages', '/v1/messages'],
+  ['/anthropic/v1/messages/count_tokens', '/v1/messages/count_tokens'],
+  ['/openai/v1/responses', '/v1/responses'],
+])('%s reaches llama-server as %s with the model rewritten', async (doorPath, enginePath) => {
+  const { cfg, root } = llamaDoorConfig(TEST_ROOT)
+  const seen: { path: string; model: unknown }[] = []
+  const door = createLlamaDoor(cfg, root, {
+    llamaHttpClient: withLlamaControl((url, init) => {
+      seen.push({
+        path: new URL(String(url)).pathname,
+        model: (JSON.parse(String(init?.body)) as { model?: unknown }).model,
+      })
+      return Promise.resolve(Response.json({ id: 'x', usage: { input_tokens: 3 } }))
+    }),
+    write: () => undefined,
+  })
+  const res = await door.fetch(
+    new Request(`http://engined${doorPath}`, {
+      method: 'POST',
+      body: JSON.stringify({ model: '@/local-llama/ornith', input: 'hi' }),
+    }),
+  )
+  expect(res.status).toBe(200)
+  expect(seen).toEqual([{ path: enginePath, model: 'ornith' }])
+})
+
 test('usage of a buffered JSON reply past the SSE carry cap is still recorded', async () => {
   const { cfg, root } = llamaDoorConfig(TEST_ROOT)
   const { lines, write } = collectLines()

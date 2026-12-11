@@ -129,8 +129,14 @@ file issues a new one.
 | 400    | a body that is not the multipart form that verb reads                                                                                                                                                                                                                                                                                           |
 
 `/openai/v1/` carries the OpenAI-compatible endpoints and `/engined/v1/` this
-door's own. `/anthropic/v1/` is reserved for an Anthropic-shaped surface and
-serves nothing today: an unclaimed prefix 404s like any other unmatched path.
+door's own. `/anthropic/v1/` carries the Anthropic Messages verb
+(`messages`, `messages/count_tokens`), and `/openai/v1/responses` the OpenAI
+Responses verb: both are chat-role verbs, proxied like chat through the llama
+role lease to llama-server's own `/v1/messages` and `/v1/responses`, or
+forwarded to a remote upstream (its `base_url` joined to `/v1/messages` for an
+`anthropic` wire, which also gets `anthropic-version`). Chains, provenance and
+streamed usage behave as chat; `count_tokens` is not chainable and records no
+usage. An unclaimed prefix 404s like any other unmatched path.
 
 ## Cursor door
 

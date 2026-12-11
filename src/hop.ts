@@ -38,9 +38,11 @@ import { forgetUpstreamSecret, resolveUpstream, upstreamPath, upstreamUrl } from
  * serve those same paths unprefixed. Strip ours before forwarding, or the
  * upstream is asked for a path only this door knows about.
  */
-const OPENAI_PREFIX = '/openai'
+/** Anthropic refuses a call without this header; an operator's own `headers` still win. */
+const ANTHROPIC_VERSION = '2023-06-01'
+const DOOR_PREFIX = /^\/(?:openai|anthropic)(?=\/)/
 function enginePath(doorPath: string): string {
-  return doorPath.startsWith(`${OPENAI_PREFIX}/`) ? doorPath.slice(OPENAI_PREFIX.length) : doorPath
+  return doorPath.replace(DOOR_PREFIX, '')
 }
 
 /**
@@ -371,7 +373,11 @@ async function execRemoteHttp(
   try {
     response = await fetch(upstreamUrl(resolution.endpoint.base_url, upstreamPath(req.pathname)), {
       ...init,
-      headers: { ...(init.headers as Record<string, string>), ...resolution.endpoint.headers },
+      headers: {
+        ...(init.headers as Record<string, string>),
+        ...(upstream.wire === 'anthropic' ? { 'anthropic-version': ANTHROPIC_VERSION } : {}),
+        ...resolution.endpoint.headers,
+      },
       redirect: 'error',
     })
   } catch (err) {
