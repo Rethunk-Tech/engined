@@ -1,4 +1,5 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
+import { ANTHROPIC_SSE_EVENTS } from './anthropicSseFixture.ts'
 import {
   chatRequest,
   createLlamaDoor,
@@ -243,4 +244,90 @@ test('split_messages splits a long user message on an opted-in route only', asyn
       .map((m) => m.content)
       .join(''),
   ).toBe(long)
+describe('a remote anthropic-wire upstream', () => {
+  const remoteConfig = (
+    base: string,
+    wire: 'anthropic' | 'openai',
+    headers?: Record<string, string>,
+  ) =>
+    config({
+      engines: [engine({ id: 'hosted', kind: 'openai-http' })],
+      upstreams: [
+        upstream({
+          id: 'remote',
+          egress: 'remote',
+          wire,
+          base_url: base,
+          headers,
+          secret: { service: 's', username: 'u', header: 'x-api-key', scheme: '' },
+        }),
+      ],
+      routes: [route({ engine: 'hosted', model: 'haiku', upstream: 'remote' })],
+    })
+  const doorFor = (cfg: ReturnType<typeof config>, write?: (line: string) => void) =>
+    createDoor(
+      cfg,
+      { enginesRoot: '/nonexistent/engines', bunx: BUNX },
+      { secretExec: fakeExec('sk-not-a-real-key'), write },
+    )
+  const post = (path: string) =>
+    new Request(`http://engined${path}`, {
+      method: 'POST',
+      body: JSON.stringify({ model: '@/hosted/haiku', max_tokens: 4, stream: true, messages: [] }),
+    })
+
+  test('joins /v1/messages, defaults anthropic-version, lets operator headers win, and merges streamed usage', async () => {
+    const seen: Headers[] = []
+    const fake = startFakeUpstream((req) => {
+      seen.push(req.headers)
+      return new Response(ANTHROPIC_SSE_EVENTS.join(''), {
+        headers: { 'content-type': 'text/event-stream' },
+      })
+    })
+    const { lines, write } = collectLines()
+    try {
+      const res = await doorFor(
+        remoteConfig(fake.base, 'anthropic', { 'x-extra': 'op' }),
+        write,
+      ).fetch(post('/anthropic/v1/messages'))
+      await res.text()
+      expect(fake.requestLog).toEqual(['/v1/messages'])
+      expect(seen[0]?.get('anthropic-version')).toBe('2023-06-01')
+      expect(seen[0]?.get('x-extra')).toBe('op')
+      const attempt = soleProvenanceRecord(lines).attempts[0]
+      expect(attempt?.usage).toMatchObject({ prompt_tokens: 13, completion_tokens: 5 })
+      expect(attempt?.model_reported).toBe('anthropic/claude-haiku-4.5')
+    } finally {
+      fake.stop()
+    }
+
+    const override = startFakeUpstream((req) => {
+      seen.push(req.headers)
+      return Response.json({ ok: true })
+    })
+    try {
+      const cfg = remoteConfig(override.base, 'anthropic', { 'anthropic-version': '2099-01-01' })
+      await (await doorFor(cfg).fetch(post('/anthropic/v1/messages'))).text()
+      expect(seen.at(-1)?.get('anthropic-version')).toBe('2099-01-01')
+    } finally {
+      override.stop()
+    }
+  })
+
+  test('a wire mismatch is refused with 400, never forwarded', async () => {
+    const fake = startFakeUpstream(() => Response.json({ ok: true }))
+    try {
+      const res = await doorFor(remoteConfig(fake.base, 'openai')).fetch(
+        post('/anthropic/v1/messages'),
+      )
+      expect(res.status).toBe(400)
+      const res2 = await doorFor(remoteConfig(fake.base, 'anthropic')).fetch(
+        post('/openai/v1/responses'),
+      )
+      expect(res2.status).toBe(400)
+      expect(fake.requestLog).toHaveLength(0)
+    } finally {
+      fake.stop()
+    }
+  })
 })

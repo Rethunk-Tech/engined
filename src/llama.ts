@@ -39,8 +39,12 @@ export function reportedModelFrom(body: unknown): string | undefined {
   if (!isRecord(body)) {
     return
   }
-  const { model } = body
-  return typeof model === 'string' ? model : undefined
+  // Anthropic's `message_start` frame nests the model under `message`.
+  const model = typeof body.model === 'string' ? body.model : undefined
+  if (model !== undefined || !isRecord(body.message)) {
+    return model
+  }
+  return typeof body.message.model === 'string' ? body.message.model : undefined
 }
 
 /** Fixed and internal: not configuration, so no operator ever sees or names it. */

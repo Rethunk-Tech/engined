@@ -12,6 +12,7 @@ import {
   jsonErrorBody,
   SSE_CONTENT_TYPE,
   STATUS_BAD_GATEWAY,
+  STATUS_BAD_REQUEST,
   STATUS_FORBIDDEN,
   STATUS_PAYMENT_REQUIRED,
   STATUS_TOO_MANY_REQUESTS,
@@ -23,6 +24,7 @@ import { splitLongUserMessages } from './promptSplit.ts'
 import { HEADER_QUEUE_MS, HEADER_START_MS, type Usage } from './provenance.ts'
 import { errMessage, isRecord, parseRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
+import { CONTENT_ENDPOINT_RESPONSES } from './routeServes.ts'
 import { pickUsage } from './streamUsage.ts'
 import type { Config, Egress, EngineEntry, EngineKind, ResolvedRoute } from './types.ts'
 import { forgetUpstreamSecret, resolveUpstream, upstreamPath, upstreamUrl } from './upstream.ts'
@@ -336,6 +338,21 @@ async function execRemoteHttp(
       body: jsonErrorBody(
         STATUS_BAD_GATEWAY,
         `engine "${engineEntry.id}" has no resolvable upstream`,
+      ),
+    }
+  }
+  const wire = upstream.wire ?? 'openai'
+  const wantsWire = req.pathname.startsWith('/anthropic/') ? 'anthropic' : 'openai'
+  const mismatch =
+    wire !== wantsWire && (wantsWire === 'anthropic' || req.pathname === CONTENT_ENDPOINT_RESPONSES)
+  if (mismatch) {
+    // A chain's next hop may speak this wire, so the refusal must advance there.
+    const status = req.inChain ? STATUS_BAD_GATEWAY : STATUS_BAD_REQUEST
+    return {
+      status,
+      body: jsonErrorBody(
+        status,
+        `upstream "${upstream.id}" speaks the ${wire} wire and cannot serve ${req.pathname}`,
       ),
     }
   }
