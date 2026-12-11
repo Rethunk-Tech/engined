@@ -18,6 +18,15 @@ from http.server import ThreadingHTTPServer
 whisper_app.UPSTREAM = sys.argv[2]
 if len(sys.argv) > 3:
     whisper_app.BIN_DIR = sys.argv[3]
+import threading
+class Marked(threading.Semaphore):
+    """Records each acquire that has to wait, which is the wrapper's own evidence a request is queued."""
+    def acquire(self, blocking=True, timeout=None):
+        if blocking and os.environ.get("PARKED_FILE") and self._value == 0:
+            with open(os.environ["PARKED_FILE"], "a") as f:
+                f.write("x\\n")
+        return super().acquire(blocking, timeout)
+whisper_app.SLOTS = Marked(whisper_app.MAX_CONCURRENT)
 whisper_app.SERVER_ARGV = ["--request-path", "", "--inference-path", "/v1/audio/transcriptions"]
 server = ThreadingHTTPServer(("127.0.0.1", 0), whisper_app.Handler)
 print(server.server_address[1], flush=True)
@@ -186,6 +195,16 @@ const WAV_CLIP = new Uint8Array(
 const streamPost = (wrapper: string) =>
   fetch(`${wrapper}/v1/audio/transcriptions/stream`, { method: 'POST', body: WAV_CLIP })
 
+/** A limits env that makes the wrapper record each request that parks behind a full slot pool. */
+function parkedMarker() {
+  const file = join(mkdtempSync(join(tmpdir(), 'parked-')), 'parked')
+  writeFileSync(file, '')
+  return {
+    env: { PARKED_FILE: file },
+    parked: () => readFileSync(file, 'utf8').split('\n').filter(Boolean).length,
+  }
+}
+
 async function until(cond: () => boolean) {
   for (let i = 0; i < 200 && !cond(); i++) {
     await Bun.sleep(25)
@@ -195,14 +214,15 @@ async function until(cond: () => boolean) {
 test('a decode past WHISPER_MAX_CONCURRENT waits for a slot instead of starting another whisper-cli', async () => {
   const cli = fakeCli()
   const upstream = startUpstream(() => Response.json({ text: 'ok' }))
+  const marker = parkedMarker()
   const wrapper = await startWrapper(
     upstream.port,
-    { WHISPER_MAX_CONCURRENT: '2', WHISPER_MAX_QUEUE: '4' },
+    { WHISPER_MAX_CONCURRENT: '2', WHISPER_MAX_QUEUE: '4', ...marker.env },
     cli.dir,
   )
   const calls = [streamPost(wrapper), streamPost(wrapper), streamPost(wrapper)]
-  await until(() => cli.starts() === 2)
-  await Bun.sleep(400)
+  await until(() => cli.starts() === 2 && marker.parked() === 1)
+  expect(marker.parked()).toBe(1)
   expect(cli.starts()).toBe(2)
   cli.release()
   const bodies = await Promise.all((await Promise.all(calls)).map((r) => r.text()))
@@ -215,15 +235,16 @@ test('a decode past WHISPER_MAX_CONCURRENT waits for a slot instead of starting 
 test('a request past the queue bound is answered 503', async () => {
   const cli = fakeCli()
   const upstream = startUpstream(() => Response.json({ text: 'ok' }))
+  const marker = parkedMarker()
   const wrapper = await startWrapper(
     upstream.port,
-    { WHISPER_MAX_CONCURRENT: '1', WHISPER_MAX_QUEUE: '1' },
+    { WHISPER_MAX_CONCURRENT: '1', WHISPER_MAX_QUEUE: '1', ...marker.env },
     cli.dir,
   )
   const running = streamPost(wrapper)
   await until(() => cli.starts() === 1)
   const queued = streamPost(wrapper)
-  await Bun.sleep(300)
+  await until(() => marker.parked() === 1)
   const refused = await streamPost(wrapper)
   expect(refused.status).toBe(503)
   expect(await refused.text()).toContain('retry')
