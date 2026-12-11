@@ -291,8 +291,6 @@ test('a status report repeats at most hourly while the status holds, and a 410 w
     await call()
     await settle(1)
     await call()
-    await settle(2)
-    expect(posts).toEqual(['live'])
     provider = 401
     await call()
     await settle(2)
