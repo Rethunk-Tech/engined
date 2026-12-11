@@ -1191,6 +1191,20 @@ test("a caller's abort reaches the engine fetch, so a decode nobody will read is
   expect((await speech).status).toBe(503)
 })
 
+test('a streamed transcription naming no language asks for auto-detection in the query', async () => {
+  let asked = ''
+  await handleTranscription(
+    { engine: 'whisper', file: SAMPLE_AUDIO_BYTES, stream: true },
+    async () => ({ private_url: '127.0.0.1:1' }),
+    (url) => {
+      asked = url
+      return Promise.resolve(new Response(decodingWhisperBody().body))
+    },
+  )
+
+  expect(new URL(asked).searchParams.get('language')).toBe('auto')
+})
+
 test('a streamed transcription forwards each segment as it lands, ahead of the terminal transcript', async () => {
   const { body, release } = decodingWhisperBody()
   let asked: { url: string; body: unknown } | undefined
