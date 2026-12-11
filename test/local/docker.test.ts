@@ -33,7 +33,6 @@ const SPEC: RunnableContainerSpec = {
 }
 
 const IDLE_STOP_SECONDS = 2
-const IDLE_WAIT_MS = 2500
 const READY_TIMEOUT_S = 20
 // `docker pull` is a registry round trip, so it is not bounded by bun's 5s
 // default hook timeout: warm it still takes ~4.7s here under concurrent
@@ -67,7 +66,9 @@ describe.skipIf(!LOCAL)('docker lifecycle (local)', () => {
       expect((await fetch(`http://${first.private_url}/`)).status).toBe(200)
 
       lifecycle.endLease(ID, IDLE_STOP_SECONDS)
-      await Bun.sleep(IDLE_WAIT_MS)
+      while (lifecycle.getStatus(ID).state !== 'installed') {
+        await Bun.sleep(50)
+      }
       expect(lifecycle.getStatus(ID).state).toBe('installed')
 
       const second = await lifecycle.start(ID, SPEC, opts)
