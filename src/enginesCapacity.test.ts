@@ -135,7 +135,11 @@ describe('languages', () => {
 })
 
 /** The comfy surface the registry reaches over HTTP: the queue it polls and the object_info it is asked for. */
+/** object_info requests the current stub has received. */
+let objectInfoHits = 0
+
 function comfyStub(objectInfo: 'serve' | 'hang' | 'refuse') {
+  objectInfoHits = 0
   const answers: Record<string, unknown> = {
     SaveImage: {},
     SaveVideo: {},
@@ -149,6 +153,7 @@ function comfyStub(objectInfo: 'serve' | 'hang' | 'refuse') {
       if (pathname === '/queue') {
         return Response.json({ queue_running: [], queue_pending: [] })
       }
+      objectInfoHits += 1
       if (objectInfo === 'hang') {
         await new Promise(() => undefined)
       }
@@ -224,10 +229,9 @@ describe('comfy output and checkpoints', () => {
     for (const objectInfo of ['refuse', 'hang'] as const) {
       await withComfy(comfyStub(objectInfo), async (reg) => {
         await reg.start('comfy')
-        await Bun.sleep(POLL_MS * 6)
-        const began = performance.now()
+        await until(async () => (objectInfoHits > 0 ? true : undefined))
+        // A hung object_info never answers, so listing at all proves it is not waited on.
         const status = await listed(reg, 'comfy')
-        expect(performance.now() - began).toBeLessThan(LIST_BUDGET_MS)
         expect(status.state).toBe('running')
         expect(status).not.toHaveProperty('output')
         expect(status).not.toHaveProperty('checkpoints')
