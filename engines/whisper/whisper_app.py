@@ -418,6 +418,34 @@ def _multipart(
     )
 
 
+class _Terminal:
+    """The terminal transcript requested on a thread, so the caller can do other
+    work while whisper-server decodes. An error in it surfaces from join()."""
+
+    def __init__(
+        self, handler: "Handler", audio: bytes | bytearray, params: dict[str, list[str]]
+    ) -> None:
+        self._result: str | BaseException = ""
+        self._thread = threading.Thread(
+            target=self._run, args=(handler, audio, params), daemon=True
+        )
+        self._thread.start()
+
+    def _run(
+        self, handler: "Handler", audio: bytes | bytearray, params: dict[str, list[str]]
+    ) -> None:
+        try:
+            self._result = handler._buffered(audio, params)
+        except BaseException as err:
+            self._result = err
+
+    def join(self) -> str:
+        self._thread.join()
+        if isinstance(self._result, BaseException):
+            raise self._result
+        return self._result
+
+
 class Handler(BaseHTTPRequestHandler):
     # HTTP/1.0: the NDJSON body's length is unknown when the headers go out, and
     # a close-delimited body is the framing that needs no hand-rolled chunk
@@ -582,15 +610,21 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if live:
                     self._windows(chunks, audio, work, params)
+                    if not _is_wav(audio):
+                        audio = bytearray(_to_wav(audio))
+                    text = self._buffered(audio, params)
                 else:
                     for chunk in chunks:
                         audio += chunk
                     if not _is_wav(audio):
                         audio = bytearray(_to_wav(audio))
+                    # whisper-server answers the terminal frame while
+                    # whisper-cli frames the segments, so `done` waits for the
+                    # slower of the two rather than their sum.
+                    terminal = _Terminal(self, audio, params)
                     self._decode(_spill(work, "upload", audio), params, 0.0)
-                if not _is_wav(audio):
-                    audio = bytearray(_to_wav(audio))
-                self._frame({"phase": "done", "text": self._buffered(audio, params)})
+                    text = terminal.join()
+                self._frame({"phase": "done", "text": text})
             except (BrokenPipeError, ConnectionResetError, Cancelled):
                 # The caller hung up. Killing the decode is the whole point:
                 # a dropped body does not by itself stop the work behind it.
