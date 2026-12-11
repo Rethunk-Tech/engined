@@ -51,22 +51,22 @@ RUN --mount=from=torch,target=/torch \
 FROM torch-venv
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# espeak-ng is misaki's G2P fallback for out-of-dictionary words: an image
+# without it pronounces common words fine and mangles rare ones, silently.
+# libsndfile1 backs soundfile's WAV encode. libstdc++-13-dev holds the C++
+# standard headers MIOpen's hiprtc compiles include (instance_norm fails
+# miopenStatusUnknownError without them); it sits here, not in torch-venv, so
+# the shared torch layer is untouched. Above the pip install so a
+# requirements bump keeps this layer cached.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      espeak-ng libsndfile1 libstdc++-13-dev \
+    && rm -rf /var/lib/apt/lists/*
 # requirements.txt is hash-locked from requirements.in, torch's own packages
 # left to the torch-venv stage. kokoro caps itself below Python 3.13 (every
 # release through 0.9.4 and upstream HEAD), which is why this image runs the
 # base's 3.12.
 RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
     pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.txt
-# espeak-ng is misaki's G2P fallback for out-of-dictionary words: an image
-# without it pronounces common words fine and mangles rare ones, silently.
-# libsndfile1 backs soundfile's WAV encode. libstdc++-13-dev holds the C++
-# standard headers MIOpen's hiprtc compiles include (instance_norm fails
-# miopenStatusUnknownError without them); it sits here, not in torch-venv, so
-# the shared torch layer is untouched.
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      espeak-ng libsndfile1 libstdc++-13-dev \
-    && rm -rf /var/lib/apt/lists/*
-
 # The container runs on a network that reaches nothing (docs/security-model.md),
 # so the hub is never asked: engines/torch/fetch-hf.sh has already written the
 # pinned snapshot and the refs/main that resolves to it.

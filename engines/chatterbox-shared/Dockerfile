@@ -55,6 +55,10 @@ RUN --mount=from=torch,target=/torch \
 FROM torch-venv
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
+# Above the pip install so a requirements bump keeps this layer cached.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libsndfile1 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 # requirements.txt is hash-locked from requirements.in (uv.toml carries the
 # target), torch's own packages left to the torch-venv stage.
 RUN --mount=from=shared,source=requirements.txt,target=/tmp/requirements.txt \
@@ -95,10 +99,6 @@ RUN sed -i \
 RUN sed -i \
     's/utt_embeds = self\.inference(mels\.to(self\.device),/utt_embeds = self.inference(mels.to(self.device).float(),/' \
     /opt/venv/lib/python3.*/site-packages/chatterbox/models/voice_encoder/voice_encoder.py
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      libsndfile1 ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
 
 # The container runs on a network that reaches nothing (docs/security-model.md),
 # so nothing is fetched at runtime: engines/torch/fetch-hf.sh has written each
