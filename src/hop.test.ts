@@ -10,10 +10,12 @@ import type { HttpClient } from './http.ts'
 import { createDoor } from './main.ts'
 import {
   BUNX,
+  collectLines,
   config,
   engine,
   makeTestRoot,
   route,
+  soleProvenanceRecord,
   startFakeUpstream,
   upstream,
   withLlamaControl,
@@ -43,6 +45,28 @@ test('a local openai-http hop is proxied with no door fields', async () => {
   expect(body.model).toBe('ornith')
   expect(body).not.toHaveProperty('workdir')
   expect(body).not.toHaveProperty('max_egress')
+})
+
+test('usage of a buffered JSON reply past the SSE carry cap is still recorded', async () => {
+  const { cfg, root } = llamaDoorConfig(TEST_ROOT)
+  const { lines, write } = collectLines()
+  const door = createLlamaDoor(cfg, root, {
+    llamaHttpClient: withLlamaControl(() =>
+      Promise.resolve(
+        Response.json({
+          model: 'ornith',
+          choices: [{ message: { content: 'x'.repeat(70_000) } }],
+          usage: { prompt_tokens: 7, completion_tokens: 9, total_tokens: 16 },
+        }),
+      ),
+    ),
+    write,
+  })
+  const res = await door.fetch(
+    chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content: 'hi' }] }),
+  )
+  await res.text()
+  expect(soleProvenanceRecord(lines).attempts[0]?.usage?.total_tokens).toBe(16)
 })
 
 // The exact value is the router's to prove (llama.test.ts, on an injected
