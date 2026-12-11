@@ -56,6 +56,8 @@ export interface Runtime {
   idleStopAttempts: number
   /** Requests holding this container open. Idle-stop is armed only at zero, so a start with no traffic behind it still counts down. */
   activeLeases: number
+  /** Bumped whenever a stop wipes `activeLeases`, so a holder can tell its lease was wiped with the container it was taken on. */
+  leaseEpoch: number
   /**
    * Epoch ms at which the armed idle-stop timer fires. Cleared with the
    * timer, so a status read never reports an instant that is no longer armed.
@@ -131,6 +133,7 @@ export class RuntimeTable {
         artifactCheck: null,
         idleStopAttempts: 0,
         activeLeases: 0,
+        leaseEpoch: 0,
         adoptChecked: false,
         adoption: null,
       }
@@ -192,6 +195,7 @@ export class RuntimeTable {
     this.transition(rt, 'installed')
     rt.hostPort = null
     rt.activeLeases = 0
+    rt.leaseEpoch += 1
   }
 
   /**

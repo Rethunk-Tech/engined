@@ -26,6 +26,7 @@ import { EngineBusyError } from './errors/engineBusy.ts'
 import { FatalError } from './errors/fatal.ts'
 import type { Exec } from './exec.ts'
 import { Inventory } from './inventory.ts'
+import { KeepWarm } from './keepWarm.ts'
 import { llamaPresetPath } from './paths.ts'
 import { WILDCARD_MODEL } from './routeAddress.ts'
 import type { RuntimeStatus } from './runtimeTable.ts'
@@ -1328,6 +1329,34 @@ describe('a running engine whose config generation has been replaced', () => {
         const never = reg.get('comfy')
         expect(never?.state).not.toBe('running')
         expect(never?.superseded).toBeUndefined()
+      },
+    )
+  })
+})
+
+describe('KeepWarm: a stop between the keep and its end', () => {
+  test('the end releases nothing of the lease a request took on the restarted container', async () => {
+    await withComfyRegistry(
+      {
+        exec: comfyExec(),
+        cfg: comfyConfig(),
+        queueFetch: () => Promise.resolve(EMPTY_QUEUE),
+        comfyPollIntervalMs: 60_000,
+      },
+      async (reg, lifecycle) => {
+        await startedComfyRunning(reg, lifecycle)
+        const keepWarm = new KeepWarm(lifecycle, () => 900)
+        const until = keepWarm.keep('comfy', 0.05)
+        expect(until).toBeDefined()
+        expect(lifecycle.getStatus('comfy').active_leases).toBe(1)
+
+        await lifecycle.stop('comfy')
+        await startedComfyRunning(reg, lifecycle)
+        lifecycle.beginLease('comfy')
+        await Bun.sleep(Math.max(0, (until ?? 0) - Date.now()) + 60)
+
+        expect(lifecycle.getStatus('comfy').active_leases).toBe(1)
+        keepWarm.stop()
       },
     )
   })

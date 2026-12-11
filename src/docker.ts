@@ -150,6 +150,11 @@ export class DockerLifecycle {
     this.table.cancelIdle(rt)
   }
 
+  /** Identifies the container generation a lease was taken on; changes whenever a stop wipes the leases. */
+  leaseEpoch(id: string): number {
+    return this.table.runtime(id).leaseEpoch
+  }
+
   /** Releases one lease. The countdown re-arms only once the last one is gone, so it can never fire mid-request. */
   endLease(id: string, idleStopSeconds: number): void {
     const rt = this.table.get(id)
