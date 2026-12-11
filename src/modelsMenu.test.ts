@@ -13,7 +13,13 @@ import { join } from 'node:path'
 import { loadConfig } from './config.ts'
 import { LOCAL_LLAMA_SPEC, llamaExec, READY_200 } from './doorFixtures.ts'
 import { createDoor } from './main.ts'
-import { type ChainHop, chainContext, collapseCursorRoutes, routeContextIn } from './modelsMenu.ts'
+import {
+  type ChainHop,
+  chainContext,
+  collapseCursorRoutes,
+  routeContextIn,
+  routeContextOut,
+} from './modelsMenu.ts'
 import type { EngineStatus } from './responses.ts'
 import {
   BUNX,
@@ -52,6 +58,16 @@ function ornithCtxRoute() {
 
 test('a local llama route with no declared context_in derives it from ctx-size / parallel', () => {
   expect(routeContextIn(ornithCtxRoute(), llamaEngine(), llamaEngineStatus())).toBe(65_536)
+})
+
+test('a local llama route with no declared context_out reports n-predict, else the derived window', () => {
+  const eng = llamaEngine()
+  const status = llamaEngineStatus()
+  const bare = ornithCtxRoute()
+  expect(routeContextOut(bare, eng, status, 65_536)).toBe(65_536)
+  const capped = { ...bare, args: { ...bare.args, 'n-predict': 4096 } }
+  expect(routeContextOut(capped, eng, status, 65_536)).toBe(4096)
+  expect(routeContextOut({ ...bare, context_out: 100 }, eng, status, 65_536)).toBe(100)
 })
 
 test('an explicit kv-unified keeps the whole ctx-size even with a positive parallel', () => {

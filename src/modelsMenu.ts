@@ -43,12 +43,13 @@ import { resolveUpstream } from './upstream.ts'
 function routeCapabilities(
   route: ModelCapabilities,
   contextIn: number | undefined = route.context_in,
+  contextOut: number | undefined = route.context_out,
 ): ModelCapabilities {
   return {
     input: route.input,
     output: route.output,
     context_in: contextIn,
-    context_out: route.context_out,
+    context_out: contextOut,
     reasoning: route.reasoning,
     thinking: route.thinking,
   }
@@ -95,6 +96,23 @@ export function routeContextIn(
     return knownContextIn(upstream, route.wire_model ?? route.model ?? '')
   }
   return derivedContextIn(engine, route)
+}
+
+/** A route's `context_out`: its own declared value always wins; a local llama route otherwise reports the merged `n-predict` when positive, else the per-slot window `contextIn` it was just derived to. */
+export function routeContextOut(
+  route: ResolvedRoute,
+  engine: EngineEntry | undefined,
+  status: EngineStatus | undefined,
+  contextIn: number | undefined,
+): number | undefined {
+  if (route.context_out !== undefined) {
+    return route.context_out
+  }
+  if (engine === undefined || status === undefined || !isLocalLlama(engine, status.kind)) {
+    return undefined
+  }
+  const { 'n-predict': nPredict } = mergedArgs(engine, route)
+  return typeof nPredict === 'number' && nPredict > 0 ? nPredict : contextIn
 }
 
 /** One request's `resolveUpstream` answers, keyed by upstream id. Must not outlive the request that built it. */
@@ -162,14 +180,17 @@ async function modelRow(
   if (await supportsVocabTokenize(route, config)) {
     serves.push(TOKENIZE_PATH, DETOKENIZE_PATH)
   }
+  const engine = config.engines.find((e) => e.id === route.engine)
+  const contextIn = routeContextIn(
+    route,
+    engine,
+    status,
+    config.upstreams.find((u) => u.id === route.upstream),
+  )
   const capabilities = routeCapabilities(
     route,
-    routeContextIn(
-      route,
-      config.engines.find((e) => e.id === route.engine),
-      status,
-      config.upstreams.find((u) => u.id === route.upstream),
-    ),
+    contextIn,
+    routeContextOut(route, engine, status, contextIn),
   )
   // A bridged route has no image input of its own -- roleCapabilities gives
   // a chat route `input: ["text"]` -- but a caller sending an image gets one
@@ -326,6 +347,18 @@ function hopContextIn(hop: ChainHop, config: Config): number | undefined {
   )
 }
 
+function hopContextOut(hop: ChainHop, config: Config): number | undefined {
+  if (hop.route === undefined) {
+    return undefined
+  }
+  return routeContextOut(
+    hop.route,
+    config.engines.find((e) => e.id === hop.route?.engine),
+    hop.status,
+    hopContextIn(hop, config),
+  )
+}
+
 /**
  * `context_in`/`context_out` across a chain's hops: the MINIMUM of whichever
  * hops report one, not the first hop's. `tools` demands every hop for the
@@ -339,7 +372,9 @@ export function chainContext(
   config: Config,
 ): Pick<ModelCapabilities, 'context_in' | 'context_out'> {
   const ins = walked.map((h) => hopContextIn(h, config)).filter((v): v is number => v !== undefined)
-  const outs = walked.map((h) => h.route?.context_out).filter((v): v is number => v !== undefined)
+  const outs = walked
+    .map((h) => hopContextOut(h, config))
+    .filter((v): v is number => v !== undefined)
   return {
     context_in: ins.length === 0 ? undefined : Math.min(...ins),
     context_out: outs.length === 0 ? undefined : Math.min(...outs),
