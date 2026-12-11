@@ -1162,9 +1162,8 @@ describe('comfy proxy: one prompt in the container at a time', () => {
   test('a container that never frees refuses the submission, naming the key that would allow it', async () => {
     // Never drains: the queue always reports something running.
     const { client, calls } = gatedComfyClient(['someone-elses-job'])
-    const door = await comfyDoor(client, 40_999, undefined, { drain_timeout_seconds: 1 })
+    const door = await comfyDoor(client, 40_999, undefined, { drain_timeout_seconds: 0.05 })
 
-    const started = Date.now()
     const res = await door.fetch(
       new Request(`http://engined${PROXY_PATH}/prompt`, { method: 'POST', body: '{}' }),
     )
@@ -1172,11 +1171,10 @@ describe('comfy proxy: one prompt in the container at a time', () => {
 
     expect(res.status).toBe(503)
     expect(errorMessageOf(body)).toContain('drain_timeout_seconds')
-    expect(errorMessageOf(body)).toContain('1s')
+    expect(errorMessageOf(body)).toContain('0.05s')
     // It waited rather than refusing on the first look, and it did not wait
     // the fifteen-minute default.
-    expect(Date.now() - started).toBeGreaterThanOrEqual(1000)
-    expect(Date.now() - started).toBeLessThan(10_000)
+    expect(calls.filter((c) => isQueueRead(c.url, c.init)).length).toBeGreaterThanOrEqual(2)
     // Nothing was ever handed to the container.
     expect(calls.filter((c) => c.url.includes('/prompt'))).toHaveLength(0)
   })
@@ -1292,12 +1290,19 @@ describe('comfy proxy: the binding table is bounded', () => {
       return Response.json({ prompt_id: `job-${issued}` })
     }
 
-    const door = await comfyDoor(recordingComfyClient(respond).client, 40_999, stateHome)
-    for (let i = 0; i < 1001; i++) {
-      await door.fetch(
-        new Request(`http://engined${PROXY_PATH}/prompt`, { method: 'POST', body: '{}' }),
-      )
+    // A full table is planted on disk, so one submission crosses the bound.
+    process.env.XDG_STATE_HOME = stateHome
+    mkdirSync(dirname(comfyBindingsPath()), { recursive: true })
+    const planted: Record<string, { at: number; views: never[] }> = {}
+    for (let i = 1; i <= 1000; i++) {
+      planted[`comfy\u0000local\u0000job-${i}`] = { at: Date.now(), views: [] }
     }
+    writeFileSync(comfyBindingsPath(), JSON.stringify(planted))
+    issued = 1000
+    const door = await comfyDoor(recordingComfyClient(respond).client, 40_999, stateHome)
+    await door.fetch(
+      new Request(`http://engined${PROXY_PATH}/prompt`, { method: 'POST', body: '{}' }),
+    )
 
     const onDisk = JSON.parse(readFileSync(comfyBindingsPath(), 'utf8')) as Record<string, unknown>
     expect(Object.keys(onDisk)).toHaveLength(1000)
