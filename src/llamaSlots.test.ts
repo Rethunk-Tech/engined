@@ -52,17 +52,17 @@ describe('classifyPrompt', () => {
       'tokenizer.ggml.merges': merges,
     })
     const text = `${'b'.repeat(3000)}${'a'.repeat(5_000_000)}`
-    const started = performance.now()
     const classified = await classifyPrompt(path, text, 256)
-    expect(performance.now() - started).toBeLessThan(200)
+    // Tokenizing all 5 MB would count millions of tokens; the prefix stops near 13k.
+    expect(classified.tokens).toBeLessThan(100_000)
     expect(classified.sizeClass).toBe('long')
     expect(classified.fingerprint).toBeDefined()
   })
 
-  test('a megabyte of spaces classifies in under 500 ms', async () => {
+  // Run-length cost is bounded by the rank-lookup count test in bpeTokenize.test.ts.
+  test('a megabyte of spaces still classifies', async () => {
     const path = tinyAbGguf('spaces')
-    const started = performance.now()
-    await classifyPrompt(path, ' '.repeat(1024 * 1024), 256)
-    expect(performance.now() - started).toBeLessThan(500)
+    const classified = await classifyPrompt(path, ' '.repeat(1024 * 1024), 256)
+    expect(classified.sizeClass).toBe('long')
   })
 })
