@@ -53,7 +53,9 @@ unknown — they are llama.cpp routes, not a general engine surface, and that is
 true of every kind that is not llama, not only ids that never existed.
 
 `/openai/v1/audio/transcriptions` forwards `language`, `response_format` and
-`prompt` to the engine. `prompt` is whisper's initial prompt: a short list of
+`prompt` to the engine. A request naming no `language` is sent `language=auto`
+to a local whisper route (as OpenAI's verb auto-detects), because whisper-server's
+own default is English, which would translate speech in another language. `prompt` is whisper's initial prompt: a short list of
 vocabulary the caller expects to hear, which is the only lever that moves a
 proper noun the model has never seen. The remote STT dialect has no equivalent,
 so it is dropped there rather than translated.

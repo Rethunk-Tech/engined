@@ -403,6 +403,12 @@ test("a per-request language reaches the engine, asserted against the fake upstr
   expect(asked?.language).toBe('fr')
 })
 
+test('a caller naming no language gets auto-detection, not whisper-server default English', async () => {
+  const asked = await transcribeEcho()
+
+  expect(asked?.language).toBe('auto')
+})
+
 test('a per-request prompt reaches the engine, which is what biases a proper noun', async () => {
   const asked = await transcribeEcho({ prompt: 'Priya, nginx, marmoset' })
 

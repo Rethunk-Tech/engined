@@ -186,9 +186,7 @@ async function transcribeStreamed(
   fetchImpl: HttpClient,
 ): Promise<DoorResponse> {
   const query = new URLSearchParams()
-  if (req.language !== undefined) {
-    query.set('language', req.language)
-  }
+  query.set('language', req.language ?? 'auto')
   const prompt = cappedBiasPrompt(req.prompt)
   if (prompt !== undefined) {
     query.set('prompt', prompt)
@@ -253,9 +251,7 @@ async function transcribeLocal(
 ): Promise<DoorResponse> {
   const form = new FormData()
   form.append('file', new Blob([req.file]), 'audio')
-  if (req.language !== undefined) {
-    form.append('language', req.language)
-  }
+  form.append('language', req.language ?? 'auto')
   // whisper-server parses this per request, so the same loaded model answers
   // both verbs -- no second container and no restart to translate.
   if (req.translate === true) {
