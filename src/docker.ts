@@ -529,6 +529,11 @@ export class DockerLifecycle {
     return await readLogs(this.exec, this.table.runtime(id).containerName, tail)
   }
 
+  /** The deterministic container name `logs` and a follower address. */
+  containerNameOf(id: string): string {
+    return this.table.runtime(id).containerName
+  }
+
   /**
    * What the container holds right now, in one `docker exec`. Only meaningful
    * while it is running: a stopped engine has no processes to account for and

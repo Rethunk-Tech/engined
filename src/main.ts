@@ -161,7 +161,7 @@ const GET_ROUTES: Route<GetArgs>[] = [
   {
     methods: GET_HEAD,
     match: pathPattern(LOGS_RE),
-    handle: ([id = ''], { ctx, url }) => handleLogs(ctx.registry, id, url),
+    handle: ([id = ''], { ctx, url, signal }) => handleLogs(ctx.registry, id, url, signal),
   },
   {
     methods: GET_HEAD,

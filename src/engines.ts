@@ -35,6 +35,7 @@ import type { Exec } from './exec.ts'
 import { Inventory } from './inventory.ts'
 import { InventoryWatch } from './inventoryWatch.ts'
 import { writeLocalPreset } from './llamaSpec.ts'
+import { followLogsResponse } from './logFollow.ts'
 import { ModelResidency, specForModel } from './modelResidency.ts'
 import { llamaPresetPath } from './paths.ts'
 import { errMessage, MS_PER_SECOND } from './records.ts'
@@ -423,6 +424,15 @@ export class EngineRegistry {
     }
     const res = await this.lifecycle.logs(id, tail)
     return res.ok ? { lines: res.lines } : { error: res.error }
+  }
+
+  /** `docker logs -f --tail` as SSE, ending when `signal` aborts. */
+  followLogs(id: string, tail: number, signal: AbortSignal): Response | { error: string } {
+    const refusal = this.containerRefusal(id)
+    if (refusal) {
+      return refusal
+    }
+    return followLogsResponse(this.lifecycle.containerNameOf(id), tail, signal)
   }
 
   /** What a running container holds. See resources.ts for why RAM alone is not the answer. */

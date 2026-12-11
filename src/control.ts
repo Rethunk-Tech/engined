@@ -281,17 +281,23 @@ async function answer(
 /**
  * `?tail=` is clamped rather than rejected: a consumer asking for more lines
  * than the door will serve wants as many as it can get, not a 400.
+ * `?follow=true` streams instead of dumping: see `logFollow.ts`.
  */
 export async function handleLogs(
   registry: EngineRegistry,
   id: string,
   url: URL,
+  signal: AbortSignal,
 ): Promise<Response> {
   const raw = url.searchParams.get('tail')
   const asked = Number(raw === null || raw === '' ? DEFAULT_LOG_TAIL : raw)
   const tail = Number.isFinite(asked)
     ? Math.min(Math.max(1, Math.trunc(asked)), MAX_LOG_TAIL)
     : DEFAULT_LOG_TAIL
+  if (url.searchParams.get('follow') === 'true') {
+    const followed = registry.followLogs(id, tail, signal)
+    return followed instanceof Response ? followed : jsonError(STATUS_NOT_FOUND, followed.error)
+  }
   const res = await registry.logs(id, tail)
   return 'error' in res ? jsonError(STATUS_NOT_FOUND, res.error) : Response.json(res)
 }
