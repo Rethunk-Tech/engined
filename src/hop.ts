@@ -19,9 +19,10 @@ import {
   sseFrames,
 } from './http.ts'
 import { reportedModelFrom } from './llama.ts'
-import { HEADER_QUEUE_MS } from './provenance.ts'
-import { errMessage, parseRecord } from './records.ts'
+import { HEADER_QUEUE_MS, type Usage } from './provenance.ts'
+import { errMessage, isRecord, parseRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
+import { pickUsage } from './streamUsage.ts'
 import type { Config, Egress, EngineEntry, EngineKind, ResolvedRoute } from './types.ts'
 import { resolveUpstream, upstreamPath, upstreamUrl } from './upstream.ts'
 
@@ -192,11 +193,12 @@ async function execLlama(
       enginePath(req.pathname),
       init,
     )
-    const { stream, modelReported } = await readHopBody(response, req.setContentType)
+    const { stream, modelReported, usage } = await readHopBody(response, req.setContentType)
     return {
       status: response.status,
       stream,
       modelReported,
+      usage,
       modelResident,
       // `finalizeTerminal` (`chain.ts`) merges this onto the answering-route
       // set, so a chain with several hops carries the queue time of the hop
@@ -231,19 +233,24 @@ async function execLlama(
 async function readHopBody(
   response: Response,
   setContentType: (ct: string) => void,
-): Promise<{ stream: ReadableStream<Uint8Array> | undefined; modelReported: string | undefined }> {
+): Promise<{
+  stream: ReadableStream<Uint8Array> | undefined
+  modelReported: string | undefined
+  usage?: Usage
+}> {
   const contentType = response.headers.get(CONTENT_TYPE) ?? JSON_CONTENT_TYPE
   setContentType(contentType)
   if (contentType.includes(JSON_CONTENT_TYPE)) {
     // `.clone()` before `.body` is ever touched: reading the getter first
     // disturbs the body Bun's clone() then tees from.
-    const modelReported = reportedModelFrom(
-      await response
-        .clone()
-        .json()
-        .catch(() => undefined),
-    )
-    return { stream: response.body ?? undefined, modelReported }
+    const parsed: unknown = await response
+      .clone()
+      .json()
+      .catch(() => undefined)
+    // Usage comes from the parse already done: the chain's frame scanner
+    // drops a carry past its cap, so a long JSON reply would lose it there.
+    const usage = isRecord(parsed) && isRecord(parsed.usage) ? pickUsage(parsed.usage) : undefined
+    return { stream: response.body ?? undefined, modelReported: reportedModelFrom(parsed), usage }
   }
   if (contentType.includes(SSE_CONTENT_TYPE) && response.body) {
     const [forCaller, forSniff] = response.body.tee()
@@ -359,8 +366,8 @@ async function execRemoteHttp(
   } catch (err) {
     return { status: STATUS_BAD_GATEWAY, body: jsonErrorBody(STATUS_BAD_GATEWAY, errMessage(err)) }
   }
-  const { stream, modelReported } = await readHopBody(response, req.setContentType)
-  return { status: response.status, stream, modelReported }
+  const { stream, modelReported, usage } = await readHopBody(response, req.setContentType)
+  return { status: response.status, stream, modelReported, usage }
 }
 
 export function buildHopExec(ctx: DoorContext, req: HopRequest, launchScoped: boolean): HopExec {
