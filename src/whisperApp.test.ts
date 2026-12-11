@@ -164,8 +164,27 @@ function fakeCli() {
   }
 }
 
+const WAV_CLIP = new Uint8Array(
+  Bun.spawnSync([
+    'ffmpeg',
+    '-v',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=duration=0.1',
+    '-ar',
+    '16000',
+    '-ac',
+    '1',
+    '-f',
+    'wav',
+    'pipe:1',
+  ]).stdout,
+)
+
 const streamPost = (wrapper: string) =>
-  fetch(`${wrapper}/v1/audio/transcriptions/stream`, { method: 'POST', body: new Uint8Array(16) })
+  fetch(`${wrapper}/v1/audio/transcriptions/stream`, { method: 'POST', body: WAV_CLIP })
 
 async function until(cond: () => boolean) {
   for (let i = 0; i < 200 && !cond(); i++) {

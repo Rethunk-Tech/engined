@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { handleSpeech } from '../../src/audioSpeech.ts'
@@ -290,6 +290,46 @@ for (const tts of TTS_ROUND_TRIPS) {
           // that asks for text stores this body verbatim as the transcript.
           expect(typeof heard.body).toBe('string')
           expect(String(heard.body).toLowerCase()).toContain('quick brown fox')
+        },
+        ROUND_TRIP_TIMEOUT_MS,
+      )
+
+      test.each([
+        ['webm', ['-c:a', 'libopus', '-f', 'webm']],
+        ['m4a', ['-c:a', 'aac', '-f', 'ipod']],
+        ['ogg', ['-c:a', 'libopus', '-f', 'ogg']],
+      ])(
+        `${tts.id}'s phrase is still read back from %s, the containers a browser records`,
+        async (ext, codec) => {
+          const spoken = await handleSpeech(
+            { engine: tts.id, input: 'The quick brown fox.' },
+            startFor(tts.id),
+          )
+          const dir = mkdtempSync(join(tmpdir(), 'engined-container-'))
+          try {
+            writeFileSync(join(dir, 'in.wav'), spoken.bytes as Uint8Array)
+            const out = join(dir, `out.${ext}`)
+            const made = Bun.spawnSync([
+              'ffmpeg',
+              '-v',
+              'error',
+              '-i',
+              join(dir, 'in.wav'),
+              ...codec,
+              out,
+            ])
+            expect(made.exitCode).toBe(0)
+            const file = new Uint8Array(readFileSync(out))
+
+            const heard = await handleTranscription(
+              { engine: 'whisper', model: 'medium.en', file, response_format: 'text' },
+              startFor('whisper'),
+            )
+            expect(heard.status).toBe(200)
+            expect(String(heard.body).toLowerCase()).toContain('quick brown fox')
+          } finally {
+            rmSync(dir, { recursive: true, force: true })
+          }
         },
         ROUND_TRIP_TIMEOUT_MS,
       )

@@ -142,6 +142,7 @@ def _admit() -> bool:
         WAITING -= 1
     return True
 
+
 # How often the caller's socket is checked for a hangup while whisper-server
 # decodes. Short enough that an abandoned decode is not measurably longer than
 # the abandonment; long enough not to be a spin loop.
@@ -314,7 +315,7 @@ def _wav_header(wav: Wav, n_bytes: int) -> bytes:
     )
 
 
-def _spill(work: str, name: str, data: bytes) -> str:
+def _spill(work: str, name: str, data: bytes | bytearray) -> str:
     path = os.path.join(work, name)
     with open(path, "wb") as out:
         out.write(data)
@@ -329,27 +330,92 @@ def _inference_path() -> str:
     return prefix + (_value(SERVER_ARGV, "--inference-path") or "/inference")
 
 
-def _multipart(audio: bytes, params: dict[str, list[str]]) -> tuple[bytes, str]:
+def _is_wav(buf: bytes | bytearray) -> bool:
+    return buf[0:4] == b"RIFF" and buf[8:12] == b"WAVE"
+
+
+def _to_wav(data: bytes | bytearray) -> bytes:
+    """16 kHz mono WAV from any container the image's ffmpeg decodes, which is
+    what whisper-server's own reader cannot do without --convert. Files rather
+    than pipes: an m4a keeps its index at the end and cannot be read forward."""
+    with tempfile.TemporaryDirectory() as work:
+        src = _spill(work, "in", data)
+        out = os.path.join(work, "out.wav")
+        run = subprocess.run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "info",
+                "-i",
+                src,
+                "-vn",
+                "-ar",
+                "16000",
+                "-ac",
+                "1",
+                "-f",
+                "wav",
+                out,
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if run.returncode != 0:
+            found = re.search(r"Input #0, ([^\n]*?), from", run.stderr)
+            kind = found.group(1) if found else "unrecognised"
+            raise DecodeFailed(f"audio upload ({kind} container) could not be decoded")
+        with open(out, "rb") as wav:
+            return wav.read()
+
+
+def _wav_multipart(body: bytes, content_type: str) -> bytes:
+    """The buffered verb's form with its `file` part transcoded to WAV when it
+    is some other container; any other body passes through untouched."""
+    found = re.search(r'boundary="?([^";]+)', content_type)
+    if found is None:
+        return body
+    delimiter = b"--" + found.group(1).encode()
+    parts = body.split(delimiter)
+    for i, part in enumerate(parts):
+        head, sep, data = part.partition(b"\r\n\r\n")
+        if not sep or b'name="file"' not in head:
+            continue
+        data = data.removesuffix(b"\r\n")
+        if _is_wav(data):
+            return body
+        parts[i] = head + sep + _to_wav(data) + b"\r\n"
+        return delimiter.join(parts)
+    return body
+
+
+def _multipart(
+    audio: bytes | bytearray, params: dict[str, list[str]]
+) -> tuple[list[bytes | memoryview], int, str]:
     """The upload in the form whisper-server parses, carrying the same
-    per-request fields the door sends on the buffered verb."""
+    per-request fields the door sends on the buffered verb. Returned as the
+    pieces of the body and its length: joining them would copy the audio."""
     boundary = f"engined{secrets.token_hex(8)}"
-    body = bytearray()
+    head = bytearray()
     for field in ("language", "prompt", "translate"):
         value = params.get(field, [None])[0]
         if value:
-            body += (
+            head += (
                 f"--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="{field}"\r\n\r\n'
                 f"{value}\r\n"
             ).encode()
-    body += (
+    head += (
         f"--{boundary}\r\n"
         'Content-Disposition: form-data; name="file"; filename="upload"\r\n'
         "Content-Type: application/octet-stream\r\n\r\n"
     ).encode()
-    body += audio
-    body += f"\r\n--{boundary}--\r\n".encode()
-    return bytes(body), f"multipart/form-data; boundary={boundary}"
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    return (
+        [bytes(head), memoryview(audio), tail],
+        len(head) + len(audio) + len(tail),
+        f"multipart/form-data; boundary={boundary}",
+    )
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -400,6 +466,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = self._body()
         headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
+        if (
+            self.command == "POST"
+            and urlparse(self.path).path == _inference_path()
+            and body
+        ):
+            try:
+                body = _wav_multipart(body, self.headers.get("content-type") or "")
+            except DecodeFailed as err:
+                self._error(400, str(err))
+                return
+            headers = {
+                k: v for k, v in headers.items() if k.lower() != "content-length"
+            }
         conn = http.client.HTTPConnection(UPSTREAM)
         try:
             conn.request(self.command, self.path, body=body or None, headers=headers)
@@ -506,10 +585,12 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     for chunk in chunks:
                         audio += chunk
-                    self._decode(_spill(work, "upload", bytes(audio)), params, 0.0)
-                self._frame(
-                    {"phase": "done", "text": self._buffered(bytes(audio), params)}
-                )
+                    if not _is_wav(audio):
+                        audio = bytearray(_to_wav(audio))
+                    self._decode(_spill(work, "upload", audio), params, 0.0)
+                if not _is_wav(audio):
+                    audio = bytearray(_to_wav(audio))
+                self._frame({"phase": "done", "text": self._buffered(audio, params)})
             except (BrokenPipeError, ConnectionResetError, Cancelled):
                 # The caller hung up. Killing the decode is the whole point:
                 # a dropped body does not by itself stop the work behind it.
@@ -652,11 +733,11 @@ class Handler(BaseHTTPRequestHandler):
             framed = held[1]
         return framed
 
-    def _buffered(self, audio: bytes, params: dict[str, list[str]]) -> str:
+    def _buffered(self, audio: bytes | bytearray, params: dict[str, list[str]]) -> str:
         """The transcript the OpenAI verb answers with, from the handler that
         answers it. Parity between the two routes is not a set of flags kept in
         step -- it is one decode, reached twice."""
-        body, content_type = _multipart(audio, params)
+        body, length, content_type = _multipart(audio, params)
         conn = http.client.HTTPConnection(UPSTREAM)
         try:
             conn.request(
@@ -665,7 +746,7 @@ class Handler(BaseHTTPRequestHandler):
                 body=body,
                 headers={
                     "content-type": content_type,
-                    "content-length": str(len(body)),
+                    "content-length": str(length),
                 },
             )
             self._await(conn)
