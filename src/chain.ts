@@ -18,7 +18,14 @@ import {
   STATUS_UNAUTHORIZED,
   STATUS_UNAVAILABLE,
 } from './http.ts'
-import { type Attempt, answeringHeaders, type CallRecord, type Usage } from './provenance.ts'
+import {
+  type Attempt,
+  answeringHeaders,
+  type CallRecord,
+  HEADER_QUEUE_MS,
+  HEADER_START_MS,
+  type Usage,
+} from './provenance.ts'
 import { errMessage, isRecord } from './records.ts'
 import { qualifiedSegments, routeForHop } from './routeAddress.ts'
 import { pickUsage, StreamUsage } from './streamUsage.ts'
@@ -371,6 +378,14 @@ function usageFrom(result: HopResult): Usage | undefined {
   return isRecord(usage) ? pickUsage(usage) : undefined
 }
 
+/** A hop's millisecond header as a number, absent when the hop did not set it. */
+function headerMs(headers: Headers | undefined, name: string): number | undefined {
+  const raw = headers?.get(name)
+  return raw === null || raw === undefined || !Number.isFinite(Number(raw))
+    ? undefined
+    : Number(raw)
+}
+
 /** One hop's whole attempt: clock started here, not at chain start, so queue wait before it never counts against it. */
 async function runOneHop(hop: string, opts: RunChainOptions): Promise<HopOutcome> {
   const { engine, model } = parseHop(hop)
@@ -390,6 +405,8 @@ async function runOneHop(hop: string, opts: RunChainOptions): Promise<HopOutcome
         ok: outcome.ok,
         failure: result.failure ?? outcome.failure,
         duration_ms: Date.now() - start,
+        queue_ms: headerMs(result.headers, HEADER_QUEUE_MS),
+        start_ms: headerMs(result.headers, HEADER_START_MS),
         model_reported: result.modelReported,
         model_resident: result.modelResident,
         version: result.version,

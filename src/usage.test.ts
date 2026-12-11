@@ -37,6 +37,7 @@ test('record aggregates requests, ok/failed, tokens, cost and duration per route
         model: 'ornith',
         ok: true,
         duration_ms: 100,
+        queue_ms: 40,
         usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
         egress: 'none',
       },
@@ -60,11 +61,14 @@ test('record aggregates requests, ok/failed, tokens, cost and duration per route
     prompt_tokens: 10,
     completion_tokens: 5,
     duration_ms: 150,
+    duration_ms_max: 100,
+    queue_ms: 40,
     egress: 'none',
   })
   expect(ornith?.cost_usd).toBeUndefined()
   expect(claude).toMatchObject({ requests: 1, ok: 1, failed: 0, duration_ms: 30 })
   expect(claude?.prompt_tokens).toBeUndefined()
+  expect(claude?.queue_ms).toBeUndefined()
   tracker.shutdown()
 })
 

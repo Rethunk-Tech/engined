@@ -19,7 +19,7 @@ import {
   sseFrames,
 } from './http.ts'
 import { reportedModelFrom } from './llama.ts'
-import { HEADER_QUEUE_MS, type Usage } from './provenance.ts'
+import { HEADER_QUEUE_MS, HEADER_START_MS, type Usage } from './provenance.ts'
 import { errMessage, isRecord, parseRecord } from './records.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
 import { pickUsage } from './streamUsage.ts'
@@ -188,7 +188,7 @@ async function execLlama(
   // bookkeeping, and never model_reported: the two answer different questions
   // and one silently standing in for the other defeats provenance.
   try {
-    const { response, modelResident, queueMs } = await router.proxy(
+    const { response, modelResident, queueMs, startMs } = await router.proxy(
       route,
       enginePath(req.pathname),
       init,
@@ -203,7 +203,10 @@ async function execLlama(
       // `finalizeTerminal` (`chain.ts`) merges this onto the answering-route
       // set, so a chain with several hops carries the queue time of the hop
       // that actually answered, not the first one tried.
-      headers: new Headers({ [HEADER_QUEUE_MS]: String(queueMs) }),
+      headers: new Headers({
+        [HEADER_QUEUE_MS]: String(queueMs),
+        ...(startMs === undefined ? {} : { [HEADER_START_MS]: String(startMs) }),
+      }),
     }
   } catch (err) {
     // Busy and Held are the two registry failures this hop answers directly,

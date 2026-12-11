@@ -36,6 +36,10 @@ interface RouteCounters {
   completion_tokens?: number
   cost_usd?: number
   duration_ms: number
+  /** Slowest single attempt; absent in a day file written before it was folded. */
+  duration_ms_max?: number
+  /** Summed llama lease wait, over the attempts that reported one. */
+  queue_ms?: number
   egress?: Egress
 }
 
@@ -86,8 +90,18 @@ function isCounters(value: unknown): value is RouteCounters {
   if (!isRecord(value)) {
     return false
   }
-  const { requests, ok, failed, duration_ms, prompt_tokens, completion_tokens, cost_usd, egress } =
-    value
+  const {
+    requests,
+    ok,
+    failed,
+    duration_ms,
+    duration_ms_max,
+    queue_ms,
+    prompt_tokens,
+    completion_tokens,
+    cost_usd,
+    egress,
+  } = value
   if (
     typeof requests !== 'number' ||
     typeof ok !== 'number' ||
@@ -96,7 +110,7 @@ function isCounters(value: unknown): value is RouteCounters {
   ) {
     return false
   }
-  for (const field of [prompt_tokens, completion_tokens, cost_usd]) {
+  for (const field of [prompt_tokens, completion_tokens, cost_usd, duration_ms_max, queue_ms]) {
     if (field !== undefined && typeof field !== 'number') {
       return false
     }
@@ -150,6 +164,8 @@ export class UsageTracker {
         counters.failed += 1
       }
       counters.duration_ms += attempt.duration_ms
+      counters.duration_ms_max = Math.max(counters.duration_ms_max ?? 0, attempt.duration_ms)
+      counters.queue_ms = addKnown(counters.queue_ms, attempt.queue_ms)
       counters.prompt_tokens = addKnown(counters.prompt_tokens, attempt.usage?.prompt_tokens)
       counters.completion_tokens = addKnown(
         counters.completion_tokens,

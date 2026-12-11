@@ -426,6 +426,7 @@ caller can read without tailing a log:
 | `x-engined-chain`    | the chain name the caller addressed; absent when the caller named a route directly                                                                                                                                                                                                                                                                                                          |
 | `x-engined-cost-usd` | what the answering hop itself reported the call cost, in dollars; only an agentic CLI reports one, so absent for every other engine                                                                                                                                                                                                                                                         |
 | `x-engined-queue-ms` | how long the call waited for a local llama role lease once its container was already up, in milliseconds; `0` when the role was already resident, present only on a local llama route -- chat included, not just completions/FIM. A cold container start (first request, or a preset change that forces a recreate) is not counted here -- it still shows up in the request's total latency |
+| `x-engined-start-ms` | the milliseconds this call spent launching a llama container that was down; present only on the call that launched it, absent when the container was already up or another call was already starting it                                                                                                                                                                                     |
 
 For a chain, these name whichever hop actually answered — the second hop of
 a fallover, not the first one that failed. For a streamed reply they are set
@@ -1078,6 +1079,12 @@ than 90 days are deleted on the periodic flush):
   ]
 }
 ```
+
+`duration_ms_max` is the slowest single attempt, and `queue_ms` sums the local
+llama lease wait (`x-engined-queue-ms`) over the attempts that reported one,
+absent when none did -- so a mean of `duration_ms` is no longer all there is to
+read. Provenance attempts carry `queue_ms` and, for the call that launched a
+downed container, `start_ms`. Neither is folded for a day written before this.
 
 `route` is `engine` alone for a modelless or agentic route, `engine/model`
 otherwise -- not the `@/...` address `GET /openai/v1/models` uses, since a

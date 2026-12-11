@@ -61,6 +61,8 @@ export interface LlamaHop {
    * it still shows up in the request's total latency.
    */
   queueMs: number
+  /** How long this call's own container launch took; absent when it found the container up or joined a launch already in flight. */
+  startMs?: number
 }
 
 /** One `proxy()` call's fields, bundled so `fetchBuffered`/`fetchStreamed` take one object rather than five positional arguments. */
@@ -261,6 +263,16 @@ export class LlamaRouter {
     return slotsFor(this.engine, route)
   }
 
+  /** `ensureStarted`, plus the launch's duration when this very call was the one that started a container that was down. */
+  private async startTimed(): Promise<number | undefined> {
+    const launching =
+      this.ensureStartedPromise === null &&
+      this.lifecycle.getStatus(this.engine.id).state !== 'running'
+    const began = this.clock()
+    await this.ensureStarted()
+    return launching ? this.clock() - began : undefined
+  }
+
   /** Shared by every caller in-flight at once -- see `ensureStartedPromise`'s own comment. */
   private ensureStarted(): Promise<void> {
     if (!this.ensureStartedPromise) {
@@ -456,13 +468,13 @@ export class LlamaRouter {
     role: Role,
     modelId: string,
     signal: AbortSignal | null | undefined,
-    fn: (queueMs: number) => Promise<T>,
+    fn: (queueMs: number, startMs?: number) => Promise<T>,
   ): Promise<T> {
-    await this.ensureStarted()
+    const startMs = await this.startTimed()
     const queueStart = this.clock()
     await this.beginLease(role, modelId, signal)
     try {
-      return await fn(this.clock() - queueStart)
+      return await fn(this.clock() - queueStart, startMs)
     } finally {
       this.finishLease(role)
     }
@@ -470,7 +482,7 @@ export class LlamaRouter {
 
   /** Buffered so the lease stays held until the whole body is read, same as the streaming path holds it until the stream ends. Slot placement runs inside the same lease, so a route on a slot table that was never touched never pays for one. */
   private fetchBuffered({ role, modelId, path, init, route }: HopCall): Promise<LlamaHop> {
-    return this.withLease(role, modelId, init.signal, async (queueMs) => {
+    return this.withLease(role, modelId, init.signal, async (queueMs, startMs) => {
       const { init: placed, release: releaseSlot } = await this.placeSlot(route, modelId, init)
       try {
         const upstream = await this.upstream.fetch(path, placed, modelId)
@@ -479,6 +491,7 @@ export class LlamaRouter {
           response: new Response(body, { status: upstream.status, headers: upstream.headers }),
           modelResident: await this.residentModelId(role),
           queueMs,
+          startMs,
         }
       } finally {
         releaseSlot()
@@ -500,7 +513,7 @@ export class LlamaRouter {
    * cancelled -- never at `beginLease` -- matching `withLease`'s contract.
    */
   private async fetchStreamed({ role, modelId, path, init, route }: HopCall): Promise<LlamaHop> {
-    await this.ensureStarted()
+    const startMs = await this.startTimed()
     const queueStart = this.clock()
     const emitWarming = !this.scheduler.isResident(role, modelId)
     await this.beginLease(role, modelId, init.signal)
@@ -536,6 +549,7 @@ export class LlamaRouter {
         ),
         modelResident,
         queueMs,
+        startMs,
       }
     } catch (err) {
       release()

@@ -40,6 +40,10 @@ export interface Attempt {
   failure?: string
   /** Clocked from when this attempt started, never from when the call arrived — queue wait is not an attempt's latency. */
   duration_ms: number
+  /** Time the call waited for a local llama role lease once the container was up. Absent on every other engine. */
+  queue_ms?: number
+  /** Time this call spent launching a container that was down. Absent when it found one up. */
+  start_ms?: number
   /** The router id the engine echoed back. Proves the request reached the engine, not which GGUF answered. */
   model_reported?: string
   /** Read per attempt from that engine's `GET /v1/models`. The value that names the GGUF that actually answered. */
@@ -102,6 +106,8 @@ function serializeAttempt(attempt: Attempt): Attempt {
     ok: attempt.ok,
     failure: attempt.failure,
     duration_ms: attempt.duration_ms,
+    queue_ms: attempt.queue_ms,
+    start_ms: attempt.start_ms,
     model_reported: attempt.model_reported,
     model_resident: attempt.model_resident,
     version: attempt.version,
@@ -128,6 +134,8 @@ const HEADER_COST_USD = 'x-engined-cost-usd'
  * by it.
  */
 export const HEADER_QUEUE_MS = 'x-engined-queue-ms'
+/** Set only on the call that launched a downed llama container; carries the launch's milliseconds. */
+export const HEADER_START_MS = 'x-engined-start-ms'
 
 /**
  * The one place that turns an answering attempt into the headers a caller
