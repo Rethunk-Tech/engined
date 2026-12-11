@@ -4,7 +4,11 @@ import { createAuth, SESSION_COOKIE, SESSION_IDLE_MS } from './configsvcAuth.ts'
 test('login sweeps idle sessions before minting a new one', async () => {
   const clock = { now: 1_000_000 }
   const auth = createAuth({
-    passwordHash: await Bun.password.hash('right', 'argon2id'),
+    passwordHash: await Bun.password.hash('right', {
+      algorithm: 'argon2id',
+      memoryCost: 8,
+      timeCost: 1,
+    }),
     now: () => clock.now,
   })
   const secret = 'right'
@@ -39,7 +43,11 @@ test("a success whose own strike was already swept does not delete another clien
   // concurrent wrong guess's strike.
   const clock = { now: 1_000_000 }
   const auth = createAuth({
-    passwordHash: await Bun.password.hash('right', 'argon2id'),
+    passwordHash: await Bun.password.hash('right', {
+      algorithm: 'argon2id',
+      memoryCost: 8,
+      timeCost: 1,
+    }),
     now: () => clock.now,
   })
 
@@ -58,7 +66,13 @@ test("a success whose own strike was already swept does not delete another clien
 })
 
 test('concurrent wrong passwords are limited before the hash checks finish', async () => {
-  const auth = createAuth({ passwordHash: await Bun.password.hash('right', 'argon2id') })
+  const auth = createAuth({
+    passwordHash: await Bun.password.hash('right', {
+      algorithm: 'argon2id',
+      memoryCost: 8,
+      timeCost: 1,
+    }),
+  })
   const results = await Promise.all(Array.from({ length: 20 }, () => auth.login('wrong', 'c')))
   expect(results.filter((r) => r === 'limited').length).toBe(15)
   expect(typeof (await auth.login('right', 'other'))).toBe('string')

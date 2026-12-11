@@ -306,7 +306,11 @@ test('settings potluck writes a loadable table only when every required field is
 })
 
 test('with a password hash, login works until five failures a minute lock the client out', async () => {
-  const hash = await Bun.password.hash('hunter2', { algorithm: 'argon2id' })
+  const hash = await Bun.password.hash('hunter2', {
+    algorithm: 'argon2id',
+    memoryCost: 8,
+    timeCost: 1,
+  })
   const h = await harness({ passwordHash: hash })
   expect(h.svc.token).toBeUndefined()
   expect(h.svc.logLine).not.toContain('token=')
