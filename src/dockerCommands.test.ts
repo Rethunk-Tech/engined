@@ -6,7 +6,17 @@
  * image-fix fallback for a `build`-obtain spec with no spec dir at all.
  */
 import { describe, expect, test } from 'bun:test'
-import { checkArtifacts, checkImage, readLogs, readResources } from './dockerCommands.ts'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  checkArtifacts,
+  checkImage,
+  pairRunning,
+  readLogs,
+  readResources,
+} from './dockerCommands.ts'
+import { socketPairReader } from './dockerSocket.ts'
 import type { Exec, ExecResult } from './exec.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
 import { inspectSinglePort } from './test-support.ts'
@@ -132,5 +142,42 @@ describe('readResources', () => {
       ok: true,
       resources: { memory_bytes: 1_048_576, graphics_bytes: null },
     })
+  })
+})
+
+describe('pairRunning over the docker socket', () => {
+  const running = new Map<string, boolean>()
+  const dir = mkdtempSync(join(tmpdir(), 'engined-sock-'))
+  const sock = join(dir, 'docker.sock')
+  const server = Bun.serve({
+    unix: sock,
+    fetch: (req) => {
+      const name = decodeURIComponent(new URL(req.url).pathname.split('/')[2] ?? '')
+      const state = running.get(name)
+      return state === undefined
+        ? new Response('no such container', { status: 404 })
+        : Response.json({ State: { Running: state } })
+    },
+  })
+  const noCli: Exec = async () => {
+    throw new Error('the CLI must not be spawned')
+  }
+  const cliSaysRunning: Exec = async () => ({ stdout: 'true\ntrue\n', stderr: '', exitCode: 0 })
+
+  test('both halves running, one stopped, one absent', async () => {
+    const read = socketPairReader(sock)
+    running.set('x', true)
+    running.set('x.proxy', true)
+    expect(await pairRunning(noCli, 'x', read)).toBe(true)
+    running.set('x.proxy', false)
+    expect(await pairRunning(noCli, 'x', read)).toBe(false)
+    running.delete('x.proxy')
+    expect(await pairRunning(noCli, 'x', read)).toBe(false)
+    server.stop(true)
+  })
+
+  test('an unreadable socket falls back to the CLI', async () => {
+    const read = socketPairReader(join(dir, 'absent.sock'))
+    expect(await pairRunning(cliSaysRunning, 'x', read)).toBe(true)
   })
 })

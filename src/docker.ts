@@ -25,19 +25,18 @@ import {
   runContainer,
   stopPair,
 } from './dockerCommands.ts'
+import { defaultProbe, type Probe, pollReady } from './dockerReady.ts'
+import type { PairReader } from './dockerSocket.ts'
 import { HeldError } from './errors/held.ts'
 import { StopFailedError } from './errors/stopFailed.ts'
 import { binExec, type Exec } from './exec.ts'
-import { discardBody } from './http.ts'
-import { errMessage, MS_PER_SECOND, pollUntil } from './records.ts'
+import { errMessage, MS_PER_SECOND } from './records.ts'
 import type { EngineResources } from './resources.ts'
 import { type Runtime, type RuntimeStatus, RuntimeTable } from './runtimeTable.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
-import { probeSaysReady, type ReadyProbe } from './types.ts'
 
 /** The prefix on every container engined starts, so a stray one is identifiable by name alone. */
 export const NAME_PREFIX = 'engined-'
-const READY_POLL_INTERVAL_MS = 250
 /** A stuck idle-stop is retried this many times, at the same idle-stop cadence, before it is left to the next real request's `endLease` -- bounded so a persistently wedged daemon does not retry forever. */
 const MAX_IDLE_STOP_RETRIES = 3
 /**
@@ -51,27 +50,15 @@ const ADOPTED_IDLE_STOP_SECONDS = 900
 
 export const dockerExec: Exec = binExec('docker')
 
-export type Probe = (
-  url: string,
-  method: 'GET' | 'POST',
-  signal?: AbortSignal,
-) => Promise<{ status: number }>
+export type { Probe }
 
-/**
- * The least one readiness probe is given, so a one-shot check against an
- * already-running container (a deadline of now) still gets an answer.
- */
-const PROBE_MIN_MS = 5000
-
-async function defaultProbe(
-  url: string,
-  method: 'GET' | 'POST',
-  signal?: AbortSignal,
-): Promise<{ status: number }> {
-  const res = await fetch(url, { method, signal })
-  await discardBody(res)
-  return { status: res.status }
+/** Schedules the idle-stop countdown; real timers unless a test drives it. */
+export interface IdleTimers {
+  set(fn: () => void, ms: number): object
+  clear(handle: object): void
 }
+
+const realTimers: IdleTimers = { set: setTimeout, clear: (h) => clearTimeout(h as Timer) }
 
 interface LifecycleOptions {
   idleStopSeconds: number
@@ -84,6 +71,8 @@ export class DockerLifecycle {
   private readonly table: RuntimeTable
   private readonly exec: Exec
   private readonly httpProbe: Probe
+  private readonly readPair: PairReader | undefined
+  private readonly timers: IdleTimers
 
   constructor(
     exec: Exec = dockerExec,
@@ -94,10 +83,14 @@ export class DockerLifecycle {
      * -- and on teardown stop -- the very containers an installed unit owns.
      */
     namePrefix: string = NAME_PREFIX,
+    /** `readPair` answers `pairRunning` without a CLI spawn; `timers` is the idle-stop clock. */
+    opts: { readPair?: PairReader; timers?: IdleTimers } = {},
   ) {
     this.exec = exec
     this.httpProbe = httpProbe
-    this.table = new RuntimeTable(namePrefix)
+    this.readPair = opts.readPair
+    this.timers = opts.timers ?? realTimers
+    this.table = new RuntimeTable(namePrefix, this.timers.clear)
   }
 
   /**
@@ -190,7 +183,7 @@ export class DockerLifecycle {
    */
   private armIdleStop(rt: Runtime, idleStopSeconds: number): void {
     rt.idleUntil = Date.now() + idleStopSeconds * MS_PER_SECOND
-    rt.idleTimer = setTimeout(() => {
+    rt.idleTimer = this.timers.set(() => {
       rt.idleTimer = null
       rt.idleUntil = undefined
       this.stopContainer(rt)
@@ -285,7 +278,7 @@ export class DockerLifecycle {
     if (rt.state === 'running') {
       // Whatever holds this name is this process's own from here on.
       rt.adoptChecked = true
-      if ((await pairRunning(this.exec, rt.containerName)) === false) {
+      if ((await pairRunning(this.exec, rt.containerName, this.readPair)) === false) {
         // Before the record changes, so a start this marking lets in cannot have its new pair stopped.
         await stopPair(this.exec, rt.containerName)
         this.table.markStopped(rt)
@@ -349,7 +342,7 @@ export class DockerLifecycle {
     // One attempt, not the start-path poll: a container that has been up long
     // enough to be an orphan is either answering now or is not worth keeping,
     // and this runs on the GET that every operator poll makes.
-    if (!(await this.pollReady(hostPort, spec.ready, Date.now()))) {
+    if (!(await pollReady(this.httpProbe, hostPort, spec.ready, Date.now()))) {
       this.declineAdoption(rt, `${spec.ready.path} did not answer`)
       return false
     }
@@ -452,7 +445,8 @@ export class DockerLifecycle {
         `${rt.containerName}: docker port returned no host binding`,
       )
     }
-    const ready = await this.pollReady(
+    const ready = await pollReady(
+      this.httpProbe,
       hostPort,
       spec.ready,
       Date.now() + opts.readyTimeoutS * MS_PER_SECOND,
@@ -485,26 +479,6 @@ export class DockerLifecycle {
   private async abandon(id: string, rt: Runtime): Promise<RuntimeStatus> {
     await removePair(this.exec, rt.containerName)
     return this.table.status(id)
-  }
-
-  /** Polls until ready or past the deadline: fast for the first 2 s of a start, then slower. */
-  private async pollReady(hostPort: number, ready: ReadyProbe, deadline: number): Promise<boolean> {
-    // A container that accepts the connection and never answers would
-    // otherwise hold this probe past the deadline for Bun's idle timeout.
-    const probe = (): Promise<boolean> =>
-      this.httpProbe(
-        `http://127.0.0.1:${hostPort}${ready.path}`,
-        ready.method ?? 'GET',
-        AbortSignal.timeout(Math.max(PROBE_MIN_MS, deadline - Date.now())),
-      ).then(
-        (res) => probeSaysReady(ready, res.status),
-        () => false, // not listening yet
-      )
-    const fastUntil = Math.min(deadline, Date.now() + 2 * MS_PER_SECOND)
-    return (
-      (await pollUntil(probe, fastUntil, READY_POLL_INTERVAL_MS / 5)) ||
-      (Date.now() < deadline && pollUntil(probe, deadline, READY_POLL_INTERVAL_MS))
-    )
   }
 
   /**

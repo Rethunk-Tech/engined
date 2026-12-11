@@ -19,7 +19,8 @@ import {
   type ReleaseFetch,
   releaseComfyMemory,
 } from './comfyQueue.ts'
-import { DockerLifecycle, dockerExec } from './docker.ts'
+import { type DockerLifecycle, dockerExec } from './docker.ts'
+import { realPairLifecycle } from './dockerLifecycle.ts'
 import {
   baseStatus,
   buildEntries,
@@ -73,7 +74,7 @@ export class EngineRegistry {
 
   constructor(config: Config, opts: RegistryOptions) {
     this.exec = opts.exec ?? dockerExec
-    this.lifecycle = opts.lifecycle ?? new DockerLifecycle(this.exec, opts.probe)
+    this.lifecycle = opts.lifecycle ?? realPairLifecycle(opts)
     this.specOptions = {
       enginesRoot: opts.enginesRoot,
       bunx: opts.bunx,

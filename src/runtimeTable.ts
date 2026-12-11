@@ -49,7 +49,7 @@ export interface Runtime {
   startPromise: Promise<RuntimeStatus> | null
   /** The latest stop. A start waits it out, so the proxy and network a stop removes once docker stop returns are never the new pair's. */
   stopping: Promise<boolean> | null
-  idleTimer: ReturnType<typeof setTimeout> | null
+  idleTimer: object | null
   imageCheck: Promise<Result<{ containerPort: number }>> | null
   artifactCheck: Promise<Result> | null
   /** Reset on every fresh `endLease`; counts retries within one continuous idle-stop attempt sequence. */
@@ -84,8 +84,14 @@ export class RuntimeTable {
   private readonly namePrefix: string
   private onStateChange: (id: string) => void = () => undefined
 
-  constructor(namePrefix: string) {
+  private readonly clearTimer: (handle: object) => void
+
+  constructor(
+    namePrefix: string,
+    clearTimer: (handle: object) => void = (h) => clearTimeout(h as Timer),
+  ) {
     this.namePrefix = namePrefix
+    this.clearTimer = clearTimer
   }
 
   onChange(listener: (id: string) => void): void {
@@ -167,7 +173,7 @@ export class RuntimeTable {
 
   cancelIdle(rt: Runtime): void {
     if (rt.idleTimer !== null) {
-      clearTimeout(rt.idleTimer)
+      this.clearTimer(rt.idleTimer)
       rt.idleTimer = null
     }
     rt.idleUntil = undefined

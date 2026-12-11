@@ -21,6 +21,7 @@ import {
   specDigest,
   specDockerfile,
 } from './dockerArgs.ts'
+import type { PairReader } from './dockerSocket.ts'
 import { EXIT_TIMED_OUT, type Exec } from './exec.ts'
 import { type EngineResources, parseResources, RESOURCE_PROBE_SH } from './resources.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
@@ -217,7 +218,15 @@ export async function removeProxy(exec: Exec, containerName: string): Promise<vo
  * Whether both halves are up; null when docker did not answer, since reading
  * a timeout as `stopped` would let a start kill a live container.
  */
-export async function pairRunning(exec: Exec, containerName: string): Promise<boolean | null> {
+export async function pairRunning(
+  exec: Exec,
+  containerName: string,
+  readPair?: PairReader,
+): Promise<boolean | null> {
+  const read = await readPair?.([containerName, proxyName(containerName)])
+  if (read !== undefined) {
+    return read
+  }
   const res = await exec([
     'inspect',
     '-f',

@@ -17,7 +17,7 @@ import {
 } from './control.ts'
 import { handleCursor, isCursorPath } from './cursorDoor.ts'
 import { runDaemon } from './daemon.ts'
-import { DockerLifecycle, dockerExec } from './docker.ts'
+import { realPairLifecycle } from './dockerLifecycle.ts'
 import { type Door, type DoorContext, type DoorOptions, retireLlamaRouters } from './doorContext.ts'
 import { EngineRegistry } from './engines.ts'
 import { isEngineVerbPath, routeEngineVerb } from './engineVerbs.ts'
@@ -288,9 +288,7 @@ function createDoorContext(
   registryOpts: RegistryOptions,
   doorOpts: DoorOptions,
 ): DoorContext {
-  const lifecycle =
-    registryOpts.lifecycle ??
-    new DockerLifecycle(registryOpts.exec ?? dockerExec, registryOpts.probe)
+  const lifecycle = registryOpts.lifecycle ?? realPairLifecycle(registryOpts)
   const launchNonces = new Set<string>()
   const registry = new EngineRegistry(getConfig(), {
     ...registryOpts,
