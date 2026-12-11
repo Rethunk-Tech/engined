@@ -26,6 +26,7 @@ import { join } from 'node:path'
 import {
   AGENTIC_FLOOR,
   CLAUDE_EFFORT_FLAG,
+  CLAUDE_INPUT_FORMAT,
   CLAUDE_MCP_CONFIG_FLAG,
   CLAUDE_OUTPUT_FORMAT,
   CLAUDE_STREAM_FORMAT,
@@ -89,6 +90,20 @@ function envelopeUsage(envelope: Record<string, unknown>): Usage | undefined {
   })
 }
 
+/** What shapes one launch beyond the agent's fixed argv. */
+export interface LaunchOptions {
+  /** Launch in the agent's streamed output format, for a caller reading deltas as they print. */
+  streaming?: boolean
+  /** Caller-supplied system instructions, passed through an agent's dedicated system-prompt channel. */
+  systemPrompt?: string
+  /** Use the claude research floor, which has web search and no file tools. */
+  research?: boolean
+  /** claude's `--effort` level. */
+  effort?: string
+  /** The turn carries images, so claude reads one stream-json user message on stdin (which needs the stream-json output format). */
+  structuredInput?: boolean
+}
+
 interface AgentCliCommon {
   id: string
   /**
@@ -111,13 +126,7 @@ interface AgentCliCommon {
    * Argv between the pinned package and the operator's `[engine.args]`: the
    * print flag, the JSON format, and any floor the agent honours in argv.
    */
-  launch: (
-    mcpConfigPath: string,
-    streaming?: boolean,
-    systemPrompt?: string,
-    research?: boolean,
-    effort?: string,
-  ) => string[]
+  launch: (mcpConfigPath: string, options?: LaunchOptions) => string[]
   /** The only place this agent's success is decided. */
   parse: (stdout: string) => AgenticOutcome
   /** The answer text one stdout event adds, for a caller streaming the answer as it is produced; `""` for anything that is not answer text. */
@@ -178,9 +187,8 @@ export function parseClaudeEnvelope(stdout: string): AgenticOutcome {
 
 /**
  * The answer text of a claude-shaped envelope. With `--json-schema` the
- * validated object is expected under `structured_output` (the field name is
- * read from the --help contract, not from a captured run), and is returned as
- * its JSON text; otherwise, and whenever that field is absent, it is `result`.
+ * validated object is the `structured_output` field and is returned as its
+ * JSON text; otherwise, and whenever that field is absent, it is `result`.
  */
 function envelopeResult(envelope: Record<string, unknown>): string | undefined {
   const structured = envelope.structured_output
@@ -530,9 +538,15 @@ const AGENTS: Record<string, AgentCli> = {
     // which already holds every pin claude has been proved on.
     installCache: () => join(stateDir(), CLAUDE_INSTALL_DIR),
     wire: AGENT_WIRES.claude,
-    launch: (mcpConfigPath, streaming, systemPrompt, research, effort) => [
+    launch: (
+      mcpConfigPath,
+      { streaming, systemPrompt, research, effort, structuredInput } = {},
+    ) => [
       '-p',
-      ...(streaming === true ? CLAUDE_STREAM_FORMAT : CLAUDE_OUTPUT_FORMAT),
+      ...(streaming === true || structuredInput === true
+        ? CLAUDE_STREAM_FORMAT
+        : CLAUDE_OUTPUT_FORMAT),
+      ...(structuredInput === true ? CLAUDE_INPUT_FORMAT : []),
       ...(research === true
         ? ['--safe-mode', '--tools', 'WebSearch,WebFetch', '--strict-mcp-config']
         : AGENTIC_FLOOR),

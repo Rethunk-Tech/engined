@@ -9,10 +9,10 @@ import { defaultAgenticSpawn, type RunAgenticResult, runAgentic } from './agenti
 import { claudeModelEnv, resolveRedirect } from './agenticRedirect.ts'
 import {
   claudeEffort,
+  type ImageBlock,
+  imagesOf,
   jsonSchemaOf,
   promptsFromMessages,
-  type StagedImages,
-  stageImages,
   unhonourableFields,
 } from './agenticRequest.ts'
 import type { HopResult } from './chain.ts'
@@ -207,7 +207,7 @@ interface AgenticLaunch {
   research: boolean
   effort: string | undefined
   jsonSchema: string | undefined
-  imagePaths: readonly string[]
+  images: readonly ImageBlock[]
   extraEnv: Record<string, string> | undefined
   req: AgenticHop['req']
   /** Called when the answer is handed off as a stream that outlives the hop; `run` settles when the child exits. */
@@ -217,7 +217,7 @@ interface AgenticLaunch {
 async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<HopResult> {
   const { spec, args, agentVersion, doorUrl, dialModel, workdir, research, effort, extraEnv, req } =
     launch
-  const { jsonSchema, imagePaths } = launch
+  const { jsonSchema, images } = launch
   const { rawBody, signal } = req
   const wantsStream = rawBody.stream === true
   const deltas: string[] = []
@@ -226,7 +226,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
   const firstSignal = new Promise<'delta' | 'done'>((resolve) => {
     first = resolve
   })
-  const { prompt, systemPrompt } = promptsFromMessages(rawBody, imagePaths)
+  const { prompt, systemPrompt } = promptsFromMessages(rawBody)
   // A cancelled stream (a stalled reader) leaves the request signal live, so the stream needs its own kill.
   const kill = new AbortController()
   const run = runAgentic({
@@ -245,6 +245,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
     research,
     effort,
     jsonSchema,
+    images,
     sandboxMask: ctx.getConfig().sandbox_mask,
     spawn: ctx.doorOpts.agenticSpawn ?? defaultAgenticSpawn,
     bunx: ctx.registryOpts.bunx,
@@ -419,7 +420,6 @@ export async function execAgentic(
   // A streamed launch outlives this call, so its nonce is released when the
   // child exits rather than here.
   let handedOff = false
-  let staged: StagedImages | undefined
   try {
     const doorUrl = launchScopedBaseUrl(config.listen_port, nonce)
     const redirect = await resolveRouteRedirect(ctx, { engineId, modelSeg, route, nonce })
@@ -445,7 +445,6 @@ export async function execAgentic(
     if (blocked !== null) {
       return blocked
     }
-    staged = workdir === undefined || workdir === '' ? undefined : stageImages(workdir, req.rawBody)
     return await launchAgentic(ctx, {
       spec,
       // Route beats engine, the same merge `llama.ts` applies to a
@@ -460,15 +459,12 @@ export async function execAgentic(
       research: requestedResearch.research,
       effort,
       jsonSchema: spec.agent === 'claude' ? jsonSchemaOf(req.rawBody) : undefined,
-      imagePaths: staged?.paths ?? [],
+      images: spec.agent === 'claude' ? imagesOf(req.rawBody) : [],
       extraEnv,
       req,
       onHandoff: (run) => {
         handedOff = true
-        const release = () => {
-          releaseLaunch(ctx, nonce)
-          staged?.cleanup()
-        }
+        const release = () => releaseLaunch(ctx, nonce)
         run.then(release, release)
         req.onHandoff?.(run)
       },
@@ -476,7 +472,6 @@ export async function execAgentic(
   } finally {
     if (!handedOff) {
       releaseLaunch(ctx, nonce)
-      staged?.cleanup()
     }
   }
 }

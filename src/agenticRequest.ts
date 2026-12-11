@@ -4,22 +4,10 @@
  * (`reasoning_effort`, `response_format` json_schema, image parts).
  */
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { messageText } from './llamaSlots.ts'
 import { isRecord } from './records.ts'
 
-/** Where staged images live inside the workdir, which is the one directory claude's Read tool can open. */
-const IMAGE_DIR_PREFIX = '.engined-images-'
-
-const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)$/
-
-const IMAGE_EXTENSION: Record<string, string> = {
-  png: 'png',
-  jpeg: 'jpg',
-  gif: 'gif',
-  webp: 'webp',
-}
+const DATA_IMAGE = /^data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=\s]+)$/
 
 /** The `url` of every `image_url` part across the messages, as the caller wrote it. */
 function imageUrlsOf(body: Record<string, unknown>): string[] {
@@ -39,11 +27,8 @@ function imageUrlsOf(body: Record<string, unknown>): string[] {
   })
 }
 
-/** Splits chat messages across the CLI's prompt and system-prompt channels; `imagePaths` are named at the end of the prompt for the CLI's Read tool. */
-export function promptsFromMessages(
-  body: Record<string, unknown>,
-  imagePaths: readonly string[] = [],
-): {
+/** Splits chat messages across the CLI's prompt and system-prompt channels. */
+export function promptsFromMessages(body: Record<string, unknown>): {
   prompt: string
   systemPrompt: string | undefined
 } {
@@ -58,46 +43,38 @@ export function promptsFromMessages(
         : [],
     )
     .join('\n')
-  const attached =
-    imagePaths.length === 0
-      ? ''
-      : `\n\nImages attached to this request, open each with the Read tool:\n${imagePaths.join('\n')}`
   return {
-    prompt: `${text}${attached}`,
+    prompt: text,
     systemPrompt: systemPrompt === '' ? undefined : systemPrompt,
   }
 }
 
-/**
- * Image parts staged as files under the workdir, named in the prompt, and
- * removed when `cleanup` runs. Absent when the body carries none.
- */
-export interface StagedImages {
-  paths: string[]
-  cleanup: () => void
+/** One base64 image, as a stream-json user message carries it. */
+export interface ImageBlock {
+  media_type: string
+  data: string
 }
 
-/** Writes each data-URL image part into a fresh directory under `workdir`; `undefined` when the body has no image parts. */
-export function stageImages(
-  workdir: string,
-  body: Record<string, unknown>,
-): StagedImages | undefined {
-  const urls = imageUrlsOf(body)
-  if (urls.length === 0) {
-    return undefined
-  }
-  mkdirSync(workdir, { recursive: true })
-  const dir = mkdtempSync(join(workdir, IMAGE_DIR_PREFIX))
-  const paths = urls.map((url, i) => {
-    const [, kind = '', data = ''] = DATA_IMAGE.exec(url) ?? []
-    const path = join(dir, `image-${i + 1}.${IMAGE_EXTENSION[kind] ?? 'bin'}`)
-    writeFileSync(path, Buffer.from(data, 'base64'))
-    return path
+/** The base64 data-URL image parts of the body, in order; a part that is not one contributes nothing (`unhonourableFields` refuses those first). */
+export function imagesOf(body: Record<string, unknown>): ImageBlock[] {
+  return imageUrlsOf(body).flatMap((url) => {
+    const [, mediaType, data] = DATA_IMAGE.exec(url) ?? []
+    return mediaType === undefined || data === undefined
+      ? []
+      : [{ media_type: mediaType, data: data.replace(/\s/g, '') }]
   })
-  return { paths, cleanup: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
-/** Whether every image part is a data URL of a type claude's Read tool opens; a remote URL is not fetched on the caller's behalf. */
+/** The whole turn as the one stream-json user line claude reads on stdin when it has images to see. */
+export function claudeUserTurn(prompt: string, images: readonly ImageBlock[]): string {
+  const content = [
+    ...(prompt === '' ? [] : [{ type: 'text', text: prompt }]),
+    ...images.map((image) => ({ type: 'image', source: { type: 'base64', ...image } })),
+  ]
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`
+}
+
+/** Whether every image part is a base64 data URL; a remote URL is not fetched on the caller's behalf. */
 function imagesStageable(body: Record<string, unknown>): boolean {
   return imageUrlsOf(body).every((url) => DATA_IMAGE.test(url))
 }

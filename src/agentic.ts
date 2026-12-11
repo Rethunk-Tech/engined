@@ -30,6 +30,7 @@ import {
   CLAUDE_JSON_SCHEMA_FLAG,
   FORBIDDEN_AGENTIC_FLAGS,
 } from './agenticArgs.ts'
+import { claudeUserTurn, type ImageBlock } from './agenticRequest.ts'
 import { applySandboxFloor, SANDBOX_FIX } from './agenticSandbox.ts'
 import { STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
@@ -186,6 +187,8 @@ interface BuildArgvInput {
   effort?: string
   /** `response_format` json_schema as JSON text; claude only (`--json-schema`). */
   jsonSchema?: string
+  /** The prompt is one stream-json user message (it carries images), not plain text. */
+  structuredInput?: boolean
   /** Overrides the agent's own `resolveBinary` for a test, which cannot redirect `Bun.which` or `homedir()` in-process. Ignored for an npm-pinned agent. */
   resolveBinary?: () => string
 }
@@ -211,13 +214,13 @@ export function buildArgv(input: BuildArgvInput): string[] {
       : [(input.resolveBinary ?? agent.resolveBinary)()]
   return [
     ...command,
-    ...agent.launch(
-      input.mcpConfigPath,
-      input.streaming === true,
-      input.systemPrompt,
-      input.research === true,
-      input.effort,
-    ),
+    ...agent.launch(input.mcpConfigPath, {
+      streaming: input.streaming === true,
+      systemPrompt: input.systemPrompt,
+      research: input.research === true,
+      effort: input.effort,
+      structuredInput: input.structuredInput === true,
+    }),
     ...(input.jsonSchema === undefined ? [] : [...CLAUDE_JSON_SCHEMA_FLAG, input.jsonSchema]),
     ...argvFromArgs(input.args),
   ]
@@ -251,6 +254,8 @@ interface RunAgenticInput {
   research?: boolean
   effort?: string
   jsonSchema?: string
+  /** Base64 images for the turn; with any, `prompt` plus these go to claude as one stream-json user message. */
+  images?: readonly ImageBlock[]
   spawn: AgenticSpawn
   /** The absolute path `resolveBunx` produced, which refuses to be empty. */
   bunx: string
@@ -366,7 +371,10 @@ async function spawnAndParse(
   const spawned = await input.spawn(launch.argv, {
     cwd: launch.workdir,
     env: launch.env,
-    input: input.prompt,
+    input:
+      input.images !== undefined && input.images.length > 0
+        ? claudeUserTurn(input.prompt, input.images)
+        : input.prompt,
     signal: input.signal,
     onStdout,
     retain: (line) => agentRetains(agent.id, line),
@@ -499,6 +507,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     research: input.research,
     effort: input.effort,
     jsonSchema: input.jsonSchema,
+    structuredInput: input.images !== undefined && input.images.length > 0,
     resolveBinary: input.resolveBinary,
   })
   const env: Record<string, string> = {

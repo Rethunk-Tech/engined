@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
@@ -219,16 +219,15 @@ test('response_format json_schema reaches claude as --json-schema and its struct
   }
 })
 
-test('an image part is staged as a file under the workdir for claude, named in the prompt, and removed after; research and non-claude agents refuse it', async () => {
+test('an image part reaches claude as a base64 block in one stream-json user message and writes nothing into the workdir; research and non-claude agents refuse it', async () => {
   const id = 'claude-image'
-  let promptSeen = ''
-  let staged: string | undefined
-  const spawn: AgenticSpawn = (_argv, opts) => {
-    promptSeen = opts.input
-    staged = /(\S+image-1\.png)/.exec(opts.input)?.[1]
-    expect(staged !== undefined && readFileSync(staged, 'utf8')).toBe('not-really-a-png')
+  let turn = ''
+  let argvSeen: string[] = []
+  const spawn: AgenticSpawn = (argv, opts) => {
+    turn = opts.input
+    argvSeen = [...argv]
     return Promise.resolve({
-      stdout: JSON.stringify({ type: 'result', result: 'ok' }),
+      stdout: `{"type":"system"}\n${JSON.stringify({ type: 'result', result: 'ok' })}\n`,
       stderr: '',
       exitCode: 0,
     })
@@ -246,8 +245,14 @@ test('an image part is staged as a file under the workdir for claude, named in t
     const { ask, workdir } = claudeDoor(id, spawn)
     const res = await ask({}, message)
     expect(res.status).toBe(200)
-    expect(promptSeen).toContain(workdir)
-    expect(existsSync(staged ?? '')).toBe(false)
+    const content = JSON.parse(turn).message.content
+    expect(content[0]).toEqual({ type: 'text', text: 'describe' })
+    expect(content[1]).toEqual({
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data: PNG_URL.split(',')[1] },
+    })
+    expect(argvSeen[argvSeen.indexOf('--input-format') + 1]).toBe('stream-json')
+    expect(readdirSync(workdir)).toEqual([])
     expect((await ask({ research: true }, message)).status).toBe(400)
   } finally {
     clearVerifiedVersion(id)

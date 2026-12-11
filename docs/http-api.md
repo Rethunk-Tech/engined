@@ -209,11 +209,11 @@ later hop can answer):
   becomes `--json-schema`, and the validated object is returned as
   `message.content` (JSON text). The row says so with
   `capabilities.json_schema: true`. `json_object` stays refused.
-- `image_url` parts that are `data:image/(png|jpeg|gif|webp);base64,` URLs are
-  written into a fresh directory under the call's `workdir`, named at the end
-  of the prompt for claude's Read tool, and removed when the call ends. A
-  remote image URL, or any image on a research call, is refused. An opencode or
-  cursor row does not list `image` in `capabilities.input`.
+- `image_url` parts that are `data:image/(png|jpeg|gif|webp);base64,` URLs reach
+  claude as base64 image blocks in one stream-json user message on stdin
+  (`--input-format stream-json`); nothing is written to the workdir. A remote
+  image URL, or any image on a research call, is refused. An opencode or cursor
+  row does not list `image` in `capabilities.input`.
 
 ### Cursor's reasoning ladder
 

@@ -248,7 +248,8 @@ test("every flag an agent's own launch prepends is one no config can re-supply",
     ['claude', agentCli('claude')],
     ['cursor', agentCli('cursor')],
   ] as const) {
-    const prepended = agent?.launch('/mcp.json', true) ?? []
+    const prepended =
+      agent?.launch('/mcp.json', { streaming: true, structuredInput: true, effort: 'low' }) ?? []
     const declared = new Set((AGENT_PREPENDED_ARGV[id] ?? []).flatMap((tokens) => [...tokens]))
     for (const flag of prepended.filter((tok) => tok.startsWith('--'))) {
       expect(declared.has(flag)).toBe(true)

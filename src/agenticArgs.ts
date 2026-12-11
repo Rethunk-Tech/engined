@@ -26,6 +26,9 @@ export const CLAUDE_OUTPUT_FORMAT = ['--output-format', 'json'] as const
  */
 export const CLAUDE_MCP_CONFIG_FLAG = ['--mcp-config'] as const
 
+/** A turn with images arrives as one stream-json user message on stdin. */
+export const CLAUDE_INPUT_FORMAT = ['--input-format', 'stream-json'] as const
+
 /** Carries the caller's `reasoning_effort`; prepended so `[engine.args]` cannot double it. */
 export const CLAUDE_EFFORT_FLAG = ['--effort'] as const
 
@@ -74,6 +77,7 @@ export const AGENT_PREPENDED_ARGV: Record<string, readonly (readonly string[])[]
     CLAUDE_MCP_CONFIG_FLAG,
     CLAUDE_EFFORT_FLAG,
     CLAUDE_JSON_SCHEMA_FLAG,
+    CLAUDE_INPUT_FORMAT,
   ],
   cursor: [CURSOR_OUTPUT_FORMAT, CURSOR_FLOOR],
 }
