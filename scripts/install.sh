@@ -246,6 +246,13 @@ main() {
   fi
   systemctl --user enable engined-configsvc.service
   systemctl --user restart engined-configsvc.service
+  # Only now that nothing runs from the old build: earlier builds' hashed
+  # chunks the new dist/ does not carry. engines/, configsvc/ and
+  # Caddyfile.cursor are not .js/.css/.map files, so they are never candidates.
+  local built
+  while IFS= read -r -d '' built; do
+    [[ -e "$REPO_ROOT/dist/${built##*/}" ]] || rm -f -- "$built"
+  done < <(find "$INSTALL_DIR" -maxdepth 1 -type f \( -name '*.js' -o -name '*.css' -o -name '*.map' \) -print0)
   systemctl --user enable --now engined-probe.timer
   if [[ -n "$DOCKER_PATH" ]]; then
     systemctl --user enable engined-tls.service
