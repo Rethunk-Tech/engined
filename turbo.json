@@ -8,6 +8,8 @@
         "src/**/*.ts",
         "src/**/*.tsx",
         "test/**/*.ts",
+        "e2e/**/*.ts",
+        "playwright.config.ts",
         "tsconfig.json",
         "src/configsvc/ui/tsconfig.json",
         "package.json",
@@ -27,9 +29,9 @@
       // templates under scripts/. An allowlist has to be extended by hand every
       // time the suite reads something new, and until it is, an edit replays a
       // green from assertions that never re-ran. $TURBO_DEFAULT$ is every
-      // tracked file instead, so coverage holds by construction and only what
-      // the suite provably never reads is subtracted back out.
-      "inputs": ["$TURBO_DEFAULT$", "!docs/**", "!*.md"],
+      // tracked file instead, so coverage holds by construction. Nothing is
+      // subtracted: docsSurface.test.ts reads HUMANS.md and docs/*.md.
+      "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
     "build": {
