@@ -83,7 +83,7 @@ function tailnetName(probe: TailnetProbe): string | undefined | Promise<string |
     return refreshTailnet(probe)
   }
   if (Date.now() - tailnet.at >= TAILSCALE_RETRY_MS) {
-    refreshTailnet(probe)
+    refreshTailnet(probe).catch(() => undefined)
   }
   return tailnet.name
 }
