@@ -150,6 +150,12 @@ export class Inventory {
     return kept(upstream, this.loadFresh(upstream)?.ids ?? [])
   }
 
+  /** Milliseconds since the in-age cached catalog was fetched; undefined with none. */
+  cacheAgeMs(upstream: Upstream): number | undefined {
+    const cached = this.loadFresh(upstream)
+    return cached === undefined ? undefined : this.now() - cached.fetchedAt
+  }
+
   /** The input window this upstream's `/models` row stated for `wireId`, from the in-age cache. */
   contextIn(upstream: Upstream, wireId: string): number | undefined {
     return this.loadFresh(upstream)?.context.get(wireId)

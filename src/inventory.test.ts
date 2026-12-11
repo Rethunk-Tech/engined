@@ -303,6 +303,42 @@ describe('provider /models context windows', () => {
 })
 
 describe('inventory watch', () => {
+  test('a reload does not refetch a catalog younger than its refresh interval, but a forgotten one is', async () => {
+    let fetches = 0
+    const inv = new Inventory({
+      secretExec: foundSecret,
+      stateRoot: join(TEST_ROOT, 'state-watch-fresh'),
+      fetch: async () => {
+        fetches += 1
+        return Response.json({ data: [{ id: 'm1' }] })
+      },
+    })
+    const u = { ...catalogUpstream('https://a.invalid'), id: 'a', inventory_refresh_seconds: 3600 }
+    const cfg = config({
+      upstreams: [u],
+      routes: [route({ engine: 'ea', model: '*', upstream: 'a' })],
+    })
+    const watch = new InventoryWatch(inv)
+    const settle = async (done: () => boolean) => {
+      for (let i = 0; i < 200 && !done(); i++) {
+        await Bun.sleep(1)
+      }
+    }
+    try {
+      watch.start(cfg)
+      await settle(() => inv.peek(u).length === 1)
+      watch.start(cfg)
+      await Bun.sleep(20)
+      expect(fetches).toBe(1)
+      watch.forget(new Set(['a']), cfg)
+      watch.start(cfg)
+      await settle(() => fetches === 2)
+      expect(fetches).toBe(2)
+    } finally {
+      watch.stop()
+    }
+  })
+
   test("forget clears only the changed upstream engines' fetch errors, and a fetch in flight across it cannot erase a newer one", async () => {
     const releases: (() => void)[] = []
     let gated = false
@@ -512,15 +548,19 @@ describe('inventory refresh timers', () => {
 
   test('a failed refresh while serving cache sets EngineStatus.fix, until its wildcard route is removed', async () => {
     const live: { fail: boolean } = { fail: false }
+    const clock = { t: Date.now() }
     const catalog = catalogUpstream('https://example.invalid')
     const inv = new Inventory({
       secretExec: foundSecret,
       stateRoot: join(TEST_ROOT, 'state-fix'),
+      now: () => clock.t,
       fetch: async () =>
         live.fail ? new Response('nope', { status: 502 }) : modelsList(['org/model:free']),
     })
     await inv.refresh(catalog)
     live.fail = true
+    // Past the refresh interval, inside max age: the boot refresh still runs.
+    clock.t += 2 * 3600 * MS_PER_SECOND
     const reg = wildcardRegistry(inv, catalog)
     try {
       expect(reg.get('openrouter')?.fix).toBeUndefined()

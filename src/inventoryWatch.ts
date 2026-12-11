@@ -43,16 +43,19 @@ export class InventoryWatch {
       }
     }
     const upstreams = wildcardUpstreams(config)
+    const intervalMs = (u: Upstream) =>
+      (u.inventory_refresh_seconds ?? DEFAULT_INVENTORY_REFRESH_SECONDS) * MS_PER_SECOND
     this.timers = upstreams.map((u) =>
-      setInterval(
-        () => {
-          this.refreshOne(u).catch(() => undefined)
-        },
-        (u.inventory_refresh_seconds ?? DEFAULT_INVENTORY_REFRESH_SECONDS) * MS_PER_SECOND,
-      ),
+      setInterval(() => {
+        this.refreshOne(u).catch(() => undefined)
+      }, intervalMs(u)),
     )
     for (const u of upstreams) {
-      this.refreshOne(u).catch(() => undefined)
+      // A reload of an unchanged upstream keeps its cache (`forget` drops a
+      // changed one's), so a catalog younger than the interval is not refetched.
+      if ((this.inventory.cacheAgeMs(u) ?? Number.POSITIVE_INFINITY) >= intervalMs(u)) {
+        this.refreshOne(u).catch(() => undefined)
+      }
     }
   }
 
