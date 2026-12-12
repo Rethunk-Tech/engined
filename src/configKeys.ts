@@ -89,6 +89,7 @@ export const TOP_KEYS = new Set([
   'stream_stall_seconds',
   'agentic_concurrency',
   'sandbox_mask',
+  'windows_sandbox',
   'allowed_hosts',
   'engine',
   'upstream',

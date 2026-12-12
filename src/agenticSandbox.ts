@@ -22,7 +22,7 @@ import {
   sandboxLaunchHome,
 } from './sandbox.ts'
 
-interface SandboxFloorInput {
+export interface SandboxFloorInput {
   workdir: string
   argv: string[]
   env: Record<string, string>
@@ -108,7 +108,7 @@ export function promoteSeedCache(seed: string, shared: string): void {
 export const SANDBOX_FIX = {
   bwrap:
     process.platform === 'win32'
-      ? 'agent engines are unavailable on Windows: the sandbox needs Linux'
+      ? 'agent engines are unavailable on Windows unless windows_sandbox = "appcontainer" is set in config.toml'
       : 'set ENGINED_BWRAP or install bubblewrap',
   pasta: 'install passt',
 } as const

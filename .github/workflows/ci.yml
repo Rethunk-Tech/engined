@@ -75,8 +75,8 @@ jobs:
           echo "lint=${{ steps.lint.outcome }} typecheck=${{ steps.typecheck.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }} actionlint=${{ steps.actionlint.outcome }} shellcheck=${{ steps.shellcheck.outcome }}"
           exit 1
 
-  # Windows is chat engines only; this proves the port still typechecks, its
-  # src tests pass on Windows and the single-file binary compiles.
+  # Windows serves chat engines (agent CLIs only with windows_sandbox = "appcontainer"); this proves the port still typechecks, its
+  # src tests pass on Windows (including the AppContainer launch) and the single-file binary compiles.
   windows:
     runs-on: windows-latest
     timeout-minutes: 30

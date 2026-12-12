@@ -451,6 +451,16 @@ function parseSandboxMask(value: unknown, file: string): string[] {
   })
 }
 
+function parseWindowsSandbox(value: unknown, file: string): 'off' | 'appcontainer' {
+  if (value === undefined || value === 'off' || value === 'appcontainer') {
+    return value ?? 'off'
+  }
+  throw new ParseError('config "windows_sandbox" must be "off" or "appcontainer"', {
+    file,
+    key: 'windows_sandbox',
+  })
+}
+
 function parseTopLevelSettings(
   raw: Record<string, unknown>,
   file: string,
@@ -463,6 +473,7 @@ function parseTopLevelSettings(
   | 'stream_stall_seconds'
   | 'agentic_concurrency'
   | 'sandbox_mask'
+  | 'windows_sandbox'
   | 'allowed_hosts'
   | 'potluck'
   | 'configsvc'
@@ -494,6 +505,7 @@ function parseTopLevelSettings(
       DEFAULT_AGENTIC_CONCURRENCY,
     ),
     sandbox_mask: parseSandboxMask(raw.sandbox_mask, file),
+    windows_sandbox: parseWindowsSandbox(raw.windows_sandbox, file),
     allowed_hosts: (
       optionalStringArray(raw.allowed_hosts, 'config "allowed_hosts"', file) ?? []
     ).map((h) => h.trim().toLowerCase()),

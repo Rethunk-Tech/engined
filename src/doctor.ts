@@ -8,6 +8,7 @@ import { accessSync, constants, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_IDS, agentCli } from './agents.ts'
 import { type ObservedVersion, observeAgentVersion } from './agentVersion.ts'
+import { probeAppContainer } from './appcontainerWin.ts'
 import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
 import { ambientEnv } from './env.ts'
@@ -42,11 +43,14 @@ export interface DoctorDeps {
   enginedOn: (port: number) => Promise<boolean>
   readable: (path: string) => boolean
   loadConfig: () => Config
+  /** Windows: whether an AppContainer profile can be created. */
+  appContainer: () => { ok: boolean; detail: string }
   /** Where `engines/<id>/spec.toml` lives, so a disabled agentic engine can be told from one that is absent. */
   enginesRoot: string
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
+  appContainer: probeAppContainer,
   run: (cmd, args) => binExec(cmd, DOCTOR_TIMEOUT_MS)(args),
   exists: existsSync,
   which: (cmd) => Bun.which(cmd),
@@ -268,15 +272,34 @@ function modelsDirChecks(deps: DoctorDeps, config: Config): DoctorCheck[] {
     )
 }
 
-/** Windows serves chat engines only: no containers, GPU devices, bwrap sandbox or agent CLIs. */
+/** Windows serves chat engines, plus the agent CLIs when `windows_sandbox = "appcontainer"`; no containers or GPU devices. */
 async function runWindowsDoctor(deps: DoctorDeps): Promise<DoctorReport> {
   const checks: DoctorCheck[] = [
     skip('docker', 'local-model engines are unavailable on Windows'),
-    skip('bwrap', 'agent engines (claude, cursor, opencode) are unavailable on Windows'),
     pass('keyring', 'Windows Credential Manager'),
   ]
   try {
-    checks.push(...(await portChecks(deps, deps.loadConfig())))
+    const config = deps.loadConfig()
+    if (config.windows_sandbox === 'appcontainer') {
+      const probe = deps.appContainer()
+      checks.push(
+        probe.ok
+          ? pass('appcontainer', probe.detail)
+          : fail(
+              'appcontainer',
+              probe.detail,
+              'set windows_sandbox = "off" to refuse agent engines',
+            ),
+      )
+    } else {
+      checks.push(
+        skip(
+          'appcontainer',
+          'agent engines (claude, cursor, opencode) are off: windows_sandbox = "off"',
+        ),
+      )
+    }
+    checks.push(...(await portChecks(deps, config)))
   } catch (err) {
     checks.push(skip('config', `ports not checked, no valid config: ${errMessage(err)}`))
   }

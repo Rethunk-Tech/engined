@@ -248,6 +248,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
     jsonSchema,
     images,
     sandboxMask: ctx.getConfig().sandbox_mask,
+    windowsSandbox: ctx.getConfig().windows_sandbox,
     spawn: ctx.doorOpts.agenticSpawn ?? defaultAgenticSpawn,
     bunx: ctx.registryOpts.bunx,
     ambientEnv: ctx.doorOpts.agenticAmbientEnv,

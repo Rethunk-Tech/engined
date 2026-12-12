@@ -58,6 +58,15 @@
       ],
       "description": "Directories tmpfs-masked inside the agent sandbox before the workdir bind, so a launch aimed at one checkout cannot read its siblings."
     },
+    "windows_sandbox": {
+      "type": "string",
+      "enum": [
+        "off",
+        "appcontainer"
+      ],
+      "default": "off",
+      "description": "Windows only. \"appcontainer\" runs the agent CLIs inside a Windows AppContainer; \"off\" refuses them. Untested on real Windows, so off by default."
+    },
     "allowed_hosts": {
       "type": "array",
       "items": {

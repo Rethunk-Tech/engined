@@ -298,6 +298,11 @@ const TOP_FIELDS: Fields = {
       default: [...DEFAULT_SANDBOX_MASK],
     },
   },
+  windows_sandbox: {
+    description:
+      'Windows only. "appcontainer" runs the agent CLIs inside a Windows AppContainer; "off" refuses them. Untested on real Windows, so off by default.',
+    schema: { type: 'string', enum: ['off', 'appcontainer'], default: 'off' },
+  },
   allowed_hosts: {
     description:
       "DNS names the door and the Cursor listener accept in Host, besides IP literals, localhost, this machine's hostnames and its tailnet name. Any other name is refused, which stops a rebound hostile name reading the door.",

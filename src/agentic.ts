@@ -21,7 +21,6 @@
  */
 
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import process from 'node:process'
 import {
   argKeysAsFlags,
@@ -30,8 +29,9 @@ import {
   CLAUDE_JSON_SCHEMA_FLAG,
   FORBIDDEN_AGENTIC_FLAGS,
 } from './agenticArgs.ts'
+import { applyFloor, placeSystemPrompt } from './agenticFloor.ts'
 import { claudeUserTurn, type ImageBlock } from './agenticRequest.ts'
-import { applySandboxFloor, SANDBOX_FIX } from './agenticSandbox.ts'
+import { SANDBOX_FIX } from './agenticSandbox.ts'
 import { STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
 import {
@@ -42,6 +42,7 @@ import {
   agentDelta,
   agentRetains,
 } from './agents.ts'
+import type { WindowsSandboxMode } from './appcontainer.ts'
 import { ambientEnv } from './env.ts'
 import type { ExecResult } from './exec.ts'
 import { STATUS_BAD_GATEWAY, STATUS_BAD_REQUEST, STATUS_OK, STATUS_UNAVAILABLE } from './http.ts'
@@ -73,7 +74,7 @@ export function renderEmptyMcpConfig(): string {
   return path
 }
 
-interface AgenticSpawnOptions {
+export interface AgenticSpawnOptions {
   cwd: string
   env: Record<string, string>
   input: string
@@ -287,6 +288,8 @@ interface RunAgenticInput {
   sandboxWritable?: readonly string[]
   /** tmpfs'd before the workdir bind; omitted uses the config default. */
   sandboxMask?: readonly string[]
+  /** Windows only; see `Config.windows_sandbox`. */
+  windowsSandbox?: WindowsSandboxMode
 }
 
 export interface RunAgenticResult {
@@ -523,19 +526,23 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
   }
   let sandboxCleanup: (() => void) | undefined
   try {
-    const sandboxed = applySandboxFloor(agent, {
-      workdir,
-      argv,
-      env,
-      bwrapOverride: input.bwrap,
-      seedCache: input.seedSandboxCache,
-      readOnly: [mcpConfigPath, ...(configured.readOnly ?? [])],
-      writable: input.sandboxWritable,
-      sandboxMask: input.sandboxMask,
-      upstreamUrl: input.upstream?.baseUrl,
-      extraEnv: input.extraEnv,
-      pasta: input.pasta,
-    })
+    const sandboxed = applyFloor(
+      agent,
+      {
+        workdir,
+        argv,
+        env,
+        bwrapOverride: input.bwrap,
+        seedCache: input.seedSandboxCache,
+        readOnly: [mcpConfigPath, ...(configured.readOnly ?? [])],
+        writable: input.sandboxWritable,
+        sandboxMask: input.sandboxMask,
+        upstreamUrl: input.upstream?.baseUrl,
+        extraEnv: input.extraEnv,
+        pasta: input.pasta,
+      },
+      input.windowsSandbox,
+    )
     if ('missing' in sandboxed) {
       // Never a fallback to a weaker launch: without bwrap the agent writes and reads as the
       // operator, and without pasta it reaches the host's loopback services and X11 socket.
@@ -549,15 +556,14 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     sandboxCleanup = sandboxed.cleanup
     ;({ argv } = sandboxed)
     if (input.systemPrompt !== undefined) {
-      const promptFile = join(sandboxed.home, 'append-system-prompt')
-      writeFileSync(promptFile, input.systemPrompt)
-      const flag = argv.indexOf('--append-system-prompt-file')
-      if (flag >= 0) {
-        argv[flag + 1] = promptFile
-      }
+      placeSystemPrompt(argv, sandboxed.home, input.systemPrompt)
     }
     Object.assign(env, input.extraEnv)
-    return await spawnAndParse(agent, { argv, env, workdir }, input)
+    return await spawnAndParse(
+      agent,
+      { argv, env, workdir },
+      sandboxed.spawn === undefined ? input : { ...input, spawn: sandboxed.spawn },
+    )
   } finally {
     sandboxCleanup?.()
     configured.cleanup?.()

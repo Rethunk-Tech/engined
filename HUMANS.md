@@ -412,7 +412,9 @@ enough free memory for the suite's engine (the unit may stay up) — see [AGENTS
 
 ## Windows
 
-Chat engines only: OpenAI-compatible upstreams and their keys. Local-model engines (llama, comfy, whisper, ...) need Docker and report `unavailable`. The agent engines (claude, cursor, opencode) are refused with "agent engines are unavailable on Windows": their sandbox is bubblewrap, Linux kernel namespaces, and engined never runs an agent CLI unsandboxed.
+Chat engines by default: OpenAI-compatible upstreams and their keys. Local-model engines (llama, comfy, whisper, ...) need Docker and report `unavailable`. The agent engines (claude, cursor, opencode) are refused with "agent engines are unavailable on Windows", since engined never runs an agent CLI unsandboxed.
+
+Experimental, untested on real Windows: `windows_sandbox = "appcontainer"` in `config.toml` runs the agent CLIs in a Windows AppContainer (`src/appcontainer.ts`). Each launch creates its own container profile (`engined.<agent>.<id>`) holding only the `internetClient` capability, grants its SID modify rights on the workdir, the launch home and the bunx cache and read rights on the executable's directory and the rendered MCP file (via `icacls`, revoked afterwards), and runs the child in a kill-on-close Job object, so cancel and timeout end the whole tree. `engined.exe --doctor` reports whether a profile can be created. Known limits: an AppContainer cannot reach `127.0.0.1` without an administrator's loopback exemption (`CheckNetIsolation LoopbackExempt -a -p=<SID>`), so an agent redirected to engined's own door fails while one talking to its vendor's API does not; the agent probes and `--doctor`'s agent version check still refuse on Windows; the Windows install paths and credential files of cursor and opencode are unconfirmed (claude's `.claude\.credentials.json` is copied into the launch home like on Linux).
 
 1. Unzip `engined-windows-amd64.zip` from the release page somewhere permanent (for example `%LOCALAPPDATA%\engined`).
 2. Copy `config.example.toml` to `%APPDATA%\engined\config.toml` and edit it.

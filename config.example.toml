@@ -40,6 +40,9 @@ agentic_concurrency = 4      # live /openai/v1 agentic launches; over-cap is 429
 # its tailnet name. Any other name is refused (DNS rebinding). Empty by default.
 allowed_hosts = []
 sandbox_mask = ["/usr/local/src", "/mnt", "/media", "/srv"]
+# Windows only: "appcontainer" runs claude, cursor and opencode in a Windows
+# AppContainer; "off" refuses them. Untested on real Windows (HUMANS.md).
+windows_sandbox = "off"
 
 # `disable = true` on an [[engine]], [[upstream]], [[route]] or [[chain]]
 # takes it out of service without deleting it. A disabled engine stays

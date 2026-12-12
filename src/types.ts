@@ -439,6 +439,8 @@ export interface Config {
   agentic_concurrency: number
   /** Directories tmpfs-masked inside the agent sandbox before the workdir bind. */
   sandbox_mask: string[]
+  /** Windows only: `appcontainer` runs the agent CLIs in an AppContainer; `off` refuses them. */
+  windows_sandbox: 'off' | 'appcontainer'
   /** DNS names, beyond IPs, `localhost` and this machine's own, the door and Cursor listener accept in `Host`. */
   allowed_hosts: string[]
   /** Absent unless this install reports donated-upstream liveness back to potluck. */
