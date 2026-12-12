@@ -159,6 +159,7 @@ export function upstreamResolver(doc: Doc): (route: Table) => string | null {
 export interface SecretRow {
   upstream?: string
   potluck?: true
+  cursor?: true
   service: string
   username: string
   present: boolean

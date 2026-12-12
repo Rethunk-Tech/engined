@@ -1,10 +1,12 @@
 /** The half of the config UI's API that looks at the running system: engined's own endpoints, model files, the keyring. */
+
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from './config.ts'
 import { type ConfigsvcDeps, readJson } from './configsvcApi.ts'
 import { listModelFiles, type ModelFile, memInfo } from './configsvcModelFile.ts'
 import { shippedEngines } from './configsvcShipped.ts'
+import { CURSOR_KEY_REF } from './cursorAuth.ts'
 import { detectAgents } from './firstRun.ts'
 import {
   jsonError,
@@ -132,6 +134,7 @@ async function secrets(deps: ConfigsvcDeps): Promise<Response> {
         : [{ upstream: u.id, service: u.secret.service, username: u.secret.username }],
     ),
     ...(config.potluck === undefined ? [] : [{ potluck: true as const, ...config.potluck.secret }]),
+    { cursor: true as const, ...(config.cursor_secret ?? CURSOR_KEY_REF) },
   ]
   const rows = await Promise.all(
     refs.map(async (ref) => ({
@@ -157,6 +160,7 @@ function refuseUnnamedSecret(
   const named = [
     ...config.upstreams.flatMap((u) => (u.secret === undefined ? [] : [u.secret])),
     ...(config.potluck === undefined ? [] : [config.potluck.secret]),
+    config.cursor_secret ?? CURSOR_KEY_REF,
   ]
   return named.some((ref) => ref.service === service && ref.username === username)
     ? undefined

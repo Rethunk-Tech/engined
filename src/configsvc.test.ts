@@ -291,7 +291,14 @@ test('settings potluck writes a loadable table only when every required field is
   }
   expect(listed.secrets).toEqual([
     { potluck: true, service: 'potluck', username: 'callback', present: false },
+    { cursor: true, service: 'cursor', username: 'api-key', present: false },
   ])
+  const cursorKey = await h.call('/api/secret', {
+    method: 'POST',
+    cookie,
+    body: JSON.stringify({ service: 'cursor', username: 'api-key', value: 'crsr_x' }),
+  })
+  expect(cursorKey.status).toBe(200)
   const stored = await h.call('/api/secret', {
     method: 'POST',
     cookie,

@@ -9,6 +9,9 @@ import { errMessage, isRecord } from './records.ts'
 import { resolveSecretCached } from './secrets.ts'
 import type { KeyringItemRef } from './types.ts'
 
+/** The keyring item the config UI stores a pasted key in, before the config names one. */
+export const CURSOR_KEY_REF: KeyringItemRef = { service: 'cursor', username: 'api-key' }
+
 const EXCHANGE_URL = 'https://api2.cursor.sh/auth/exchange_user_api_key'
 const EXCHANGE_TIMEOUT_MS = 15_000
 const MS_PER_S = 1000

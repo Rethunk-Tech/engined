@@ -125,7 +125,10 @@ directory — [docs/configuration.md § Paths](docs/configuration.md).
 With no `config.toml`, the config UI's first start writes one that enables the
 `claude` and `cursor` CLIs it finds on this account (each logged in as you,
 pinned at the version installed) and keeps the config UI on. Nothing found
-means no file, and the UI's Starter page proposes one. To write it by hand:
+means no file, and the UI's Starter page proposes one. If cursor is installed
+but this account is not signed in to it, paste a Cursor API key into the box on
+the cursor engine's card and save; engined signs cursor in with it. To write
+the config by hand:
 
 ```sh
 mkdir -p ~/.config/engined

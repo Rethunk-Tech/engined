@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The config UI's cursor engine card takes a pasted Cursor API key, stores it in the keyring and sets `cursor_secret`, so cursor works on a machine nobody can sign in at.
 - `cursor_secret` names a keyring item holding a Cursor API key. With it, cursor (and Grok) launches, their read-only check and model discovery sign in with a one-hour token engined mints from the key, so a box with no interactive CLI login still serves cursor. The key itself never reaches the agent.
 - The config UI unit no longer fails with `226/NAMESPACE` on a fresh account: systemd now creates `~/.config/engined` and the state directory before starting it.
 - engined restarts when a reload signal arrives before it has finished starting, instead of staying stopped.

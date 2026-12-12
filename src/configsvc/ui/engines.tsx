@@ -9,6 +9,7 @@ import { editDraft } from './actions.ts'
 import { call, fork } from './api.ts'
 import { ArgsEditor } from './args.tsx'
 import { suggestArgKeys } from './argsRules.ts'
+import { CursorKeyBox } from './cursorkey.tsx'
 import {
   boxMemory,
   callsFor,
@@ -315,6 +316,7 @@ function EngineCard(props: { d: Doc; engine: Table; index: number; initialPanel?
         <DeleteGuard doc={d} table="engine" id={id} index={index} addresses={addresses} />
       </div>
       <About info={entry?.info} />
+      {id === 'cursor' ? <CursorKeyBox /> : null}
       <MemoryLine d={d} engine={engine} />
       {liveEngines.value[id]?.last_error ? (
         <p className="bad small-text">{liveEngines.value[id]?.last_error}</p>
