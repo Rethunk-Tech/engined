@@ -242,7 +242,9 @@ test("an upstream whose secret will not resolve reports the fix, not 'not availa
       : { private_url: null, unavailable: resolution.error }
   })
   expect(result.status).toBe(503)
-  expect(JSON.stringify(result.body)).toContain('secret-tool store')
+  expect(JSON.stringify(result.body)).toContain(
+    process.platform === 'win32' ? 'config UI' : 'secret-tool store',
+  )
 })
 
 test('the speech door says so rather than pretending a remote engine failed to start', async () => {

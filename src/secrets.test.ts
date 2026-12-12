@@ -244,7 +244,9 @@ describe('the engined keyring namespace', () => {
   test("a missing secret's fix stores it under the prefix", async () => {
     const outcome = await resolveSecret(Openai, fakeKeyring(new Map(), []), pendingFile())
     expect(outcome.ok ? '' : outcome.fix).toBe(
-      "secret-tool store --label='engined openai-api/default' service engined name openai-api username default",
+      process.platform === 'win32'
+        ? 'store the key for openai-api/default from the config UI (engined --configsvc)'
+        : "secret-tool store --label='engined openai-api/default' service engined name openai-api username default",
     )
   })
 })
