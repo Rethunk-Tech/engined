@@ -2,7 +2,7 @@ name: release
 
 # A tag is the release: its annotation is the notes. The assets are the
 # prebuilt tarball the AUR `engined` package installs from, linux amd64/arm64
-# archives, SHA256SUMS, and the .deb/.rpm packages, so a user never builds
+# archives, a windows amd64 zip, SHA256SUMS, and the .deb/.rpm packages, so a user never builds
 # anything; install.sh still builds from a clone checked out at the tag.
 
 on:
@@ -68,6 +68,22 @@ jobs:
           [ "$(find packages \( -name '*.deb' -o -name '*.rpm' \) | wc -l)" -eq 4 ]
           [ -f packages/engined-linux-amd64.tar.gz ]
           [ -f packages/engined-linux-arm64.tar.gz ]
+
+      # Windows: chat engines only (docker-backed engines and agent CLIs report unavailable). `engined install`
+      # registers the per-user logon task.
+      - name: Build the Windows zip
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          win="$(mktemp -d)/engined-windows-amd64"
+          mkdir -p "$win"
+          bun build src/main.ts --compile --splitting --target=bun-windows-x64 \
+            --define "ENGINED_COMMIT=\"$GITHUB_SHA\"" --outfile "$win/engined.exe"
+          cp -R engines "$win/"
+          cp config.example.toml LICENSE README.md HUMANS.md THIRD_PARTY_NOTICES.md "$win/"
+          (cd "$(dirname "$win")" && zip -qr -X "$GITHUB_WORKSPACE/packages/engined-windows-amd64.zip" engined-windows-amd64)
+          grep -q 'engined-windows-amd64/engined.exe' < <(unzip -l packages/engined-windows-amd64.zip)
 
       # Completions and the man page are generated from this bundle's own
       # --help, so they cannot drift from the flags that ship. They are
@@ -168,7 +184,7 @@ jobs:
           fi
           gh release upload "$TAG" "engined-${TAG#v}.tar.gz" \
             engined-completions-man.tar.gz engined-completions-man.tar.gz.sha256 \
-            packages/engined-linux-*.tar.gz packages/*.deb packages/*.rpm SHA256SUMS SHA256SUMS.asc --clobber
+            packages/engined-linux-*.tar.gz packages/*.deb packages/*.rpm packages/*.zip SHA256SUMS SHA256SUMS.asc --clobber
 
   # Wakes the package updaters so the tap and bucket follow this release now, not at their next cron. Skips until the
   # PACKAGERS_DISPATCH_TOKEN secret (a fine-grained PAT with Actions: write on those repos) exists.

@@ -5,7 +5,7 @@ is under [`docs/`](docs/) and linked from [README.md](README.md).
 
 ## Prerequisites
 
-- Linux with `systemd --user`. There is no Windows or macOS build.
+- Linux with `systemd --user`, or Windows 10/11 x64 for chat engines only ([Windows](#windows)). There is no macOS build.
 - Docker running, with your user in the `docker` group. A user service only sees a new group after the user manager restarts, so after `sudo usermod -aG docker $USER` log out and back in (or `sudo systemctl restart user@$(id -u)`); until then engines read `unavailable` and `engined --doctor` is green only from a fresh shell
 - git and rsync (install syncs `engines/` with `rsync --delete`), and `jq` for the commands below that pipe through it
 - [Bun](https://bun.sh) 1.4 on `PATH` (or `ENGINED_BUNX` set)
@@ -409,3 +409,13 @@ are not touched.
 
 `bun test src` is the CI tier. `bun run test:local` needs real containers and
 enough free memory for the suite's engine (the unit may stay up) — see [AGENTS.md](AGENTS.md).
+
+## Windows
+
+Chat engines only: OpenAI-compatible upstreams and their keys. Local-model engines (llama, comfy, whisper, ...) need Docker and report `unavailable`. The agent engines (claude, cursor, opencode) are refused with "agent engines are unavailable on Windows": their sandbox is bubblewrap, Linux kernel namespaces, and engined never runs an agent CLI unsandboxed.
+
+1. Unzip `engined-windows-amd64.zip` from the release page somewhere permanent (for example `%LOCALAPPDATA%\engined`).
+2. Copy `config.example.toml` to `%APPDATA%\engined\config.toml` and edit it.
+3. `engined.exe install` registers a per-user Task Scheduler task that starts the door at logon (no administrator, no service) and starts it now; `engined.exe uninstall` removes it.
+
+The door listens on `127.0.0.1:29200` only. Keys live in Windows Credential Manager (store them from the config UI, `engined.exe --configsvc`). Config is `%APPDATA%\engined\config.toml`; data and state are under `%LOCALAPPDATA%\engined`. Windows has no reload signal, so restart the task after a config change: `schtasks /end /tn engined` then `schtasks /run /tn engined`. `engined.exe --doctor` checks the port and config.

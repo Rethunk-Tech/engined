@@ -74,3 +74,17 @@ jobs:
         run: |
           echo "lint=${{ steps.lint.outcome }} typecheck=${{ steps.typecheck.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }} actionlint=${{ steps.actionlint.outcome }} shellcheck=${{ steps.shellcheck.outcome }}"
           exit 1
+
+  # Windows is chat engines only; this proves the port still typechecks, its
+  # src tests pass on Windows and the single-file binary compiles.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Rethunk-Tech/gh-actions/setup-bun@137cc7a9323938b98c8e4883ce1229263b20dcd2 # v1.37
+      - run: bun run typecheck
+      - run: bun test src
+      - run: bun build src/main.ts --compile --splitting --target=bun-windows-x64 --outfile engined.exe
