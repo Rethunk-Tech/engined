@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { setDraft } from './actions.ts'
 import { call, fork } from './api.ts'
 import { report, runDoctor } from './data.ts'
 import { postStream } from './sse.ts'
 import {
+  agentMissing,
   blockers,
   type Candidate,
   localFirst,
@@ -31,6 +32,9 @@ const THERE_IS_NO_CONFIG =
 const IS_LEFT_OUT_OF = ' is left out of the proposal.'
 const PICK_AT_LEAST_ONE = 'Pick at least one weights file; without one, '
 const IS_LEFT_OUT_OF_2 = ' is left out of the proposal until the files are there.'
+const STILL_PROPOSED =
+  ' is still proposed, with what its image ships; files added here later get their own routes.'
+const NOT_FOUND = 'Not found on this account: install it (and sign in), then reload this page.'
 const YET_SO = ' yet, so '
 const NO_WEIGHTS_IN = 'No weights in '
 const DOWNLOAD = 'Download'
@@ -129,12 +133,14 @@ function EngineChoice(props: {
   downloaded: (file: string) => void
   locked: boolean
 }) {
-  const { engine, chosen, locked } = props
+  const { engine, chosen } = props
+  const locked = props.locked || agentMissing(engine)
   const blocked = blockers(engine, report.value?.checks ?? [])
   const on = !locked && (chosen?.on ?? false)
   const files = chosen?.files ?? {}
   const rolePerFile = engine.kind === 'openai-http'
   const listsFiles = on && engine.models_dir !== undefined
+  const leftOut = needsWeights(engine) ? IS_LEFT_OUT_OF_2 : STILL_PROPOSED
   return (
     <div className="panel">
       <label className="rowhead">
@@ -149,6 +155,7 @@ function EngineChoice(props: {
       </label>
       <About info={engine} />
       {engine.kind === 'agentic-cli' ? <p className="muted small-text">{SENDS_PROMPTS}</p> : null}
+      {agentMissing(engine) ? <p className="bad small-text">{NOT_FOUND}</p> : null}
       {blocked.map((c) => (
         <p className="bad small-text" key={c.id}>
           {CHECK_LABELS[c.id] ?? c.id}
@@ -163,7 +170,7 @@ function EngineChoice(props: {
             {engine.models_path}
             {YET_SO}
             {engine.id}
-            {IS_LEFT_OUT_OF_2}
+            {leftOut}
             {engine.kind === 'openai-http' ? GGUF_HINT : ''}
           </p>
           {engine.downloads.length > 0 ? (
@@ -238,6 +245,7 @@ export function StarterView() {
     fork(shippedEngines().then(setEngines))
   }, [])
   const checks = report.value?.checks
+  const previewSeq = useRef(0)
   useEffect(() => {
     if (checks === undefined || engines === undefined) {
       return
@@ -267,13 +275,22 @@ export function StarterView() {
     })
     const saved = snapshot.value?.text ?? ''
     const base = untouchedFirstRun(saved) ? '' : saved
+    // Only the newest click's answer may land: an older, slower one would show a stale proposal.
+    previewSeq.current += 1
+    const mine = previewSeq.current
     fork(
       call<{ text: string; diff: string }>('/api/edit', { text: base, ops: starterOps(picks) })
         .then((r) => {
-          setPreview(r)
-          setError(undefined)
+          if (mine === previewSeq.current) {
+            setPreview(r)
+            setError(undefined)
+          }
         })
-        .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))),
+        .catch((e: unknown) => {
+          if (mine === previewSeq.current) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }),
     )
   }, [engines, chosen, localOnly])
   // Until both answer, the proposal holds nothing but the local upstream; saving that is a config that serves nothing.

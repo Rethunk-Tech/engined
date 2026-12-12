@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { loadConfig } from '../../config.ts'
 import { starterConfigText } from '../../firstRun.ts'
 import { localFileForbiddenReason } from '../../routeAddress.ts'
+import { applyOps } from '../../tomlEdit.ts'
 import {
   addressBook,
   blockedChainHops,
@@ -413,20 +418,53 @@ test('the starter proposes only what the host can run and writes routes for chos
     { engine: claude, files: [] },
   ])
   expect(ops.map((o) => (o.op === 'addEntry' ? `${o.table}` : o.op))).toEqual([
+    'setKey',
     'upstream',
     'engine',
     'route',
     'engine',
     'route',
   ])
-  expect(ops[1]).toMatchObject({ entry: { id: llama.id, models_max: 1 } })
-  expect(ops[2]).toMatchObject({
+  expect(ops[2]).toMatchObject({ entry: { id: llama.id, models_max: 1 } })
+  expect(ops[3]).toMatchObject({
     entry: { model: 'm', filename: 'q/m.gguf', role: 'chat', upstream: 'local' },
   })
   // An engine that only serves named weights is no use with none picked, and would not validate.
   expect(
     starterOps([{ engine: llama, files: [] }]).map((o) => o.op === 'addEntry' && o.table),
-  ).toEqual(['upstream'])
+  ).toEqual([false, 'upstream'])
+  // Dispatch refuses an agent CLI with no version, so one not found on this account is never written.
+  expect(starterOps([{ engine: undetected, files: [] }])).toHaveLength(2)
+})
+
+test("the Starter's proposal loads, keeps the config UI on, and gives a voice one route", () => {
+  const piper = {
+    id: 'piper',
+    kind: 'tts',
+    upstream: 'self',
+    artifacts: true,
+    downloads: [],
+    support_files: [],
+    devices: [],
+    files: [],
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'engined-starter-'))
+  try {
+    writeFileSync(join(dir, 'v.onnx'), '')
+    const file = join(dir, 'config.toml')
+    writeFileSync(
+      file,
+      applyOps(
+        '',
+        starterOps([{ engine: { ...piper, models_dir: dir }, files: [{ path: 'v.onnx' }] }]),
+      ),
+    )
+    const config = loadConfig(file, join(import.meta.dir, '../../../engines'))
+    expect(config.configsvc.enable).toBe(true)
+    expect(config.routes.map((r) => r.filename)).toEqual(['v.onnx'])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('the UI and the parser give one reason for a local file on an engine with no model store', () => {
@@ -445,6 +483,7 @@ test('the Starter may replace the first-start config only while nobody has edite
   expect(untouchedFirstRun(written)).toBe(true)
   expect(untouchedFirstRun(`${written}\n[[upstream]]\nid = "local"\negress = "none"\n`)).toBe(false)
   expect(untouchedFirstRun('[configsvc]\nenable = true\n')).toBe(false)
+  expect(untouchedFirstRun(`${written}\n[[engine]]\nid = "whisper"\n`)).toBe(false)
   expect(
     localFirst([
       { id: 'claude', kind: 'agentic-cli' },

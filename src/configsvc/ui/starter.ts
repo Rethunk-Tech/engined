@@ -20,11 +20,16 @@ export function untouchedFirstRun(text: string): boolean {
   if (!text.startsWith('# Written on first start from the agent CLIs')) {
     return false
   }
-  return text
+  const lines = text
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line !== '' && !line.startsWith('#'))
-    .every((line) => FIRST_RUN_LINE_RE.test(line))
+  // First start writes every engine with its version, so an id-only engine was added by hand.
+  const count = (prefix: string): number => lines.filter((l) => l.startsWith(prefix)).length
+  return (
+    lines.every((line) => FIRST_RUN_LINE_RE.test(line)) &&
+    count('[[engine]]') === count('agent_version = ')
+  )
 }
 
 /** Engines that run on this computer first; agent CLIs, which send prompts to a vendor's cloud, last. */
@@ -85,8 +90,8 @@ export const LOCAL_UPSTREAM_OP: EditOp = {
   entry: { id: 'local', egress: 'none' },
 }
 
-/** A shipped engine's `[[engine]]` entry and, for the kinds that need no weights file, its one route. */
-export function engineOps(engine: ShippedEngine, roles = 1): EditOp[] {
+/** A shipped engine's `[[engine]]` entry and, for the kinds that need no weights file and were given none, its one route. */
+export function engineOps(engine: ShippedEngine, roles = 1, files = 0): EditOp[] {
   const ops: EditOp[] = [
     {
       op: 'addEntry',
@@ -96,20 +101,29 @@ export function engineOps(engine: ShippedEngine, roles = 1): EditOp[] {
   ]
   if (engine.kind === 'agentic-cli') {
     ops.push({ op: 'addEntry', table: 'route', entry: { engine: engine.id } })
-  } else if (engine.kind === 'tts' || engine.kind === 'comfy') {
+  } else if ((engine.kind === 'tts' || engine.kind === 'comfy') && files === 0) {
+    // A route naming a file serves the engine; a bare one beside it makes the config refuse to load.
     ops.push({ op: 'addEntry', table: 'route', entry: { engine: engine.id, upstream: 'local' } })
   }
   return ops
 }
 
-/** Edits that turn an empty config into the proposal: the local upstream, the chosen engines and their routes. */
+/** Keeps the config UI starting once the proposal replaces the config that turned it on. */
+export const CONFIGSVC_ON_OP: EditOp = { op: 'setKey', path: ['configsvc', 'enable'], value: true }
+
+/** An agent CLI not found on this account: dispatch refuses an engine with no agent_version. */
+export const agentMissing = (engine: ShippedEngine): boolean =>
+  engine.kind === 'agentic-cli' && engine.agent_version === undefined
+
+/** Edits that turn an empty config into the proposal: the config UI kept on, the local upstream, the chosen engines and their routes. */
 export function starterOps(picks: readonly Pick[]): EditOp[] {
-  const ops: EditOp[] = [LOCAL_UPSTREAM_OP]
+  const ops: EditOp[] = [CONFIGSVC_ON_OP, LOCAL_UPSTREAM_OP]
   for (const { engine, files } of picks) {
-    if (needsWeights(engine) && files.length === 0) {
+    if ((needsWeights(engine) && files.length === 0) || agentMissing(engine)) {
       continue
     }
-    ops.push(...engineOps(engine, new Set(files.map((f) => f.role ?? 'chat')).size))
+    const roles = new Set(files.map((f) => f.role ?? 'chat')).size
+    ops.push(...engineOps(engine, roles, files.length))
     for (const file of files) {
       ops.push({
         op: 'addEntry',

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- A config saved from the Starter keeps `[configsvc] enable = true`, so the config UI starts again after a reboot.
+- The Starter no longer writes a piper voice (or any tts or comfy file) as two routes, which made the config refuse to load.
+- The Starter marks an agent CLI it did not find on this account and leaves it out, instead of writing an engine every call refuses.
+- The Starter treats a first-start config with an engine added by hand as edited, and shows only the newest proposal when clicks overlap.
 - The Starter names each blocking host check in plain words with a "To fix:" line, and labels what each weights file's role is used for.
 - The package install messages and HUMANS.md say to enable `engined-tls.service` for a Cursor client pointed at the door, which a package install never enabled.
 - The Claude sign-in fix names the bunx command engined itself runs claude with, since a package install has no `claude` on PATH.
