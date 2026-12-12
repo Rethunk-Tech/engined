@@ -4,6 +4,7 @@
  * a spec may leave empty add nothing at all.
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import {
   buildRunArgs,
   hostBindings,
@@ -59,26 +60,30 @@ describe('hostPathFor', () => {
 
   test('an artifact nested under the mount joins the remainder onto the host path', () => {
     expect(hostPathFor({ path: '/models/sub/x.gguf', obtain: '' }, [bind])).toBe(
-      '/data/whisper/sub/x.gguf',
+      join('/data/whisper', 'sub', 'x.gguf'),
     )
   })
 
   test('a mount path with a trailing slash still matches its children, and not a sibling prefix', () => {
     const slashed: Volume = { name: '/data/m', path: '/models/' }
-    expect(hostPathFor({ path: '/models/x.bin', obtain: '' }, [slashed])).toBe('/data/m/x.bin')
+    expect(hostPathFor({ path: '/models/x.bin', obtain: '' }, [slashed])).toBe(
+      join('/data/m', 'x.bin'),
+    )
     // `/models2/x` is not under `/models`.
     expect(hostPathFor({ path: '/models2/x', obtain: '' }, [slashed])).toBeNull()
     expect(hostPathFor({ path: '/models2/x', obtain: '' }, [bind])).toBeNull()
   })
 
   test('a named volume is never host-visible, even when a later bind mount would cover the path', () => {
-    expect(hostPathFor({ path: '/models/x.bin', obtain: '' }, [bind])).toBe('/data/whisper/x.bin')
+    expect(hostPathFor({ path: '/models/x.bin', obtain: '' }, [bind])).toBe(
+      join('/data/whisper', 'x.bin'),
+    )
     expect(
       hostPathFor({ path: '/models/x.bin', obtain: '' }, [
         { name: 'named', path: '/models' },
         bind,
       ]),
-    ).toBe('/data/whisper/x.bin')
+    ).toBe(join('/data/whisper', 'x.bin'))
   })
 })
 
