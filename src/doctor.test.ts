@@ -236,3 +236,19 @@ posixTest(
     expect(keyed.checks.find((c) => c.id === 'agent cursor')?.ok).toBe(true)
   },
 )
+
+posixTest('docker without BuildKit fails buildx with the package to install', async () => {
+  const report = await runDoctor({
+    ...healthy,
+    enginesRoot: ENGINES_ROOT,
+    run: async (_cmd: string, args: readonly string[]) =>
+      args[0] === 'buildx'
+        ? { stdout: '', stderr: "docker: 'buildx' is not a docker command.", exitCode: 1 }
+        : { stdout: '29.0.0', stderr: '', exitCode: 0 },
+    loadConfig: () => config({ engines: [engine({ id: 'kokoro' })] }),
+  })
+  expect(report.checks.find((c) => c.id === 'buildx')).toMatchObject({
+    ok: false,
+    fix: expect.stringContaining('docker-buildx'),
+  })
+})

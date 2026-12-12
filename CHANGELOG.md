@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `engined --doctor` checks for docker's BuildKit, which kokoro, chatterbox and comfy need to build, and the packages recommend `docker-buildx`.
+- Obtain also builds or pulls an engine's missing image, before its weights, and the Engines page has a Run it button beside a `docker build` or `docker pull` fix line.
 - The upgrade message on deb, rpm and AUR runs `systemctl --user daemon-reload` before the restart, so the new unit files take effect.
 - The Starter downloads a shipped engine's pinned weights (whisper's models) itself, so it no longer leaves whisper out with no way forward; a lone weights file is preselected, and llama's note says where a GGUF comes from.
 - The Starter lists local engines first, marks each agent CLI as sending prompts to its vendor, and has a keep-everything-local choice; it also opens over the untouched config first start writes, so a local-only user can replace it.

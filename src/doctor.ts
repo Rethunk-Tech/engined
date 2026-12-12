@@ -13,7 +13,17 @@ import { loopbackMissing, probeAppContainer } from './appcontainerWin.ts'
 import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
 import { resolveCursorBinary } from './cursorBinary.ts'
-import { DOCKER_ACCESS_FIX } from './dockerCommands.ts'
+import {
+  buildxCheck,
+  type DoctorCheck,
+  deviceChecks,
+  dockerCheck,
+  fail,
+  keyringCheck,
+  pass,
+  skip,
+  unneeded,
+} from './doctorHost.ts'
 import { ambientEnv } from './env.ts'
 import { binExec, type ExecResult } from './exec.ts'
 import { claudeLoginMissing } from './modelSources.ts'
@@ -21,16 +31,6 @@ import { bundledBunx, installDir } from './paths.ts'
 import { errMessage } from './records.ts'
 import type { Config } from './types.ts'
 import { ENGINED_ENGINES_PATH } from './usage.ts'
-
-interface DoctorCheck {
-  id: string
-  ok: boolean
-  detail: string
-  /** What to run or change; present only on a failure. */
-  fix?: string
-  /** Set when the check did not run, with `detail` saying why; a skipped check is not a failure. */
-  skipped?: boolean
-}
 
 export interface DoctorReport {
   ok: boolean
@@ -115,50 +115,6 @@ const DEFAULT_DEPS: DoctorDeps = {
 }
 
 const DOCTOR_TIMEOUT_MS = 10_000
-
-const pass = (id: string, detail: string): DoctorCheck => ({ id, ok: true, detail })
-const fail = (id: string, detail: string, fix: string): DoctorCheck => ({
-  id,
-  ok: false,
-  detail,
-  fix,
-})
-const skip = (id: string, detail: string): DoctorCheck => ({ id, ok: true, skipped: true, detail })
-
-/** A check the config does not need still runs, so the engine that would fail is named before anyone adds it. */
-function unneeded(check: DoctorCheck, why: string, later: string): DoctorCheck {
-  return check.ok
-    ? check
-    : {
-        ...check,
-        ok: true,
-        skipped: true,
-        detail: `${why}, but ${later} would fail: ${check.detail}`,
-      }
-}
-
-async function dockerCheck(deps: DoctorDeps): Promise<DoctorCheck> {
-  const res = await deps.run('docker', ['version', '--format', '{{.Server.Version}}'])
-  return res.exitCode === 0
-    ? pass('docker', `reachable, server ${res.stdout.trim()}`)
-    : fail(
-        'docker',
-        `docker did not answer: ${res.stderr.trim() || `exit ${res.exitCode}`}`,
-        DOCKER_ACCESS_FIX,
-      )
-}
-
-function deviceChecks(deps: DoctorDeps): DoctorCheck[] {
-  return ['/dev/kfd', '/dev/dri'].map((path) =>
-    deps.exists(path)
-      ? pass(path, 'present')
-      : fail(
-          path,
-          'missing',
-          'the local model engines need an AMD GPU with the amdgpu driver; on other hardware, disable them or point spec_dir at your own images',
-        ),
-  )
-}
 
 /** Which agents an enabled engine still launches, and which appear only on disabled engines. */
 interface AgentUse {
@@ -320,25 +276,6 @@ async function binaryAgentCheck(
     : fail(`agent ${id}`, seen.error ?? 'no version observed', 'install the agent from its vendor')
 }
 
-async function keyringCheck(deps: DoctorDeps): Promise<DoctorCheck> {
-  if (deps.which('secret-tool') === null) {
-    return fail(
-      'keyring',
-      'secret-tool not on PATH',
-      'install libsecret-tools (Debian, Ubuntu) or libsecret (Fedora)',
-    )
-  }
-  // Ownership of the Secret Service name proves the session bus and a keyring daemon answer, without touching an item.
-  const bus = await deps.run('busctl', ['--user', 'status', 'org.freedesktop.secrets'])
-  return bus.exitCode === 0
-    ? pass('keyring', 'secret-tool present and the Secret Service answers on the session bus')
-    : fail(
-        'keyring',
-        'the session bus has no Secret Service',
-        'sign in to a desktop session with an unlocked keyring (gnome-keyring or kwallet)',
-      )
-}
-
 async function portChecks(deps: DoctorDeps, config: Config): Promise<DoctorCheck[]> {
   const running = await deps.enginedOn(config.listen_port)
   const ports: [string, number][] = [
@@ -453,12 +390,16 @@ export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<Do
   // With no config every check runs: the Starter reads them to say what this host can serve.
   const use = config === undefined ? undefined : agentUse(deps, config)
   const docker = await dockerCheck(deps)
+  const buildx = await buildxCheck(deps, docker)
   const keyring = await keyringCheck(deps)
   const LocalEngine = 'a local model engine added later'
   const checks: DoctorCheck[] = [
     use?.containers === false
       ? unneeded(docker, 'no enabled engine runs a local container', LocalEngine)
       : docker,
+    use?.containers === false
+      ? unneeded(buildx, 'no enabled engine runs a local container', LocalEngine)
+      : buildx,
     ...deviceChecks(deps).map((c) =>
       use?.containers === false ? unneeded(c, 'no enabled engine runs on the GPU', LocalEngine) : c,
     ),

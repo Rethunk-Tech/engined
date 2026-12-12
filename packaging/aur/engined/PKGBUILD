@@ -13,6 +13,7 @@ license=('MIT')
 depends=('bun>=1.4.2')
 optdepends=(
   'docker: run the inference engines and the Cursor TLS bridge'
+  'docker-buildx: build the engine images that use --build-context'
   'bubblewrap: sandbox every agentic engine runs under'
   'passt: network namespace every agentic engine runs under'
   'libsecret: keyring for engine API keys'

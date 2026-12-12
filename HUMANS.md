@@ -7,12 +7,13 @@ is under [`docs/`](docs/) and linked from [README.md](README.md).
 
 - Linux with `systemd --user`, or Windows 10/11 x64 for chat engines only ([Windows](#windows)). There is no macOS build.
 - Docker running, with your user in the `docker` group. A user service only sees a new group after the user manager restarts, so after `sudo usermod -aG docker $USER` log out and back in (or `sudo systemctl restart user@$(id -u)`); until then engines read `unavailable` and `engined --doctor` is green only from a fresh shell
+- Docker's BuildKit (`docker-buildx`, or `docker-buildx-plugin` from Docker's own repository): kokoro, chatterbox and comfy build with `--build-context`, which the legacy builder rejects
 - git and rsync (install syncs `engines/` with `rsync --delete`), and `jq` for the commands below that pipe through it
 - [Bun](https://bun.sh) 1.4 on `PATH` (or `ENGINED_BUNX` set)
 - `secret-tool` (libsecret) for any engine that needs a key
 - `bwrap` (bubblewrap) and `pasta` (passt) for the claude, cursor and opencode engines: every agent CLI runs inside that sandbox, and a call refuses without them
 
-On Fedora, a minimal install needs: `sudo dnf install git rsync jq libsecret bubblewrap passt moby-engine`, then
+On Fedora, a minimal install needs: `sudo dnf install git rsync jq libsecret bubblewrap passt moby-engine docker-buildx`, then
 `sudo systemctl enable --now docker` and Bun from `curl -fsSL https://bun.sh/install | bash` (open a new shell so `bun` is on `PATH`).
 
 - For GPU engines, the shipped images target AMD Strix Halo / gfx1151, ROCm 7.2+. Other hardware works by pointing an engine at your own image: one `spec_dir = "..."` line on its `[[engine]]` in `config.toml`, naming a spec whose `image` suits your GPU or CPU. See [docs/configuration.md](docs/configuration.md) and [docs/engines.md](docs/engines.md).
