@@ -68,6 +68,17 @@ describe('checkImage: the fix a missing image reports', () => {
     })
   })
 
+  test('a docker that does not answer is reported as unreachable, not as a missing image', async () => {
+    const exec: Exec = () =>
+      Promise.resolve(fail('permission denied while trying to connect to the docker API'))
+    const result = await checkImage(exec, SPEC)
+    expect(result).toMatchObject({
+      ok: false,
+      error: 'docker is not reachable: permission denied while trying to connect to the docker API',
+    })
+    expect(result.ok === false && result.fix).toContain('usermod -aG docker')
+  })
+
   test('image present resolves the exposed port', async () => {
     const exec: Exec = () => Promise.resolve(inspectSinglePort(6379))
     expect(await checkImage(exec, SPEC)).toEqual({ ok: true, containerPort: 6379 })

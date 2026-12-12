@@ -12,6 +12,7 @@ import type { WindowsSandboxMode } from './appcontainer.ts'
 import { loopbackMissing, probeAppContainer } from './appcontainerWin.ts'
 import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
+import { DOCKER_ACCESS_FIX } from './dockerCommands.ts'
 import { ambientEnv } from './env.ts'
 import { binExec, type ExecResult } from './exec.ts'
 import { claudeLoginMissing } from './modelSources.ts'
@@ -120,7 +121,7 @@ async function dockerCheck(deps: DoctorDeps): Promise<DoctorCheck> {
     : fail(
         'docker',
         `docker did not answer: ${res.stderr.trim() || `exit ${res.exitCode}`}`,
-        'sudo systemctl enable --now docker && sudo usermod -aG docker $USER, then log out and back in (engined only sees the new group after that)',
+        DOCKER_ACCESS_FIX,
       )
 }
 

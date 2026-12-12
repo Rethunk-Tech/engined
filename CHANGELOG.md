@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- With no config yet, every door answer says to open the config UI (`engined --configsvc-url`) instead of only that the file cannot be read.
+- An engine whose image check fails because docker did not answer (daemon stopped, user not yet in the docker group) says docker is not reachable and how to fix that, instead of telling the user to build an image.
 - The config UI's Starter waits for the host checks and engine list before offering a proposal, and proposes claude or cursor only when that CLI was found on this account, so a quick click can no longer save an empty config or an engine that is refused.
 - `engined --doctor` and the Host checks page skip docker, the GPU devices, the keyring and agent CLIs that no enabled engine needs, check `pasta` beside `bwrap`, fail claude when this account has no Claude login or API key, and give runnable fixes for docker group access and the Fedora keyring package. The Starter requires `bwrap` and `pasta` for every agent CLI.
 ## 0.5.0 - 2026-12-12

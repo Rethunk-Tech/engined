@@ -57,12 +57,25 @@ function buildImageFix(spec: RunnableContainerSpec, specSource?: string): string
   return `${spec.image}: no Dockerfile${where} to build from -- this image must already exist locally, built some other way`
 }
 
+export const DOCKER_ACCESS_FIX =
+  'sudo systemctl enable --now docker && sudo usermod -aG docker $USER, then log out and back in (engined only sees the new group after that)'
+
+/** Docker's (and podman-docker's) answer for an image that is not there; anything else means docker itself did not answer. */
+const MISSING_IMAGE_RE = /no such image|image not known/i
+
 export async function checkImage(
   exec: Exec,
   spec: RunnableContainerSpec,
   specSource?: string,
 ): Promise<Result<{ containerPort: number }>> {
   const res = await exec(['image', 'inspect', spec.image])
+  if (res.exitCode !== 0 && !MISSING_IMAGE_RE.test(res.stderr)) {
+    return {
+      ok: false,
+      fix: DOCKER_ACCESS_FIX,
+      error: `docker is not reachable: ${res.stderr.trim() || `exit ${res.exitCode}`}`,
+    }
+  }
   if (res.exitCode !== 0) {
     return {
       ok: false,
