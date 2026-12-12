@@ -29,6 +29,7 @@ import { viewId } from './nav.ts'
 import { RawView } from './raw.tsx'
 import { SaveView } from './savepanel.tsx'
 import { SettingsView } from './settings.tsx'
+import { untouchedFirstRun } from './starter.ts'
 import { StarterView } from './starterview.tsx'
 import { draft, draftDiff, problems, snapshot } from './store.ts'
 import { UpstreamsView } from './upstreams.tsx'
@@ -267,7 +268,10 @@ function Overview() {
   )
 }
 
-const configEmpty = () => (snapshot.value?.text ?? '').trim() === ''
+const configEmpty = () => {
+  const text = snapshot.value?.text ?? ''
+  return text.trim() === '' || untouchedFirstRun(text)
+}
 
 const VIEWS: ViewDef[] = [
   { id: 'starter', title: 'Starter', render: StarterView, when: configEmpty },

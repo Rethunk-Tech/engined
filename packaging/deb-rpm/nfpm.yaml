@@ -21,6 +21,7 @@ overrides:
       - bubblewrap
       - passt
       - libsecret-tools
+      - curl
   rpm:
     recommends:
       - moby-engine

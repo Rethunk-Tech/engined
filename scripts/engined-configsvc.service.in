@@ -32,6 +32,11 @@ ProtectSystem=strict
 ConfigurationDirectory=engined
 StateDirectory=engined
 ReadWritePaths=@CONFIG_DIR@ @STATE_DIR@
+# The Starter downloads a shipped engine's pinned weights into the default
+# model tree before any config names the engine; see engined.service for the
+# mkdir.
+ExecStartPre=+mkdir -p %h/.local/share/engined-models
+ReadWritePaths=-%h/.local/share/engined-models
 ProtectHome=read-only
 NoNewPrivileges=yes
 PrivateTmp=yes

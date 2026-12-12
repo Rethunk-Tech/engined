@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { loadConfig } from './config.ts'
 import { type ConfigsvcDeps, readJson } from './configsvcApi.ts'
 import { listModelFiles, type ModelFile, memInfo } from './configsvcModelFile.ts'
+import { obtainShipped } from './configsvcObtain.ts'
 import { shippedEngines } from './configsvcShipped.ts'
 import { CURSOR_KEY_REF } from './cursorAuth.ts'
 import { detectAgents } from './firstRun.ts'
@@ -39,6 +40,7 @@ const TEST_ROUTE_TIMEOUT_MS = 120_000
 const ENGINE_VERB_RE = /^\/api\/(logs|resources)\/([^/]+)$/
 const SPEC_RE = /^\/api\/spec\/([^/]+)$/
 const OBTAIN_RE = /^\/api\/obtain\/([^/]+)$/
+const SHIPPED_OBTAIN_RE = /^\/api\/shipped\/([^/]+)\/obtain$/
 
 /** Streams engined's answer through, status and content type intact; a door that cannot be reached is a 502. */
 async function proxy(deps: ConfigsvcDeps, path: string, init?: RequestInit): Promise<Response> {
@@ -88,7 +90,12 @@ async function shipped(deps: ConfigsvcDeps): Promise<Response> {
     shippedEngines(deps.enginesRoot, deps.modelsHome).map(async (engine) => ({
       ...engine,
       agent_version: engine.agent === undefined ? undefined : versions.get(engine.agent),
-      files: engine.models_path === undefined ? [] : await listModelFiles(engine.models_path),
+      files:
+        engine.models_path === undefined
+          ? []
+          : (await listModelFiles(engine.models_path)).filter(
+              (f) => !engine.support_files.includes(f.path),
+            ),
     })),
   )
   return Response.json({ engines })
@@ -428,6 +435,12 @@ const LIVE_ROUTES: Route<LiveArgs>[] = [
           signal: req.signal,
         }),
       ),
+  },
+  {
+    methods: ['POST'],
+    match: pathPattern(SHIPPED_OBTAIN_RE),
+    handle: ([id = ''], { req, deps }) =>
+      withDecodedSegment(id, (engine) => obtainShipped(req, deps, engine)),
   },
   post('/api/secret', (deps, req) => storeSecret(req, deps)),
   post('/api/secret/clear', (deps, req) => clearSecret(req, deps)),

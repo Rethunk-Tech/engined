@@ -4,10 +4,12 @@
  * commands are the spec's own (trusted code, placeholders already resolved);
  * a caller supplies none of it.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { hostPathFor } from './dockerArgs.ts'
 import type { DoorContext } from './doorContext.ts'
 import { jsonError, SSE_CONTENT_TYPE, STATUS_CONFLICT, STATUS_NOT_FOUND } from './http.ts'
+import { errMessage } from './records.ts'
 import { isContainerSpec } from './specTypes.ts'
 import type { Artifact } from './types.ts'
 
@@ -78,8 +80,19 @@ export function handleObtain(
     return jsonError(STATUS_CONFLICT, `an obtain is already running for engine "${engineId}"`)
   }
   held.add(engineId)
-  const todo = missing(spec.artifacts, spec.volumes)
+  return obtainStream(missing(spec.artifacts, spec.volumes), spec.volumes, req.signal, {
+    runner,
+    done: () => held.delete(engineId),
+  })
+}
 
+/** Runs each artifact's obtain in order as SSE, stopping at the first failure; `done` runs once it ends either way. */
+export function obtainStream(
+  todo: readonly Artifact[],
+  volumes: Parameters<typeof hostPathFor>[1],
+  signal: AbortSignal,
+  { runner = shellRunner, done }: { runner?: ObtainRunner; done?: () => void } = {},
+): Response {
   const encoder = new TextEncoder()
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -94,19 +107,25 @@ export function handleObtain(
       try {
         for (const [step, artifact] of todo.entries()) {
           send('step', { step, command: artifact.obtain })
+          // A fresh models folder does not exist yet, and a download cannot write into a missing one.
+          const host = hostPathFor(artifact, volumes)
+          if (host !== null) {
+            mkdirSync(dirname(host), { recursive: true })
+          }
           exitCode = await runner(
             artifact.obtain,
             (source, line) => send('line', { step, stream: source, line }),
-            req.signal,
+            signal,
           )
           if (exitCode !== 0) {
             break
           }
         }
-      } catch {
+      } catch (err) {
+        send('line', { stream: 'stderr', line: errMessage(err) })
         exitCode = 1
       } finally {
-        held.delete(engineId)
+        done?.()
       }
       send('exit', { exitCode, steps: todo.length })
       try {

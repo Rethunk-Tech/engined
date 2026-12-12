@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- The Starter downloads a shipped engine's pinned weights (whisper's models) itself, so it no longer leaves whisper out with no way forward; a lone weights file is preselected, and llama's note says where a GGUF comes from.
+- The Starter lists local engines first, marks each agent CLI as sending prompts to its vendor, and has a keep-everything-local choice; it also opens over the untouched config first start writes, so a local-only user can replace it.
+- Both units create `~/.local/share/engined-models` before their sandbox is built, so a download on a fresh account is no longer refused as a read-only path; a download that throws now says why.
+- The deb recommends curl, which the weights downloads use.
 - `engined --doctor` still runs the docker, GPU and keyring checks a config does not need, and a skip names what would fail once a local engine or stored key is added.
 - `engined --doctor` no longer asks for a Claude login when every claude route goes through an upstream that holds the key.
 - Over SSH, `engined --configsvc-url` also prints the `ssh -L` line that opens the config UI from your own computer.

@@ -16,6 +16,10 @@ export interface ShippedEngine {
   homepage?: string
   /** The spec declares `[[artifact]]` entries `obtain` can fetch. */
   artifacts: boolean
+  /** Weights a route can name that the spec pins a download for, in the spec's order of preference. */
+  downloads: string[]
+  /** Files the engine loads on its own (a VAD model), which no route may name. */
+  support_files: string[]
   /** Host devices the container needs; the doctor's `/dev/...` checks gate on them. */
   devices: string[]
   /** Where weights are kept, when the engine needs a models_dir; the config writes this tilde form. */
@@ -30,6 +34,17 @@ const stringList = (v: unknown): string[] =>
 /** The directory a shipped engine's weights default to; llama's is `llm` by the example config's convention. */
 function defaultModelsDir(id: string): string {
   return `~/.local/share/engined-models/${id === 'llama' ? 'llm' : id}`
+}
+
+function artifactFiles(artifacts: unknown, routeFile: boolean): string[] {
+  if (!Array.isArray(artifacts)) {
+    return []
+  }
+  return artifacts.flatMap((a) =>
+    isRecord(a) && (a.route_file === true) === routeFile && typeof a.path === 'string'
+      ? [basename(a.path)]
+      : [],
+  )
 }
 
 const homed = (dir: string, modelsHome?: string): string =>
@@ -70,6 +85,8 @@ export function shippedEngines(enginesRoot: string, modelsHome?: string): Shippe
         description: typeof spec.description === 'string' ? spec.description : undefined,
         homepage: typeof spec.homepage === 'string' ? spec.homepage : undefined,
         artifacts: Array.isArray(spec.artifact) && spec.artifact.length > 0,
+        downloads: artifactFiles(spec.artifact, true),
+        support_files: artifactFiles(spec.artifact, false),
         devices: stringList(spec.devices),
         models_dir: dir,
         models_path: dir === undefined ? undefined : expandConfigPath(homed(dir, modelsHome)),

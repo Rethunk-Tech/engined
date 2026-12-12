@@ -2,13 +2,16 @@ import { useEffect, useState } from 'preact/hooks'
 import { setDraft } from './actions.ts'
 import { call, fork } from './api.ts'
 import { report, runDoctor } from './data.ts'
+import { postStream } from './sse.ts'
 import {
   blockers,
   type Candidate,
+  localFirst,
   needsWeights,
   type Pick,
   proposedByDefault,
   starterOps,
+  untouchedFirstRun,
 } from './starter.ts'
 import { snapshot } from './store.ts'
 import { formatBytes } from './suggest.ts'
@@ -19,6 +22,10 @@ const CHECKING = 'Checking what this computer can run…'
 const NOTHING_PICKED =
   'Nothing picked yet can run, so saving this would serve nothing. Pick an engine above: an agent CLI (claude, cursor) needs its CLI installed and signed in on this account; a local model needs its weights file in the folder named above.'
 const PROPOSAL = 'Proposal'
+const KEEP_LOCAL = 'Keep everything on this computer: leave out the agent CLIs'
+const SENDS_PROMPTS = "Sends every prompt to its vendor's cloud, off this computer."
+const FIRST_RUN_CONFIG =
+  'engined started with the agent CLIs it found on this account, and those send prompts to their vendors. Pick what to run instead; saving this proposal replaces that starting config.'
 const THERE_IS_NO_CONFIG =
   'There is no config yet. Pick what to run; the proposal below becomes the pending text, which you review and save.'
 const IS_LEFT_OUT_OF = ' is left out of the proposal.'
@@ -26,9 +33,71 @@ const PICK_AT_LEAST_ONE = 'Pick at least one weights file; without one, '
 const IS_LEFT_OUT_OF_2 = ' is left out of the proposal until the files are there.'
 const YET_SO = ' yet, so '
 const NO_WEIGHTS_IN = 'No weights in '
+const DOWNLOAD = 'Download'
+const DOWNLOADING = 'Downloading '
+const DOWNLOAD_ONE = 'Download one of the models this engine ships with: '
+const GGUF_HINT =
+  ' Put a GGUF language model there (huggingface.co lists them under the gguf library), then reload this page.'
+
+const shippedEngines = () => call<{ engines: Candidate[] }>('/api/shipped').then((r) => r.engines)
+
+function Download(props: { engine: Candidate; done: (file: string) => void }) {
+  const { engine, done } = props
+  const [file, setFile] = useState(engine.downloads[0] ?? '')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const start = () => {
+    setBusy(true)
+    setStatus('')
+    const path = `/api/shipped/${encodeURIComponent(engine.id)}/obtain?file=${encodeURIComponent(file)}`
+    fork(
+      postStream(path, (frame) => {
+        const d = frame.data as { line?: string; exitCode?: number; error?: { message?: string } }
+        if (frame.event === 'line' && d.line !== undefined) {
+          setStatus(d.line)
+        } else if (frame.event === 'exit') {
+          if (d.exitCode === 0) {
+            setStatus('')
+            done(file)
+          } else {
+            setStatus((s) => `download failed (exit ${d.exitCode}): ${s}`)
+          }
+        } else if (frame.event === 'error') {
+          setStatus(d.error?.message ?? 'download refused')
+        }
+      }).finally(() => setBusy(false)),
+    )
+  }
+  return (
+    <div className="argrow">
+      <span className="muted small-text">{DOWNLOAD_ONE}</span>
+      <select value={file} disabled={busy} onChange={(e) => setFile(e.currentTarget.value)}>
+        {engine.downloads.map((d) => (
+          <option key={d} value={d}>
+            {d}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="small" disabled={busy} onClick={start}>
+        {DOWNLOAD}
+      </button>
+      {busy ? <span className="muted small-text">{`${DOWNLOADING}${file}…`}</span> : null}
+      {!busy && status !== '' ? <code className="small-text">{status}</code> : null}
+    </div>
+  )
+}
 const SEPARATOR = ': '
 
 type Chosen = Record<string, { on: boolean; files: Record<string, string> }>
+
+/** A lone weights file is the obvious pick; with several, which fit together is the operator's call. */
+function onlyFile(engine: Candidate): Record<string, string> {
+  const [file, ...rest] = engine.files
+  if (file === undefined || rest.length > 0 || !needsWeights(engine)) {
+    return {}
+  }
+  return { [file.path]: engine.kind === 'openai-http' ? 'chat' : '' }
+}
 
 const ROLES = ['chat', 'vision', 'embedding', 'rerank']
 
@@ -36,10 +105,12 @@ function EngineChoice(props: {
   engine: Candidate
   chosen: Chosen[string] | undefined
   change: (next: Chosen[string]) => void
+  downloaded: (file: string) => void
+  locked: boolean
 }) {
-  const { engine, chosen } = props
+  const { engine, chosen, locked } = props
   const blocked = blockers(engine, report.value?.checks ?? [])
-  const on = chosen?.on ?? false
+  const on = !locked && (chosen?.on ?? false)
   const files = chosen?.files ?? {}
   const rolePerFile = engine.kind === 'openai-http'
   const listsFiles = on && engine.models_dir !== undefined
@@ -49,12 +120,14 @@ function EngineChoice(props: {
         <input
           type="checkbox"
           checked={on}
+          disabled={locked}
           onChange={(e) => props.change({ on: e.currentTarget.checked, files })}
         />
         <strong>{engine.id}</strong>
         <KindPill kind={engine.kind} />
       </label>
       <About info={engine} />
+      {engine.kind === 'agentic-cli' ? <p className="muted small-text">{SENDS_PROMPTS}</p> : null}
       {blocked.map((c) => (
         <p className="bad small-text" key={c.id}>
           {c.id}
@@ -64,13 +137,19 @@ function EngineChoice(props: {
         </p>
       ))}
       {listsFiles && engine.files.length === 0 ? (
-        <p className="muted small-text">
-          {NO_WEIGHTS_IN}
-          {engine.models_path}
-          {YET_SO}
-          {engine.id}
-          {IS_LEFT_OUT_OF_2}
-        </p>
+        <>
+          <p className="muted small-text">
+            {NO_WEIGHTS_IN}
+            {engine.models_path}
+            {YET_SO}
+            {engine.id}
+            {IS_LEFT_OUT_OF_2}
+            {engine.kind === 'openai-http' ? GGUF_HINT : ''}
+          </p>
+          {engine.downloads.length > 0 ? (
+            <Download engine={engine} done={props.downloaded} />
+          ) : null}
+        </>
       ) : null}
       {listsFiles && engine.files.length > 0 ? (
         <>
@@ -130,9 +209,10 @@ export function StarterView() {
   const [chosen, setChosen] = useState<Chosen>({})
   const [preview, setPreview] = useState<{ text: string; diff: string }>()
   const [error, setError] = useState<string>()
+  const [localOnly, setLocalOnly] = useState(false)
   useEffect(() => {
     fork(runDoctor())
-    fork(call<{ engines: Candidate[] }>('/api/shipped').then((r) => setEngines(r.engines)))
+    fork(shippedEngines().then(setEngines))
   }, [])
   const checks = report.value?.checks
   useEffect(() => {
@@ -142,7 +222,7 @@ export function StarterView() {
     setChosen((prev) => {
       const next = { ...prev }
       for (const e of engines) {
-        next[e.id] ??= { on: proposedByDefault(e, blockers(e, checks)), files: {} }
+        next[e.id] ??= { on: proposedByDefault(e, blockers(e, checks)), files: onlyFile(e) }
       }
       return next
     })
@@ -150,7 +230,7 @@ export function StarterView() {
   useEffect(() => {
     const picks: Pick[] = (engines ?? []).flatMap((engine) => {
       const c = chosen[engine.id]
-      return c?.on
+      return c?.on && !(localOnly && engine.kind === 'agentic-cli')
         ? [
             {
               engine,
@@ -162,7 +242,8 @@ export function StarterView() {
           ]
         : []
     })
-    const base = snapshot.value?.text ?? ''
+    const saved = snapshot.value?.text ?? ''
+    const base = untouchedFirstRun(saved) ? '' : saved
     fork(
       call<{ text: string; diff: string }>('/api/edit', { text: base, ops: starterOps(picks) })
         .then((r) => {
@@ -171,7 +252,7 @@ export function StarterView() {
         })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))),
     )
-  }, [engines, chosen])
+  }, [engines, chosen, localOnly])
   // Until both answer, the proposal holds nothing but the local upstream; saving that is a config that serves nothing.
   const loaded = engines !== undefined && checks !== undefined
   const empty = preview !== undefined && !preview.text.includes('[[engine]]')
@@ -182,15 +263,31 @@ export function StarterView() {
       </section>
     )
   }
+  const intro = untouchedFirstRun(snapshot.value?.text ?? '')
+    ? FIRST_RUN_CONFIG
+    : THERE_IS_NO_CONFIG
   return (
     <section>
-      <p className="muted">{THERE_IS_NO_CONFIG}</p>
-      {engines.map((e) => (
+      <p className="muted">{intro}</p>
+      <label className="rowhead">
+        <input
+          type="checkbox"
+          checked={localOnly}
+          onChange={(e) => setLocalOnly(e.currentTarget.checked)}
+        />
+        {KEEP_LOCAL}
+      </label>
+      {localFirst(engines).map((e) => (
         <EngineChoice
           key={e.id}
           engine={e}
           chosen={chosen[e.id]}
+          locked={localOnly && e.kind === 'agentic-cli'}
           change={(next) => setChosen({ ...chosen, [e.id]: next })}
+          downloaded={(file) => {
+            setChosen((prev) => ({ ...prev, [e.id]: { on: true, files: { [file]: '' } } }))
+            fork(shippedEngines().then(setEngines))
+          }}
         />
       ))}
       <h3>{PROPOSAL}</h3>

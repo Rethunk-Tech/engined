@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ConfigsvcDeps } from './configsvcApi.ts'
 import { liveApi } from './configsvcLive.ts'
+import { obtainShipped } from './configsvcObtain.ts'
 import {
   CONTENT_ENDPOINT_CHAT,
   CONTENT_ENDPOINT_IMAGES,
@@ -175,4 +176,37 @@ test('a malformed percent-escape in an engine id is a 400, not a 500', async () 
     const res = await liveApi(new Request(`http://ui${path}`, { method }), path, env)
     expect([path, (res as Response).status]).toEqual([path, 400])
   }
+})
+
+test('the Starter fetches one pinned whisper model plus its VAD file into a models folder that did not exist', async () => {
+  const modelsHome = join(mkdtempSync(join(TEST_ROOT, 'models-')), 'fresh')
+  const env = deps({ enginesRoot: ENGINES_ROOT, modelsHome })
+  const ran: string[] = []
+  const res = obtainShipped(
+    new Request('http://x/api/shipped/whisper/obtain?file=ggml-small.en-q8_0.bin', {
+      method: 'POST',
+    }),
+    env,
+    'whisper',
+    async (command) => {
+      ran.push(command)
+      return 0
+    },
+  )
+  const body = await res.text()
+  expect(body).toContain('"exitCode":0')
+  expect(ran.map((c) => c.split(' ')[2]?.split('/').pop())).toEqual([
+    'ggml-small.en-q8_0.bin',
+    'ggml-silero-v6.2.0.bin',
+  ])
+  expect(existsSync(join(modelsHome, 'whisper'))).toBe(true)
+
+  const refused = obtainShipped(
+    new Request('http://x/api/shipped/whisper/obtain?file=ggml-silero-v6.2.0.bin', {
+      method: 'POST',
+    }),
+    env,
+    'whisper',
+  )
+  expect(refused.status).toBe(404)
 })

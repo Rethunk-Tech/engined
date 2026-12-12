@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { starterConfigText } from '../../firstRun.ts'
 import { localFileForbiddenReason } from '../../routeAddress.ts'
 import {
   addressBook,
@@ -23,7 +24,15 @@ import { resolveRoute } from './resolved.ts'
 import { ctxWarning, keepResidentHolder, routePlan } from './routeRules.ts'
 import { needsEnableDefault, revertTarget, verdict, waitForApply } from './saveflow.ts'
 import { entryToToml, snippetEntries } from './snippet.ts'
-import { blockers, engineOps, modelIdFromFile, proposedByDefault, starterOps } from './starter.ts'
+import {
+  blockers,
+  engineOps,
+  localFirst,
+  modelIdFromFile,
+  proposedByDefault,
+  starterOps,
+  untouchedFirstRun,
+} from './starter.ts'
 import { comfyChoices, modelSuggestions, trainedContext } from './suggest.ts'
 
 const TEXT = `# keep me
@@ -364,6 +373,8 @@ test('the starter proposes only what the host can run and writes routes for chos
     kind: 'openai-http',
     upstream: 'self',
     artifacts: false,
+    downloads: [],
+    support_files: [],
     devices: ['/dev/dri'],
     models_dir: '~/m/llm',
     files: [],
@@ -375,6 +386,8 @@ test('the starter proposes only what the host can run and writes routes for chos
     agent: 'claude',
     agent_version: '2.1.346',
     artifacts: false,
+    downloads: [],
+    support_files: [],
     devices: [],
     files: [],
   }
@@ -422,4 +435,22 @@ test('the UI and the parser give one reason for a local file on an engine with n
   const reason = localFileForbiddenReason('m', 'local', { id: 'e' })
   expect(reason).toBe('engine "e" has no local model store to host it')
   expect(plan.filename).toEqual({ disposition: 'forbidden', reason })
+})
+
+test('the Starter may replace the first-start config only while nobody has edited it', () => {
+  const written = starterConfigText([
+    { id: 'claude', version: '2.1.346' },
+    { id: 'cursor', version: '2026.12.12-acf62d5' },
+  ])
+  expect(untouchedFirstRun(written)).toBe(true)
+  expect(untouchedFirstRun(`${written}\n[[upstream]]\nid = "local"\negress = "none"\n`)).toBe(false)
+  expect(untouchedFirstRun('[configsvc]\nenable = true\n')).toBe(false)
+  expect(
+    localFirst([
+      { id: 'claude', kind: 'agentic-cli' },
+      { id: 'whisper', kind: 'stt' },
+      { id: 'cursor', kind: 'agentic-cli' },
+      { id: 'piper', kind: 'tts' },
+    ]).map((e) => e.id),
+  ).toEqual(['whisper', 'piper', 'claude', 'cursor'])
 })

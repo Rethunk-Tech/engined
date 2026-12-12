@@ -12,6 +12,28 @@ const FILE_EXT_RE = /\.[^.]+$/
 const NON_ID_RE = /[^A-Za-z0-9._-]+/g
 const TRIM_DOT_RE = /^[-.]+|[-.]+$/g
 
+const FIRST_RUN_LINE_RE =
+  /^(\[configsvc\]|enable = true|\[\[engine\]\]|id = "[^"]*"|agent_version = "[^"]*")$/
+
+/** The config first start writes (src/firstRun.ts), still as written: nothing in it was chosen by hand, so the Starter may replace it. */
+export function untouchedFirstRun(text: string): boolean {
+  if (!text.startsWith('# Written on first start from the agent CLIs')) {
+    return false
+  }
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'))
+    .every((line) => FIRST_RUN_LINE_RE.test(line))
+}
+
+/** Engines that run on this computer first; agent CLIs, which send prompts to a vendor's cloud, last. */
+export function localFirst<T extends { kind: string }>(engines: readonly T[]): T[] {
+  return [...engines].sort(
+    (a, b) => Number(a.kind === 'agentic-cli') - Number(b.kind === 'agentic-cli'),
+  )
+}
+
 /** The failed doctor checks that would stop this engine from running. */
 export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]): DoctorCheck[] {
   const needed = new Set<string>(engine.devices)
