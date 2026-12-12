@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { MAX_AUDIO_UPLOAD_BYTES } from './audioDoorTranscribe.ts'
 import { startFakeUpstream } from './test-support.ts'
 
+// the fake whisper-cli is a #!/bin/sh script, which Windows cannot exec.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 /**
  * engines/whisper/whisper_app.py's own handler, served by python3 in front of
  * a fake whisper-server; whisper-cli is never reached.
@@ -216,28 +219,31 @@ async function until(cond: () => boolean) {
   }
 }
 
-test('a decode past WHISPER_MAX_CONCURRENT waits for a slot instead of starting another whisper-cli', async () => {
-  const cli = fakeCli()
-  const upstream = startUpstream(() => Response.json({ text: 'ok' }))
-  const marker = parkedMarker()
-  const wrapper = await startWrapper(
-    upstream.port,
-    { WHISPER_MAX_CONCURRENT: '2', WHISPER_MAX_QUEUE: '4', ...marker.env },
-    cli.dir,
-  )
-  const calls = [streamPost(wrapper), streamPost(wrapper), streamPost(wrapper)]
-  await until(() => cli.starts() === 2 && marker.parked() === 1)
-  expect(marker.parked()).toBe(1)
-  expect(cli.starts()).toBe(2)
-  cli.release()
-  const bodies = await Promise.all((await Promise.all(calls)).map((r) => r.text()))
-  expect(cli.starts()).toBe(3)
-  for (const body of bodies) {
-    expect(body).toContain('"phase": "done"')
-  }
-})
+posixTest(
+  'a decode past WHISPER_MAX_CONCURRENT waits for a slot instead of starting another whisper-cli',
+  async () => {
+    const cli = fakeCli()
+    const upstream = startUpstream(() => Response.json({ text: 'ok' }))
+    const marker = parkedMarker()
+    const wrapper = await startWrapper(
+      upstream.port,
+      { WHISPER_MAX_CONCURRENT: '2', WHISPER_MAX_QUEUE: '4', ...marker.env },
+      cli.dir,
+    )
+    const calls = [streamPost(wrapper), streamPost(wrapper), streamPost(wrapper)]
+    await until(() => cli.starts() === 2 && marker.parked() === 1)
+    expect(marker.parked()).toBe(1)
+    expect(cli.starts()).toBe(2)
+    cli.release()
+    const bodies = await Promise.all((await Promise.all(calls)).map((r) => r.text()))
+    expect(cli.starts()).toBe(3)
+    for (const body of bodies) {
+      expect(body).toContain('"phase": "done"')
+    }
+  },
+)
 
-test('a request past the queue bound is answered 503', async () => {
+posixTest('a request past the queue bound is answered 503', async () => {
   const cli = fakeCli()
   const upstream = startUpstream(() => Response.json({ text: 'ok' }))
   const marker = parkedMarker()

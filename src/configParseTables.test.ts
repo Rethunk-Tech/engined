@@ -23,6 +23,9 @@ import { parsePotluckCallback, parseUpstreamHeaders, readFingerprint } from './c
 import { ParseError } from './errors/parse.ts'
 import { makeTestRoot } from './test-support.ts'
 
+// chmod 000 is POSIX permission semantics.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const TEST_ROOT = makeTestRoot('engined-config-tables-')
 const FILE = 'config.toml'
 const SITE = 'route[0] on engine "e"'
@@ -242,7 +245,7 @@ describe('config sources', () => {
     expect(() => readConfigSources(join(dir, 'config.toml'))).toThrow(/cannot read config\.d/)
   })
 
-  test('an unreadable config file is a ParseError naming it', () => {
+  posixTest('an unreadable config file is a ParseError naming it', () => {
     const path = join(configDir(''), 'config.toml')
     writeFileSync(path, '[[engine]]\nid = "e"\n')
     chmodSync(path, 0o000)
