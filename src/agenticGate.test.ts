@@ -19,7 +19,10 @@ initTestRoot('engined-agentic-gate-test-')
 
 const BIN_ROOT = makeTestRoot('engined-cursor-bin-')
 
-test('repeated listings with the cursor binary unchanged spawn --version once', async () => {
+// bwrap, /bin/sh and POSIX paths: the Linux sandbox is not used on Windows.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
+posixTest('repeated listings with the cursor binary unchanged spawn --version once', async () => {
   const restoreState = redirectStateHome()
   const id = 'cursor-observe-once'
   clearVerifiedVersion(id)
@@ -59,7 +62,7 @@ serves = ["/openai/v1/chat/completions"]
   }
 })
 
-test('a cursor binary replaced at the same path spawns --version again', async () => {
+posixTest('a cursor binary replaced at the same path spawns --version again', async () => {
   const restoreState = redirectStateHome()
   const id = 'cursor-observe-mtime'
   clearVerifiedVersion(id)

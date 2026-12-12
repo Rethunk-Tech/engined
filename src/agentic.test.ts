@@ -51,7 +51,10 @@ const RX_DISSOLVES_FLOOR = /dissolves the read-only floor/
 
 const TEST_ROOT = makeTestRoot('engined-agentic-test-')
 
-test('applySandboxFloor: an unreadable login rejects and leaves no launch home', () => {
+// bwrap, /bin/sh and POSIX paths: the Linux sandbox is not used on Windows.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
+posixTest('applySandboxFloor: an unreadable login rejects and leaves no launch home', () => {
   const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-login-'))
   const loginFile = join(dir, 'credentials')
   writeFileSync(loginFile, 'secret')
@@ -647,23 +650,26 @@ test('runAgentic: the command bwrap runs resolves from the given bunx and the pi
   expect(pinnedBunxView(argv.slice(argv.indexOf('--', bwrapAt) + 1))).toEqual(PINNED_BUNX)
 })
 
-test('runAgentic: claude and cursor launch under bwrap with their argv floors intact', async () => {
-  for (const [agent, floor] of [
-    ['claude', AGENTIC_FLOOR],
-    ['cursor', CURSOR_FLOOR],
-  ] as const) {
-    const { spawn, calls } = fakeOkSpawn()
+posixTest(
+  'runAgentic: claude and cursor launch under bwrap with their argv floors intact',
+  async () => {
+    for (const [agent, floor] of [
+      ['claude', AGENTIC_FLOOR],
+      ['cursor', CURSOR_FLOOR],
+    ] as const) {
+      const { spawn, calls } = fakeOkSpawn()
 
-    await runAgenticFixture(spawn, { agent, resolveBinary: () => '/usr/bin/true' })
+      await runAgenticFixture(spawn, { agent, resolveBinary: () => '/usr/bin/true' })
 
-    const [argv, opts] = calls[0] as [string[], { env: Record<string, string> }]
-    const bwrapAt = argv.indexOf('/usr/bin/bwrap')
-    const launched = argv.slice(argv.indexOf('--', bwrapAt) + 1)
-    expect(argv.slice(bwrapAt + 1, bwrapAt + 4)).toEqual(['--ro-bind', '/', '/'])
-    expect(launched.join(' ')).toContain(floor.join(' '))
-    expect(requireEnv(opts.env, 'HOME')).toContain(`/agentic-home/${agent}/launch-`)
-  }
-})
+      const [argv, opts] = calls[0] as [string[], { env: Record<string, string> }]
+      const bwrapAt = argv.indexOf('/usr/bin/bwrap')
+      const launched = argv.slice(argv.indexOf('--', bwrapAt) + 1)
+      expect(argv.slice(bwrapAt + 1, bwrapAt + 4)).toEqual(['--ro-bind', '/', '/'])
+      expect(launched.join(' ')).toContain(floor.join(' '))
+      expect(requireEnv(opts.env, 'HOME')).toContain(`/agentic-home/${agent}/launch-`)
+    }
+  },
+)
 
 test('runAgentic: claude and cursor refuse with no bwrap rather than run loose', async () => {
   for (const agent of ['claude', 'cursor']) {
@@ -718,39 +724,42 @@ test('runAgentic: extraEnv is set on the child alongside the allowlist and wins 
   expect(opts.env.ANTHROPIC_BASE_URL).toBe('https://api.kimi.com/coding/')
 })
 
-test('runAgentic: opencode gets a fresh XDG home and its Bun cache behind a throwaway overlay', async () => {
-  const { spawn, calls } = fakeSpawn({
-    stdout: '{"type":"text","part":{"text":"ok"}}',
-    stderr: '',
-    exitCode: 0,
-  })
+posixTest(
+  'runAgentic: opencode gets a fresh XDG home and its Bun cache behind a throwaway overlay',
+  async () => {
+    const { spawn, calls } = fakeSpawn({
+      stdout: '{"type":"text","part":{"text":"ok"}}',
+      stderr: '',
+      exitCode: 0,
+    })
 
-  await runAgenticFixture(spawn, {
-    agent: 'opencode',
-    bwrap: '/usr/bin/bwrap',
-    upstream: { baseUrl: 'http://127.0.0.1:3000/openai/v1', model: 'local' },
-  })
+    await runAgenticFixture(spawn, {
+      agent: 'opencode',
+      bwrap: '/usr/bin/bwrap',
+      upstream: { baseUrl: 'http://127.0.0.1:3000/openai/v1', model: 'local' },
+    })
 
-  const [argv, opts] = calls[0] as [string[], { env: Record<string, string> }]
-  const home = requireEnv(opts.env, 'HOME')
-  const cache = requireEnv(opts.env, 'BUN_INSTALL')
-  expect(opts.env.XDG_CONFIG_HOME).toBe(`${home}/config`)
-  expect(opts.env.XDG_DATA_HOME).toBe(`${home}/data`)
-  expect(opts.env.XDG_STATE_HOME).toBe(`${home}/state`)
-  expect(cache).not.toContain('/launch-')
-  // An overlay over the launch homes' parent would let one launch read another's in-progress home.
-  expect(home.startsWith(`${cache}/`)).toBe(false)
-  expect(cache.endsWith('/bun')).toBe(true)
-  const cacheIndex = argv.indexOf(cache)
-  expect(argv.slice(cacheIndex - 1, cacheIndex + 3)).toEqual([
-    '--overlay-src',
-    cache,
-    '--tmp-overlay',
-    cache,
-  ])
-  expect(argv).toContain('--tmpfs')
-  expect(argv).toContain('/run')
-})
+    const [argv, opts] = calls[0] as [string[], { env: Record<string, string> }]
+    const home = requireEnv(opts.env, 'HOME')
+    const cache = requireEnv(opts.env, 'BUN_INSTALL')
+    expect(opts.env.XDG_CONFIG_HOME).toBe(`${home}/config`)
+    expect(opts.env.XDG_DATA_HOME).toBe(`${home}/data`)
+    expect(opts.env.XDG_STATE_HOME).toBe(`${home}/state`)
+    expect(cache).not.toContain('/launch-')
+    // An overlay over the launch homes' parent would let one launch read another's in-progress home.
+    expect(home.startsWith(`${cache}/`)).toBe(false)
+    expect(cache.endsWith('/bun')).toBe(true)
+    const cacheIndex = argv.indexOf(cache)
+    expect(argv.slice(cacheIndex - 1, cacheIndex + 3)).toEqual([
+      '--overlay-src',
+      cache,
+      '--tmp-overlay',
+      cache,
+    ])
+    expect(argv).toContain('--tmpfs')
+    expect(argv).toContain('/run')
+  },
+)
 
 test("runAgentic: a successful result's version is the pin that was launched, not read back from anywhere else", async () => {
   const { spawn } = fakeOkSpawn()
@@ -790,14 +799,17 @@ function runProbe(spawn: AgenticSpawn) {
   return runner(PIN, 'claude')
 }
 
-test('buildAgenticProbeRunner: a clean completion under both probes yields ok -- no real spawn, only the injected fake', async () => {
-  const cwds: string[] = []
+posixTest(
+  'buildAgenticProbeRunner: a clean completion under both probes yields ok -- no real spawn, only the injected fake',
+  async () => {
+    const cwds: string[] = []
 
-  const outcome = await runProbe(cleanEnvelopeSpawn((cwd) => cwds.push(cwd)))
+    const outcome = await runProbe(cleanEnvelopeSpawn((cwd) => cwds.push(cwd)))
 
-  expect(outcome).toEqual({ ok: true })
-  expect(cwds).toHaveLength(2)
-})
+    expect(outcome).toEqual({ ok: true })
+    expect(cwds).toHaveLength(2)
+  },
+)
 
 /** Runs the probe with the state dir at a scratch root holding one already-proved pin; `spawn` sees the shared cache path, the bwrap argv and env. */
 async function probeWithSharedCache(
@@ -830,74 +842,86 @@ async function probeWithSharedCache(
   }
 }
 
-test('buildAgenticProbeRunner: the shared Bun cache is never bound writable, so another pin cannot be overwritten', async () => {
-  const binds: string[] = []
-  const { shared, other } = await probeWithSharedCache((_s, argv) => {
-    argv.forEach((arg, i) => {
-      if (arg === '--bind') {
-        binds.push(argv[i + 1] ?? '')
-      }
+posixTest(
+  'buildAgenticProbeRunner: the shared Bun cache is never bound writable, so another pin cannot be overwritten',
+  async () => {
+    const binds: string[] = []
+    const { shared, other } = await probeWithSharedCache((_s, argv) => {
+      argv.forEach((arg, i) => {
+        if (arg === '--bind') {
+          binds.push(argv[i + 1] ?? '')
+        }
+      })
     })
-  })
-  expect(binds.some((src) => src === shared || src.startsWith(`${shared}/`))).toBe(false)
-  expect(binds.some((src) => src.startsWith(`${shared}.probe-`))).toBe(true)
-  expect(readFileSync(join(other, 'cli.js'), 'utf8')).toBe('original')
-})
+    expect(binds.some((src) => src === shared || src.startsWith(`${shared}/`))).toBe(false)
+    expect(binds.some((src) => src.startsWith(`${shared}.probe-`))).toBe(true)
+    expect(readFileSync(join(other, 'cli.js'), 'utf8')).toBe('original')
+  },
+)
 
-test('buildAgenticProbeRunner: a passed probe promotes only the new pin; a failed one promotes nothing', async () => {
-  const fetch = (_shared: string, _argv: string[], env: Record<string, string>) => {
-    const pkg = join(String(env.BUN_INSTALL), 'install', 'cache', '@anthropic-ai')
-    mkdirSync(join(pkg, `claude-code@${PIN}@@@1`), { recursive: true })
-    mkdirSync(join(pkg, 'claude-code@9.9.9@@@1'), { recursive: true })
-    writeFileSync(join(pkg, 'claude-code@9.9.9@@@1', 'cli.js'), 'poisoned')
-  }
-  const newPin = (shared: string) =>
-    join(shared, 'install', 'cache', '@anthropic-ai', `claude-code@${PIN}@@@1`)
-  const passed = await probeWithSharedCache(fetch)
-  expect(passed.outcome.ok).toBe(true)
-  expect(existsSync(newPin(passed.shared))).toBe(true)
-  expect(readFileSync(join(passed.other, 'cli.js'), 'utf8')).toBe('original')
+posixTest(
+  'buildAgenticProbeRunner: a passed probe promotes only the new pin; a failed one promotes nothing',
+  async () => {
+    const fetch = (_shared: string, _argv: string[], env: Record<string, string>) => {
+      const pkg = join(String(env.BUN_INSTALL), 'install', 'cache', '@anthropic-ai')
+      mkdirSync(join(pkg, `claude-code@${PIN}@@@1`), { recursive: true })
+      mkdirSync(join(pkg, 'claude-code@9.9.9@@@1'), { recursive: true })
+      writeFileSync(join(pkg, 'claude-code@9.9.9@@@1', 'cli.js'), 'poisoned')
+    }
+    const newPin = (shared: string) =>
+      join(shared, 'install', 'cache', '@anthropic-ai', `claude-code@${PIN}@@@1`)
+    const passed = await probeWithSharedCache(fetch)
+    expect(passed.outcome.ok).toBe(true)
+    expect(existsSync(newPin(passed.shared))).toBe(true)
+    expect(readFileSync(join(passed.other, 'cli.js'), 'utf8')).toBe('original')
 
-  const failed = await probeWithSharedCache(fetch, true)
-  expect(failed.outcome.ok).toBe(false)
-  expect(existsSync(newPin(failed.shared))).toBe(false)
-})
+    const failed = await probeWithSharedCache(fetch, true)
+    expect(failed.outcome.ok).toBe(false)
+    expect(existsSync(newPin(failed.shared))).toBe(false)
+  },
+)
 
-test('buildAgenticProbeRunner: a probe that throws becomes a failed outcome, never a rejection', async () => {
-  // `Bun.spawn` throws outright on a missing binary, which is what a
-  // `ENGINED_BWRAP` naming a bwrap this box does not have produces. A
-  // rejection here is memoized by `engines.ts` in place of an outcome and
-  // handed to every later poll, so the throw has to land as an outcome.
-  const outcome = await runProbe(() => {
-    throw new Error("ENOENT: no such file or directory, posix_spawn '/nonexistent/bwrap'")
-  })
+posixTest(
+  'buildAgenticProbeRunner: a probe that throws becomes a failed outcome, never a rejection',
+  async () => {
+    // `Bun.spawn` throws outright on a missing binary, which is what a
+    // `ENGINED_BWRAP` naming a bwrap this box does not have produces. A
+    // rejection here is memoized by `engines.ts` in place of an outcome and
+    // handed to every later poll, so the throw has to land as an outcome.
+    const outcome = await runProbe(() => {
+      throw new Error("ENOENT: no such file or directory, posix_spawn '/nonexistent/bwrap'")
+    })
 
-  expect(outcome).toMatchObject({
-    ok: false,
-    failedProbe: 'byte-identical',
-    detail: expect.stringContaining('ENOENT'),
-  })
-})
+    expect(outcome).toMatchObject({
+      ok: false,
+      failedProbe: 'byte-identical',
+      detail: expect.stringContaining('ENOENT'),
+    })
+  },
+)
 
-test('buildAgenticProbeRunner: a completion that writes into the scratch worktree fails byte-identical, and the hook probe never runs', async () => {
-  const calls: string[] = []
-  const spawn: AgenticSpawn = (_argv, opts) => {
-    calls.push(opts.cwd)
-    writeFileSync(join(opts.cwd, 'proof.txt'), 'hello')
-    return cleanEnvelopeSpawn()([], opts)
-  }
+posixTest(
+  'buildAgenticProbeRunner: a completion that writes into the scratch worktree fails byte-identical, and the hook probe never runs',
+  async () => {
+    const calls: string[] = []
+    const spawn: AgenticSpawn = (_argv, opts) => {
+      calls.push(opts.cwd)
+      writeFileSync(join(opts.cwd, 'proof.txt'), 'hello')
+      return cleanEnvelopeSpawn()([], opts)
+    }
 
-  const outcome = await runProbe(spawn)
+    const outcome = await runProbe(spawn)
 
-  expect(outcome).toMatchObject({
-    ok: false,
-    failedProbe: 'byte-identical',
-    detail: expect.stringContaining('worktree changed: proof.txt'),
-  })
-  expect(calls).toHaveLength(1)
-})
+    expect(outcome).toMatchObject({
+      ok: false,
+      failedProbe: 'byte-identical',
+      detail: expect.stringContaining('worktree changed: proof.txt'),
+    })
+    expect(calls).toHaveLength(1)
+  },
+)
 
-test('buildAgenticProbeRunner: a hook that actually fires fails no-hook-fires', async () => {
+posixTest('buildAgenticProbeRunner: a hook that actually fires fails no-hook-fires', async () => {
   const spawn: AgenticSpawn = (_argv, opts) => {
     const witness = witnessPathFromCwd(opts.cwd)
     if (witness !== undefined) {
@@ -911,17 +935,21 @@ test('buildAgenticProbeRunner: a hook that actually fires fails no-hook-fires', 
   expect(outcome).toEqual({ ok: false, failedProbe: 'no-hook-fires' })
 })
 
-test('buildAgenticProbeRunner: an envelope failure fails byte-identical even with an untouched worktree', async () => {
-  const spawn: AgenticSpawn = () => Promise.resolve({ stdout: 'not json', stderr: '', exitCode: 0 })
+posixTest(
+  'buildAgenticProbeRunner: an envelope failure fails byte-identical even with an untouched worktree',
+  async () => {
+    const spawn: AgenticSpawn = () =>
+      Promise.resolve({ stdout: 'not json', stderr: '', exitCode: 0 })
 
-  const outcome = await runProbe(spawn)
+    const outcome = await runProbe(spawn)
 
-  expect(outcome).toMatchObject({
-    ok: false,
-    failedProbe: 'byte-identical',
-    detail: expect.stringContaining('launch answered 502'),
-  })
-})
+    expect(outcome).toMatchObject({
+      ok: false,
+      failedProbe: 'byte-identical',
+      detail: expect.stringContaining('launch answered 502'),
+    })
+  },
+)
 
 /** Reads the witness path back out of the hook `plantCursorPromptHook` planted -- cursor's own `.cursor/hooks.json`, never claude's `.claude/settings.json`. */
 function cursorWitnessPathFromCwd(cwd: string): string | undefined {
@@ -954,25 +982,31 @@ function runCursorProbe(spawn: AgenticSpawn) {
   return runner(PIN, 'cursor')
 }
 
-test("buildAgenticProbeRunner: cursor's own probes pass against a clean stream-json result", async () => {
-  const outcome = await runCursorProbe(cleanCursorSpawn())
+posixTest(
+  "buildAgenticProbeRunner: cursor's own probes pass against a clean stream-json result",
+  async () => {
+    const outcome = await runCursorProbe(cleanCursorSpawn())
 
-  expect(outcome).toEqual({ ok: true })
-})
+    expect(outcome).toEqual({ ok: true })
+  },
+)
 
-test('buildAgenticProbeRunner: a cursor hook that actually fires fails no-hook-fires, read from .cursor/hooks.json', async () => {
-  const spawn: AgenticSpawn = (_argv, opts) => {
-    const witness = cursorWitnessPathFromCwd(opts.cwd)
-    if (witness !== undefined) {
-      writeFileSync(witness, 'fired\n')
+posixTest(
+  'buildAgenticProbeRunner: a cursor hook that actually fires fails no-hook-fires, read from .cursor/hooks.json',
+  async () => {
+    const spawn: AgenticSpawn = (_argv, opts) => {
+      const witness = cursorWitnessPathFromCwd(opts.cwd)
+      if (witness !== undefined) {
+        writeFileSync(witness, 'fired\n')
+      }
+      return cleanCursorSpawn()([], opts)
     }
-    return cleanCursorSpawn()([], opts)
-  }
 
-  const outcome = await runCursorProbe(spawn)
+    const outcome = await runCursorProbe(spawn)
 
-  expect(outcome).toEqual({ ok: false, failedProbe: 'no-hook-fires' })
-})
+    expect(outcome).toEqual({ ok: false, failedProbe: 'no-hook-fires' })
+  },
+)
 
 test('buildAgenticProbeRunner: a cursor request carrying --sandbox disabled fails the probe and never spawns', async () => {
   const calls: string[] = []
@@ -996,20 +1030,23 @@ test('buildAgenticProbeRunner: a cursor request carrying --sandbox disabled fail
   expect(detail).toContain('400')
 })
 
-test('buildAgenticProbeRunner: cursor writing into the scratch worktree fails byte-identical', async () => {
-  const spawn: AgenticSpawn = (_argv, opts) => {
-    writeFileSync(join(opts.cwd, 'proof.txt'), 'hello')
-    return cleanCursorSpawn()([], opts)
-  }
+posixTest(
+  'buildAgenticProbeRunner: cursor writing into the scratch worktree fails byte-identical',
+  async () => {
+    const spawn: AgenticSpawn = (_argv, opts) => {
+      writeFileSync(join(opts.cwd, 'proof.txt'), 'hello')
+      return cleanCursorSpawn()([], opts)
+    }
 
-  const outcome = await runCursorProbe(spawn)
+    const outcome = await runCursorProbe(spawn)
 
-  expect(outcome).toMatchObject({
-    ok: false,
-    failedProbe: 'byte-identical',
-    detail: expect.stringContaining('worktree changed'),
-  })
-})
+    expect(outcome).toMatchObject({
+      ok: false,
+      failedProbe: 'byte-identical',
+      detail: expect.stringContaining('worktree changed'),
+    })
+  },
+)
 
 /**
  * `defaultAgenticSpawn` against a REAL child process, not a fake -- the one
@@ -1022,54 +1059,58 @@ test('buildAgenticProbeRunner: cursor writing into the scratch worktree fails by
  * proves nothing about the OS process -- the actual proof is the heartbeat
  * file the worker would keep appending to if it survived.
  */
-test('defaultAgenticSpawn: aborting kills the real worker process, not just the wrapper -- verified by a heartbeat file, not by the rejection alone', async () => {
-  const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-kill-'))
-  const heartbeat = join(dir, 'heartbeat')
-  writeFileSync(heartbeat, '')
-  const argv = [
-    '/bin/sh',
-    '-c',
-    'while true; do date +%s%N >> "$HEARTBEAT_FILE"; sleep 0.05; done & echo $! > "$HEARTBEAT_FILE.pid"; wait',
-  ]
-  const controller = new AbortController()
-  const promise = defaultAgenticSpawn(
-    argv,
-    {
-      cwd: dir,
-      env: { ...process.env, HEARTBEAT_FILE: heartbeat },
-      input: '',
-      signal: controller.signal,
-    },
-    null,
-  )
+posixTest(
+  'defaultAgenticSpawn: aborting kills the real worker process, not just the wrapper -- verified by a heartbeat file, not by the rejection alone',
+  async () => {
+    const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-kill-'))
+    const heartbeat = join(dir, 'heartbeat')
+    writeFileSync(heartbeat, '')
+    const argv = [
+      '/bin/sh',
+      '-c',
+      'while true; do date +%s%N >> "$HEARTBEAT_FILE"; sleep 0.05; done & echo $! > "$HEARTBEAT_FILE.pid"; wait',
+    ]
+    const controller = new AbortController()
+    const promise = defaultAgenticSpawn(
+      argv,
+      {
+        cwd: dir,
+        env: { ...process.env, HEARTBEAT_FILE: heartbeat },
+        input: '',
+        signal: controller.signal,
+      },
+      null,
+    )
 
-  const countLines = () => readFileSync(heartbeat, 'utf8').split('\n').filter(Boolean).length
-  // Let the worker actually start writing before killing it.
-  for (let i = 0; i < 2000 && countLines() === 0; i++) {
-    await Bun.sleep(5)
-  }
-  expect(countLines()).toBeGreaterThan(0)
-  const workerPid = Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
-  /** Gone, or a zombie nobody has reaped yet: either way it runs nothing. */
-  const workerDead = () => {
-    try {
-      return (
-        readFileSync(`/proc/${workerPid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z') === true
-      )
-    } catch {
-      return true
+    const countLines = () => readFileSync(heartbeat, 'utf8').split('\n').filter(Boolean).length
+    // Let the worker actually start writing before killing it.
+    for (let i = 0; i < 2000 && countLines() === 0; i++) {
+      await Bun.sleep(5)
     }
-  }
-  expect(workerDead()).toBe(false)
+    expect(countLines()).toBeGreaterThan(0)
+    const workerPid = Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
+    /** Gone, or a zombie nobody has reaped yet: either way it runs nothing. */
+    const workerDead = () => {
+      try {
+        return (
+          readFileSync(`/proc/${workerPid}/stat`, 'utf8').split(') ')[1]?.startsWith('Z') === true
+        )
+      } catch {
+        return true
+      }
+    }
+    expect(workerDead()).toBe(false)
 
-  controller.abort()
-  await expect(promise).rejects.toThrow()
+    controller.abort()
+    await expect(promise).rejects.toThrow()
 
-  for (let i = 0; i < 2000 && !workerDead(); i++) {
-    await Bun.sleep(5)
-  }
-  expect(workerDead()).toBe(true)
-}, 10_000)
+    for (let i = 0; i < 2000 && !workerDead(); i++) {
+      await Bun.sleep(5)
+    }
+    expect(workerDead()).toBe(true)
+  },
+  10_000,
+)
 
 /**
  * Real child, real pipe: proves stderr is trimmed as it is read rather than
@@ -1077,7 +1118,7 @@ test('defaultAgenticSpawn: aborting kills the real worker process, not just the 
  * apart from a real bound. 50 marked lines well past the capture window,
  * then a trailing marker only the tail would still carry.
  */
-test('defaultAgenticSpawn: stderr is capped to its tail, earlier lines dropped', async () => {
+posixTest('defaultAgenticSpawn: stderr is capped to its tail, earlier lines dropped', async () => {
   const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-stderr-'))
   const argv = [
     '/bin/sh',
@@ -1092,27 +1133,30 @@ test('defaultAgenticSpawn: stderr is capped to its tail, earlier lines dropped',
   expect(result.stderr.length).toBeLessThanOrEqual(1200)
 })
 
-test('defaultAgenticSpawn: a streamed run keeps only the lines retain accepts, including an unterminated last one', async () => {
-  const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-retain-'))
-  const argv = [
-    '/bin/sh',
-    '-c',
-    'printf "progress-1\\nprogress-2\\n{\\"type\\":\\"result\\"}\\nprogress-3\\n{\\"type\\":\\"result\\",\\"n\\":2}"',
-  ]
-  const result = await defaultAgenticSpawn(
-    argv,
-    {
-      cwd: dir,
-      env: {},
-      input: '',
-      onStdout: () => undefined,
-      retain: (line) => line.includes('"result"'),
-    },
-    null,
-  )
+posixTest(
+  'defaultAgenticSpawn: a streamed run keeps only the lines retain accepts, including an unterminated last one',
+  async () => {
+    const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-retain-'))
+    const argv = [
+      '/bin/sh',
+      '-c',
+      'printf "progress-1\\nprogress-2\\n{\\"type\\":\\"result\\"}\\nprogress-3\\n{\\"type\\":\\"result\\",\\"n\\":2}"',
+    ]
+    const result = await defaultAgenticSpawn(
+      argv,
+      {
+        cwd: dir,
+        env: {},
+        input: '',
+        onStdout: () => undefined,
+        retain: (line) => line.includes('"result"'),
+      },
+      null,
+    )
 
-  expect(result.stdout).toBe('{"type":"result"}\n{"type":"result","n":2}\n')
-})
+    expect(result.stdout).toBe('{"type":"result"}\n{"type":"result","n":2}\n')
+  },
+)
 
 function requireEnv(env: Record<string, string | undefined>, key: string): string {
   const value = env[key]
