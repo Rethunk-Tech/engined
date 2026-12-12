@@ -20,6 +20,7 @@ export const copy = {
   NONE: '(none)',
   ENGINE_SETTINGS: 'Engine settings',
   OBTAIN: 'Obtain',
+  RUN_IT: 'Run it',
   FIX: 'fix: ',
   AVAILABLE_NOW: ' available now',
   TOTAL: ' total,',

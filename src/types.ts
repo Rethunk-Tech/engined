@@ -156,6 +156,9 @@ export const KIND_TRAITS: Record<
 }
 
 /** The phrase a missing [[artifact]] puts in an engine's `last_error`; the config UI keys its Obtain link on it. */
+/** The fixes a missing image names that a command can supply: the spec's own build or pull. */
+export const IMAGE_FIX_RE = /^docker (build|pull) /
+
 export const ARTIFACT_MISSING = 'artifact missing at'
 
 /** What each kind does, in words for someone choosing an engine. */

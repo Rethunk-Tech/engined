@@ -11,7 +11,7 @@ import type { DoorContext } from './doorContext.ts'
 import { jsonError, SSE_CONTENT_TYPE, STATUS_CONFLICT, STATUS_NOT_FOUND } from './http.ts'
 import { errMessage } from './records.ts'
 import { isContainerSpec } from './specTypes.ts'
-import type { Artifact } from './types.ts'
+import { type Artifact, IMAGE_FIX_RE } from './types.ts'
 
 /** Runs one shell command, reporting each output line; resolves with its exit code. Killed when `signal` aborts. */
 export type ObtainRunner = (
@@ -71,7 +71,15 @@ export function handleObtain(
   if (spec === undefined) {
     return jsonError(STATUS_NOT_FOUND, `unknown engine "${engineId}"`)
   }
-  if (!isContainerSpec(spec) || spec.artifacts.length === 0) {
+  if (!isContainerSpec(spec)) {
+    return jsonError(STATUS_NOT_FOUND, `engine "${engineId}" declares no obtain`)
+  }
+  // A missing image's fix is the spec's own build or pull, never caller input; it runs before the weights.
+  const fix = ctx.lifecycle.getStatus(engineId).fix
+  const image: Artifact[] =
+    fix !== undefined && IMAGE_FIX_RE.test(fix) ? [{ path: '', obtain: fix }] : []
+  const todo = [...image, ...missing(spec.artifacts, spec.volumes)]
+  if (todo.length === 0 && spec.artifacts.length === 0) {
     return jsonError(STATUS_NOT_FOUND, `engine "${engineId}" declares no obtain`)
   }
   const held = running.get(ctx) ?? new Set<string>()
@@ -80,7 +88,7 @@ export function handleObtain(
     return jsonError(STATUS_CONFLICT, `an obtain is already running for engine "${engineId}"`)
   }
   held.add(engineId)
-  return obtainStream(missing(spec.artifacts, spec.volumes), spec.volumes, req.signal, {
+  return obtainStream(todo, spec.volumes, req.signal, {
     runner,
     done: () => held.delete(engineId),
   })

@@ -115,3 +115,34 @@ test('shipped weight downloads pin a revision', () => {
     ).not.toMatch(/^obtain = .*resolve\/main\//m)
   }
 })
+
+posixTest('obtain builds a missing image first, with the command its status names', async () => {
+  const root = mkdtempSync(join(TEST_ROOT, 'engines-'))
+  writeEngineSpec(root, 'img', spec(''))
+  writeFileSync(join(root, 'img', 'Dockerfile'), 'FROM scratch\nEXPOSE 8000\n')
+  const ran: string[] = []
+  const door = createDoor(
+    config({ engines: [engine({ id: 'img' })] }),
+    {
+      enginesRoot: root,
+      bunx: BUNX,
+      exec: async (args) =>
+        args[0] === 'image'
+          ? { exitCode: 1, stdout: '', stderr: 'Error: No such image: probe:local' }
+          : { exitCode: 0, stdout: '', stderr: '' },
+    },
+    {
+      usageStateRoot: join(TEST_ROOT, 'usage'),
+      obtainRunner: async (command) => {
+        ran.push(command)
+        return 0
+      },
+    },
+  )
+  await door.fetch(new Request('http://127.0.0.1:29200/engined/v1/engines'))
+  const body = await (await door.fetch(post('img'))).text()
+  expect(ran).toEqual([
+    `docker build -t probe:local -f ${join(root, 'img', 'Dockerfile')} ${join(root, 'img')}`,
+  ])
+  expect(body).toContain('event: exit\ndata: {"exitCode":0,"steps":1}')
+})

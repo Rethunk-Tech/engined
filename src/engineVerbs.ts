@@ -73,6 +73,6 @@ export function routeEngineVerb(
     case 'unhold':
       return handleUnhold(ctx.registry, id)
     default:
-      return handleObtain(ctx, req, id)
+      return handleObtain(ctx, req, id, ctx.doorOpts.obtainRunner)
   }
 }

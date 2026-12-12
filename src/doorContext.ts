@@ -16,6 +16,7 @@ import type { HttpClient } from './http.ts'
 import type { KeepWarm } from './keepWarm.ts'
 import { LlamaRouter } from './llama.ts'
 import type { ModelDiscovery } from './modelDiscovery.ts'
+import type { ObtainRunner } from './obtain.ts'
 import type { DonorLedger } from './potluck.ts'
 import type { ProbeStore } from './probeStore.ts'
 import { type CallRecord, recordCall } from './provenance.ts'
@@ -61,6 +62,8 @@ export interface DoorOptions {
   awaitingConfigSha256?: string
   /** A test passes one with a fake provider and a scratch state root. */
   discovery?: ModelDiscovery
+  /** Runs an obtain step; a test records the image build instead of running docker. */
+  obtainRunner?: ObtainRunner
   agenticSpawn?: AgenticSpawn
   llamaHttpClient?: HttpClient
   extrasHttpClient?: HttpClient

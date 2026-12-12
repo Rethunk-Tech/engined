@@ -4,7 +4,7 @@ import example from '../../../config.example.toml'
 import type { ShippedEngine } from '../../configsvcShipped.ts'
 import { engineMemory, estimateResidentBytes, memoryVerdict } from '../../memoryEstimate.ts'
 import type { EngineKind } from '../../types.ts'
-import { ARTIFACT_MISSING, KIND_LABELS, KIND_TRAITS } from '../../types.ts'
+import { ARTIFACT_MISSING, IMAGE_FIX_RE, KIND_LABELS, KIND_TRAITS } from '../../types.ts'
 import { editDraft } from './actions.ts'
 import { call, fork } from './api.ts'
 import { ArgsEditor } from './args.tsx'
@@ -327,6 +327,11 @@ function EngineCard(props: { d: Doc; engine: Table; index: number; initialPanel?
           {copy.FIX}
           <code>{liveEngines.value[id]?.fix}</code>{' '}
           <CopyButton text={liveEngines.value[id]?.fix ?? ''} />
+          {IMAGE_FIX_RE.test(liveEngines.value[id]?.fix ?? '') ? (
+            <button type="button" className="small" onClick={() => toggle('obtain')}>
+              {copy.RUN_IT}
+            </button>
+          ) : null}
         </p>
       ) : null}
       <div className="group">
