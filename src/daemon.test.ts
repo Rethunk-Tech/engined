@@ -224,7 +224,10 @@ test('a port already in use or unbindable exits 78', async () => {
   } finally {
     blocker.stop(true)
   }
+})
 
+// Windows has no privileged ports, so port 1 binds there.
+test.skipIf(process.platform === 'win32')('an unbindable port exits 78', async () => {
   const env = scratch(`listen_port = ${deadPort()}\n`)
   await withEnv(env, () => {
     expect(() =>
@@ -235,8 +238,7 @@ test('a port already in use or unbindable exits 78', async () => {
       }),
     ).toThrow('exit 78')
   })
-  // Windows has no privileged ports, so port 1 fails as a taken port there.
-  expect(err.join('')).toContain(process.platform === 'win32' ? 'already in use' : 'cannot listen')
+  expect(err.join('')).toContain('cannot listen')
 })
 
 test('a hard reload that fails leaves the door on the port it was already serving', async () => {
