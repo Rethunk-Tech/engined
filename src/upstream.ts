@@ -28,8 +28,7 @@ export interface UpstreamEndpoint {
 }
 
 type UpstreamResolution =
-  | { ok: true; endpoint: UpstreamEndpoint }
-  | { ok: false; status: number; error: string }
+  { ok: true; endpoint: UpstreamEndpoint } | { ok: false; status: number; error: string }
 
 /** `header` and `scheme` ride along so a caller never has to reach back into `upstream.secret` the resolver already validated. */
 type SecretResolution =

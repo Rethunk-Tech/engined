@@ -30,12 +30,10 @@ import type { Config, Egress, ResolvedRoute } from './types.ts'
 import { EGRESS_RANK } from './types.ts'
 
 type ModelDispatch =
-  | { ok: true; kind: 'model'; route: ResolvedRoute }
-  | { ok: false; error: string }
+  { ok: true; kind: 'model'; route: ResolvedRoute } | { ok: false; error: string }
 
 export type Dispatch =
-  | ModelDispatch
-  | { ok: true; kind: 'chain'; chain: string; hops: readonly string[] }
+  ModelDispatch | { ok: true; kind: 'chain'; chain: string; hops: readonly string[] }
 
 /** Everything one resolution reads. No `endpoint` skips the serves check: starting a container asks nothing about which door path the engine answers. `body` is the caller's own JSON, read only for the cursor engine's `reasoning_effort`/`service_tier` -- absent for every caller (start, audio, images) that never carries either. */
 interface ResolveCtx {

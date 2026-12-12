@@ -136,8 +136,7 @@ interface RouteRedirectOptions {
 }
 
 type RouteRedirect =
-  | { ok: true; env: Record<string, string> | undefined }
-  | { ok: false; result: HopResult }
+  { ok: true; env: Record<string, string> | undefined } | { ok: false; result: HopResult }
 
 /**
  * A route naming a real upstream (not ambient, not this box's own `local`)
@@ -286,8 +285,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
 }
 
 type AgenticEntry =
-  | { ok: true; engineEntry: EngineEntry; agentVersion: string }
-  | { ok: false; result: HopResult }
+  { ok: true; engineEntry: EngineEntry; agentVersion: string } | { ok: false; result: HopResult }
 
 function agenticRefusal(message: string): AgenticEntry {
   return { ok: false, result: hopError(STATUS_BAD_GATEWAY, message) }

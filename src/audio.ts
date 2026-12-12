@@ -187,8 +187,7 @@ interface StreamedTranscriptionRequestBody
 
 /** Either shape of the same verb; `liveUpload` tells them apart. */
 export type AnyTranscriptionRequestBody =
-  | TranscriptionRequestBody
-  | StreamedTranscriptionRequestBody
+  TranscriptionRequestBody | StreamedTranscriptionRequestBody
 
 export function liveUpload(
   req: AnyTranscriptionRequestBody,

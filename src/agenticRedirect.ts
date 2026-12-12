@@ -94,8 +94,7 @@ export function resolveUpstreamModelId(
 }
 
 type RedirectResolution =
-  | { ok: true; env: Record<string, string> }
-  | { ok: false; result: HopResult }
+  { ok: true; env: Record<string, string> } | { ok: false; result: HopResult }
 
 /**
  * A failed secret is a 5xx: `runChain` advances past a dead engine rather
