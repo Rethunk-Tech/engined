@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Windows: `windows_sandbox = "appcontainer"` (off by default, untested on real Windows) runs claude, cursor and opencode in a per-launch AppContainer with only `internetClient`, ACLs on the workdir and launch home, and a kill-on-close Job object; `--doctor` reports whether a profile can be created.
+- Windows: with `windows_sandbox = "appcontainer"`, cursor is found under `%LOCALAPPDATA%\\cursor-agent` (its installer's own layout), and the agent version check, `--doctor` and the agentic probes run in the same AppContainer launch a request uses; they still refuse when the key is off. cursor's Windows credential file is unconfirmed, so set `CURSOR_API_KEY`.
 - Windows 10/11 x64 build (`engined-windows-amd64.zip`): chat engines (OpenAI-compatible upstreams) only, serving 127.0.0.1:29200, config under `%APPDATA%`, data and state under `%LOCALAPPDATA%`, keys in Credential Manager, and `engined install` / `engined uninstall` for a per-user Task Scheduler logon task. Docker-backed engines and the agent CLIs (claude, cursor, opencode) report unavailable unless the AppContainer option below is on; config edits reload on save and the logon task runs with no console window.
 - Refuse malformed bracketed hosts and close old connections on a hard port reload.
 - The AUR, deb and rpm packaging scripts, the install script and the release workflows copy with `cp -R` instead of `cp -r`, which shellcheck 0.12 flags.
