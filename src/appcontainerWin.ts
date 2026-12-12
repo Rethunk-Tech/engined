@@ -202,14 +202,33 @@ function icacls(args: string[]): void {
   }
 }
 
+const TRAILING_SEP = /[\\/]+$/
+
+/**
+ * Windows already lets every AppContainer read and execute under the system
+ * directory (it carries an ALL APPLICATION PACKAGES ACE) and TrustedInstaller
+ * owns it, so an `icacls /grant` there is both redundant and denied.
+ */
+function inSystemTree(path: string): boolean {
+  const root = (process.env.SystemRoot ?? 'C:\\Windows').toLowerCase().replace(TRAILING_SEP, '')
+  const lower = path.toLowerCase()
+  return lower === root || lower.startsWith(`${root}\\`)
+}
+
 function grant(sidText: string, plan: AppContainerPlan): void {
   for (const g of plan.grants) {
+    if (g.access === 'RX' && inSystemTree(g.path)) {
+      continue
+    }
     icacls([g.path, '/grant', `*${sidText}:(OI)(CI)${g.access}`])
   }
 }
 
 function revoke(sidText: string, plan: AppContainerPlan): void {
   for (const g of plan.grants) {
+    if (g.access === 'RX' && inSystemTree(g.path)) {
+      continue
+    }
     try {
       icacls([g.path, '/remove:g', `*${sidText}`])
     } catch {

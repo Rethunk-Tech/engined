@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Windows: with `windows_sandbox = "appcontainer"`, the AppContainer grant skips read-and-execute grants under `%SystemRoot%`, which every AppContainer can already read and which `icacls` refuses to change.
 - Windows: inventory caches for upstream ids holding `:` and other reserved characters are written under percent-encoded directory names; other platforms keep their existing directories. Spec Dockerfile and build-context paths, and the Linux cursor install path, no longer mix separators on Windows.
 
 ## 0.4.0 - 2026-12-12
