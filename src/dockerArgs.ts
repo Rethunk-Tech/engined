@@ -8,7 +8,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { join, posix, resolve } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { envString } from './env.ts'
 import { isRecord } from './records.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
@@ -67,7 +67,7 @@ export function mountSpec(volume: Volume): string {
  */
 export function hostPathFor(artifact: Artifact, volumes: readonly Volume[]): string | null {
   for (const volume of volumes) {
-    if (!volume.name.startsWith('/')) {
+    if (!isAbsolute(volume.name)) {
       continue
     }
     if (artifact.path === volume.path) {
@@ -75,7 +75,7 @@ export function hostPathFor(artifact: Artifact, volumes: readonly Volume[]): str
     }
     const prefix = volume.path.endsWith('/') ? volume.path : `${volume.path}/`
     if (artifact.path.startsWith(prefix)) {
-      return posix.join(volume.name, artifact.path.slice(volume.path.length))
+      return join(volume.name, artifact.path.slice(volume.path.length))
     }
   }
   return null
