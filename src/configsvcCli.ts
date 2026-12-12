@@ -1,6 +1,7 @@
 /** `--configsvc-url` and `--hash-password`: the two operator-facing halves of the config UI's login. */
 import process from 'node:process'
 import { loadConfig } from './config.ts'
+import { ambientEnv } from './env.ts'
 import { errMessage } from './records.ts'
 
 /** The config UI logs exactly `configsvc: <url>` once it is listening; `--configsvc-url` finds that line. */
@@ -37,10 +38,31 @@ function configsvcEnabled(): boolean | undefined {
 }
 
 /** The newest logged URL, or why there is none. */
+const WHITESPACE_RE = /\s+/
+
+/** Over SSH, a loopback address only opens on the user's own computer through a tunnel; SSH_CONNECTION's third field is this server's address. */
+export function sshTunnelHint(
+  address: string,
+  sshConnection: string | undefined,
+): string | undefined {
+  const server = sshConnection?.trim().split(WHITESPACE_RE)[2]
+  let url: URL
+  try {
+    url = new URL(address)
+  } catch {
+    return
+  }
+  if (server === undefined || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+    return
+  }
+  return `engined: you are on SSH; to open this from your own computer, run there: ssh -L ${url.port}:127.0.0.1:${url.port} ${server}`
+}
+
 export async function configsvcUrlExit(
   write: (line: string) => void,
   readJournal: () => Promise<JournalRead> = readConfigsvcJournal,
   enabled: () => boolean | undefined = configsvcEnabled,
+  sshConnection: string | undefined = ambientEnv.SSH_CONNECTION,
 ): Promise<number> {
   let journal: JournalRead
   try {
@@ -55,7 +77,12 @@ export async function configsvcUrlExit(
     .filter((line) => line.startsWith(`${CONFIGSVC_URL_PREFIX}http`))
     .at(-1)
   if (url !== undefined) {
-    write(url.slice(CONFIGSVC_URL_PREFIX.length))
+    const address = url.slice(CONFIGSVC_URL_PREFIX.length)
+    write(address)
+    const tunnel = sshTunnelHint(address, sshConnection)
+    if (tunnel !== undefined) {
+      process.stderr.write(`${tunnel}\n`)
+    }
     return 0
   }
   process.stderr.write(
