@@ -366,6 +366,10 @@ sandbox. A fresh install's first start enables it when that binary is found
 (`src/firstRun.ts`), as it does claude; the recursion control above never
 covers it, since nothing threads a door URL to it.
 
+Grok 2.0.15 takes the same argv and prints the same stream. Under `--mode ask
+--trust` it refused a write with no tool call, even with `--always-approve`
+added; the control, `--always-approve` alone, created the file.
+
 Under `--mode ask --trust` a write instruction left the worktree byte-identical
 and the stream showed no `SwitchMode` and no write tool. `--mode plan` on
 2026.10.08-4f5c08d is not a floor: the same prompt `SwitchMode`'d to agent and
