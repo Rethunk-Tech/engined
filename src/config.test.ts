@@ -18,7 +18,7 @@ const TEST_ROOT = makeTestRoot('engined-config-test-')
 function writeConfig(toml: string): string {
   const dir = mkdtempSync(join(TEST_ROOT, 'engined-config-'))
   const path = join(dir, 'config.toml')
-  Bun.write(path, toml)
+  writeFileSync(path, toml)
   return path
 }
 

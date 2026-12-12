@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from './config.ts'
 import { DockerLifecycle, type Probe } from './docker.ts'
@@ -112,7 +112,7 @@ describe('languages', () => {
   test('the config key parses, refuses a malformed code, and is refused on a non-tts engine', () => {
     const load = (toml: string) => {
       const path = join(mkdtempSync(join(CONFIG_ROOT, 'c-')), 'config.toml')
-      Bun.write(path, toml)
+      writeFileSync(path, toml)
       return loadConfig(path)
     }
     const parsed = load('[[engine]]\nid = "t"\nlanguages = ["en", "zh-Hant-TW"]\n')

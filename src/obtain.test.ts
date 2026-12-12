@@ -88,7 +88,7 @@ const FETCH = join(import.meta.dir, '..', 'engines', 'whisper', 'fetch.sh')
 test('fetch.sh leaves the destination only for bytes matching the pinned digest', () => {
   const dir = mkdtempSync(join(TEST_ROOT, 'fetch-'))
   const src = join(dir, 'src.bin')
-  Bun.write(src, 'weights')
+  writeFileSync(src, 'weights')
   const sha = new Bun.CryptoHasher('sha256').update('weights').digest('hex')
   const run = (dest: string, digest: string) =>
     Bun.spawnSync(['sh', FETCH, dest, digest, `file://${src}`], { stderr: 'pipe' })
