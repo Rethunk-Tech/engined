@@ -16,7 +16,7 @@ test('a burst of saves to the config file reloads once; other files are ignored'
   const w = watchConfig(
     file,
     () => {
-      calls++
+      calls += 1
       resolve()
     },
     undefined,

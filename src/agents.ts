@@ -34,7 +34,7 @@ import {
   CURSOR_OUTPUT_FORMAT,
 } from './agenticArgs.ts'
 import { AGENT_WIRES } from './agentWires.ts'
-import { pathSearchPath } from './env.ts'
+import { ambientEnv, pathSearchPath } from './env.ts'
 import { isUnder, stateDir } from './paths.ts'
 import type { Usage } from './provenance.ts'
 import { finiteNumber, isRecord, parseRecord } from './records.ts'
@@ -509,7 +509,7 @@ export function cursorInstallFor(
 }
 
 const cursorInstall = (): { versionsDir: string; exe: string } =>
-  cursorInstallFor(process.platform, homedir(), process.env.LOCALAPPDATA)
+  cursorInstallFor(process.platform, homedir(), ambientEnv.LOCALAPPDATA)
 
 /**
  * The two places cursor's own installer and self-updater ever put its
