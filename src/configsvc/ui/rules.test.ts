@@ -385,6 +385,11 @@ test('the starter proposes only what the host can run and writes routes for chos
     { id: 'agent claude', ok: true, detail: 'ok' },
   ]
   expect(blockers(llama, checks).map((c) => c.id)).toEqual(['docker'])
+  const noPasta = [
+    ...checks,
+    { id: 'pasta', ok: false, detail: 'not on PATH', fix: 'install passt' },
+  ]
+  expect(blockers(claude, noPasta).map((c) => c.id)).toEqual(['pasta'])
   expect(proposedByDefault(claude, blockers(claude, checks))).toBe(true)
   const { agent_version: _, ...undetected } = claude
   expect(proposedByDefault(undetected, blockers(undetected, checks))).toBe(false)

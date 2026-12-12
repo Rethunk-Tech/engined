@@ -21,8 +21,10 @@ export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]):
   if (engine.agent !== undefined) {
     needed.add(`agent ${engine.agent}`)
   }
-  if (engine.agent === 'opencode') {
+  if (engine.agent !== undefined) {
+    // Every agent CLI runs inside the bwrap sandbox with its own pasta network namespace.
     needed.add('bwrap')
+    needed.add('pasta')
   }
   return checks.filter((c) => !c.ok && needed.has(c.id))
 }
