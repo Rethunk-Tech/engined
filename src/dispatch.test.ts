@@ -528,7 +528,10 @@ async function catalogInventory(
   })
   const inv = new Inventory({
     secretExec: foundSecret,
-    stateRoot: join(DISPATCH_ROOT, `inv-${ids.join(',') || 'empty'}-${exclude?.join(',') ?? ''}`),
+    stateRoot: join(
+      DISPATCH_ROOT,
+      `inv-${ids.join(',') || 'empty'}-${exclude?.join(',') ?? ''}`.replace(/[^\w.,-]/g, '_'),
+    ),
     fetch: async () =>
       Response.json({ object: 'list', data: ids.map((id) => ({ id, object: 'model' })) }),
   })

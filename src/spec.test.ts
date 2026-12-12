@@ -277,7 +277,7 @@ test('a container spec with a full round trip resolves clean', () => {
 test('missing spec directory is fatal, naming the file', () => {
   const root = mkdtempSync(join(TEST_ROOT, 'engined-spec-'))
   expect(() => loadSpec(engine({ id: 'ghost' }), { enginesRoot: root, bunx: BUNX })).toThrow(
-    'ghost/spec.toml',
+    join('ghost', 'spec.toml'),
   )
 })
 

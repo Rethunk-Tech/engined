@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { DoorContext } from './doorContext.ts'
 import { errorMessageOf } from './http.ts'
 import { LOCAL_UPSTREAM } from './routeAddress.ts'
@@ -40,7 +40,7 @@ describe('ggufPath', () => {
   })
 
   test('only a local route with a filename and models_dir names a file to read', () => {
-    expect(ggufPath(local, '/models')).toBe(join('/models', 'tiny.gguf'))
+    expect(ggufPath(local, '/models')).toBe(resolve('/models', 'tiny.gguf'))
     expect(ggufPath(local, undefined)).toBeUndefined()
     expect(ggufPath({ ...local, filename: undefined }, '/models')).toBeUndefined()
     expect(ggufPath({ ...local, upstream: 'openrouter' }, '/models')).toBeUndefined()

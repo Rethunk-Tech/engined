@@ -5,7 +5,10 @@ import { caddyfileExit, renderCaddyfile } from './caddyfile.ts'
 import { assignEnv, clearEnv, envString } from './env.ts'
 import { makeTestRoot } from './test-support.ts'
 
-const TEMPLATE = readFileSync(join(import.meta.dir, '..', 'deploy', 'Caddyfile.cursor'), 'utf8')
+const TEMPLATE = readFileSync(
+  join(import.meta.dir, '..', 'deploy', 'Caddyfile.cursor'),
+  'utf8',
+).replaceAll('\r\n', '\n')
 
 test('the config UI site is added only for a bridged name, and the template stays the Cursor door otherwise', () => {
   expect(renderCaddyfile(TEMPLATE, undefined)).toBe(TEMPLATE)

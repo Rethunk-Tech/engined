@@ -235,7 +235,8 @@ test('a port already in use or unbindable exits 78', async () => {
       }),
     ).toThrow('exit 78')
   })
-  expect(err.join('')).toContain('cannot listen')
+  // Windows has no privileged ports, so port 1 fails as a taken port there.
+  expect(err.join('')).toContain(process.platform === 'win32' ? 'already in use' : 'cannot listen')
 })
 
 test('a hard reload that fails leaves the door on the port it was already serving', async () => {
@@ -264,7 +265,11 @@ test('a hard reload that fails leaves the door on the port it was already servin
     // and released again afterwards: nothing may keep listening on a port no
     // config has been swapped in for.
     expect(() =>
-      Bun.serve({ hostname: '::', port: nextListen, fetch: () => new Response('') }),
+      Bun.serve({
+        hostname: process.platform === 'win32' ? '127.0.0.1' : '::',
+        port: nextListen,
+        fetch: () => new Response(''),
+      }),
     ).not.toThrow()
     await handle.stop()
   })

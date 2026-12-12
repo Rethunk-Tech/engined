@@ -16,5 +16,5 @@ test('every config key has a schema field with a description, and no field names
 
 test('config.schema.json is the generated schema; run `bun run schema` after a key change', async () => {
   const committed = await Bun.file(join(import.meta.dir, '..', 'config.schema.json')).text()
-  expect(committed).toBe(renderConfigSchema())
+  expect(committed.replaceAll('\r\n', '\n')).toBe(renderConfigSchema())
 })
