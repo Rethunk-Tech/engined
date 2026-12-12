@@ -16,6 +16,8 @@ import { About, DiffView, KindPill } from './widgets.tsx'
 
 const USE_THIS_PROPOSAL = 'Use this proposal'
 const CHECKING = 'Checking what this computer can run…'
+const NOTHING_PICKED =
+  'Nothing picked yet can run, so saving this would serve nothing. Pick an engine above: an agent CLI (claude, cursor) needs its CLI installed and signed in on this account; a local model needs its weights file in the folder named above.'
 const PROPOSAL = 'Proposal'
 const THERE_IS_NO_CONFIG =
   'There is no config yet. Pick what to run; the proposal below becomes the pending text, which you review and save.'
@@ -172,6 +174,7 @@ export function StarterView() {
   }, [engines, chosen])
   // Until both answer, the proposal holds nothing but the local upstream; saving that is a config that serves nothing.
   const loaded = engines !== undefined && checks !== undefined
+  const empty = preview !== undefined && !preview.text.includes('[[engine]]')
   if (!loaded) {
     return (
       <section>
@@ -193,10 +196,11 @@ export function StarterView() {
       <h3>{PROPOSAL}</h3>
       {error === undefined ? null : <p className="bad">{error}</p>}
       {preview === undefined ? null : <DiffView diff={preview.diff} />}
+      {empty ? <p className="bad">{NOTHING_PICKED}</p> : null}
       <button
         type="button"
         className="primary"
-        disabled={preview === undefined}
+        disabled={preview === undefined || empty}
         onClick={() => {
           if (preview !== undefined) {
             setDraft(preview.text)
