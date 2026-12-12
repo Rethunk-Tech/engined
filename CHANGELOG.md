@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The upgrade message on deb, rpm and AUR runs `systemctl --user daemon-reload` before the restart, so the new unit files take effect.
 - The Starter downloads a shipped engine's pinned weights (whisper's models) itself, so it no longer leaves whisper out with no way forward; a lone weights file is preselected, and llama's note says where a GGUF comes from.
 - The Starter lists local engines first, marks each agent CLI as sending prompts to its vendor, and has a keep-everything-local choice; it also opens over the untouched config first start writes, so a local-only user can replace it.
 - Both units create `~/.local/share/engined-models` before their sandbox is built, so a download on a fresh account is no longer refused as a read-only path; a download that throws now says why.

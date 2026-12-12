@@ -7,7 +7,7 @@ case "$1" in
 esac
 
 if [ -n "$upgrade" ]; then
-  echo '==> Restart them as each user running them: systemctl --user restart engined.service engined-configsvc.service'
+  echo '==> Restart them as each user running them: systemctl --user daemon-reload && systemctl --user restart engined.service engined-configsvc.service'
   exit 0
 fi
 

@@ -19,5 +19,5 @@ MSG
 }
 
 post_upgrade() {
-  echo '==> Restart them as each user running them: systemctl --user restart engined.service engined-configsvc.service'
+  echo '==> Restart them as each user running them: systemctl --user daemon-reload && systemctl --user restart engined.service engined-configsvc.service'
 }
