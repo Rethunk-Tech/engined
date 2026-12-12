@@ -7,6 +7,8 @@ import { configHome, dataHome, installDir, stateDir } from './paths.ts'
 
 const script = join(import.meta.dir, '..', 'scripts', 'install.sh')
 const XDG = 'XDG_DATA_HOME'
+// install.sh is the Linux systemd installer; it is not run on Windows.
+const WIN32 = process.platform === 'win32'
 
 /**
  * install.sh's own answer: the script is sourced, so this is the resolution a
@@ -62,7 +64,7 @@ function fromPathsModule(xdgData: string | undefined): string[] {
   }
 }
 
-test.each([
+test.skipIf(WIN32).each([
   ['unset', undefined],
   ['set', '/tmp/engined-xdg-data'],
   ['relative, so ignored', 'relative/xdg-data'],
@@ -90,7 +92,7 @@ test.each([
   }
 })
 
-test('install.sh refuses a resolution too shallow to install into', async () => {
+test.skipIf(WIN32)('install.sh refuses a resolution too shallow to install into', async () => {
   const { code, err } = await runInstallScript('/')
   expect(code).toBe(1)
   expect(err).toContain('too shallow to install into')
