@@ -71,6 +71,11 @@ ReadWritePaths=-%h/.cursor
 # sandbox, before the namespace for ExecStart is built.
 ExecStartPre=+mkdir -p %h/.local/share/engined-models
 ReadWritePaths=-%h/.local/share/engined-models
+# The Engines page's "Run it" runs `docker build`, and buildx records its
+# builder's last activity under ~/.docker; read-only, every build fails EROFS.
+# Same mkdir as above, since a fresh account has no ~/.docker yet.
+ExecStartPre=+mkdir -p %h/.docker
+ReadWritePaths=-%h/.docker
 ProtectHome=read-only
 NoNewPrivileges=yes
 PrivateTmp=yes

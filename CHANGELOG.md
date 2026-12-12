@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Engines page's "Run it" image build no longer fails with a read-only `~/.docker` inside the door's service.
 - A config saved from the Starter keeps `[configsvc] enable = true`, so the config UI starts again after a reboot.
 - The Starter no longer writes a piper voice (or any tts or comfy file) as two routes, which made the config refuse to load.
 - The Starter marks an agent CLI it did not find on this account and leaves it out, instead of writing an engine every call refuses.
