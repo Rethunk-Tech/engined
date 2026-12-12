@@ -522,9 +522,9 @@ comfy-kitchen==0.2.43 \
     --hash=sha256:9c5862ff2048f388fee11f5a92f12357afabc6ba95c8d4b77e94b9bef4cb6e37 \
     --hash=sha256:fb75d24fe86c2feba61b1a4cf5e3595da9f44ea74c5562d002a99c1b4ae9a58d
     # via -r requirements.in
-comfyui-frontend-package==1.61.18 \
-    --hash=sha256:4248de7d3912e861f62d7597fda6ebb3b7c8f1335ea1356e4bc918ba1fe12f57 \
-    --hash=sha256:690e9f7ce693614243ec22ebd17492d49a68adb3105d2dcba2653079a074cad1
+comfyui-frontend-package==1.61.19 \
+    --hash=sha256:00af852cb77c70ee57ea81de1c1a884559c3dace0ce319a6658c5e11ef086e8e \
+    --hash=sha256:4686805a161efaba91c4be4f6e9125ea2c6535157e045b611427c9366eab92fe
     # via -r requirements.in
 einops==0.8.2 \
     --hash=sha256:54058201ac7087911181bfec4af6091bb59380360f069276601256a76af08193 \
@@ -532,9 +532,9 @@ einops==0.8.2 \
     # via
     #   -r requirements.in
     #   spandrel
-filelock==4.5.0 \
-    --hash=sha256:1b2ac1aef79147ee7493314a3e2699cf5d84987f18880b3fd6454fbd16c65a7b \
-    --hash=sha256:a8ddb01559ffd4c9c946fca85ab44e6f02510d6274b95a6a6c465644b953fa36
+filelock==4.5.1 \
+    --hash=sha256:12898bdcbcf55f9e8aaca891edb9d8005cec14e6526e5f8e76d35046e168d405 \
+    --hash=sha256:45cc800b5371a30a688357e39462584ea36dfacc1409aa6e9fc384de395922aa
     # via
     #   -r requirements.in
     #   huggingface-hub
@@ -2145,9 +2145,9 @@ tqdm==4.70.1 \
 trampoline==0.1.2 \
     --hash=sha256:36cc9a4ff9811843d177fc0e0740efbd7da39eadfe6e50c9e2937cbc06d899d9
     # via torchsde
-transformers==5.27.0 \
-    --hash=sha256:ce1887eb0c67d2d2a9fb7638c3f979a4b0619845ac9343a88a0c3bf7068d3b84 \
-    --hash=sha256:e01dad916e1ac27a24b7d2c3559baf41ed43bfa47541d414fb58fabbe14243dc
+transformers==5.27.1 \
+    --hash=sha256:856be8089a0902c0f5e4fdeadd1b45ce214d91b1a4ade4fb7ad99d262e4e0c4f \
+    --hash=sha256:fa82934c056b7cbec8f5db14b2a9ed6ea80ca9e61594f35e434ce208ed5f3ca8
     # via -r requirements.in
 truststore==0.10.5 \
     --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \
