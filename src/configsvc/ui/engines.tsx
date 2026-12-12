@@ -325,7 +325,8 @@ function EngineCard(props: { d: Doc; engine: Table; index: number; initialPanel?
       !(engine.disable === true || liveEngines.value[id]?.disabled) ? (
         <p className="muted small-text">
           {copy.FIX}
-          <code>{liveEngines.value[id]?.fix}</code>
+          <code>{liveEngines.value[id]?.fix}</code>{' '}
+          <CopyButton text={liveEngines.value[id]?.fix ?? ''} />
         </p>
       ) : null}
       <div className="group">
