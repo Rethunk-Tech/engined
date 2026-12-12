@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, win32 } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import {
   AGENTIC_FLOOR,
   CLAUDE_EFFORT_FLAG,
@@ -505,7 +505,10 @@ export function cursorInstallFor(
       exe: 'cursor-agent.exe',
     }
   }
-  return { versionsDir: join(home, '.local/share/cursor-agent/versions'), exe: 'cursor-agent' }
+  return {
+    versionsDir: posix.join(home, '.local/share/cursor-agent/versions'),
+    exe: 'cursor-agent',
+  }
 }
 
 const cursorInstall = (): { versionsDir: string; exe: string } =>
