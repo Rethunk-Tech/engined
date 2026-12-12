@@ -6,6 +6,7 @@ import {
   type AgentDeps,
   type ChatMessage,
   type ChatReply,
+  type CursorAgentServer,
   serveCursorAgent,
 } from './cursorAgent.ts'
 import {
@@ -36,6 +37,23 @@ async function freePort(): Promise<number> {
   return addr.port
 }
 
+const BIND_ATTEMPTS = 5
+
+/** A parallel test file can take the port between `freePort` and this bind; try another rather than let the server exit the worker. */
+async function serveOnFreePort(deps: AgentDeps): Promise<CursorAgentServer> {
+  for (let attempt = 0; attempt < BIND_ATTEMPTS; attempt++) {
+    let refused = (): void => undefined
+    const bindFailed = new Promise<false>((resolve) => {
+      refused = () => resolve(false)
+    })
+    const server = serveCursorAgent(await freePort(), { ...deps, onBindError: refused })
+    if (await Promise.race([server.listening.then(() => true), bindFailed])) {
+      return server
+    }
+  }
+  throw new Error(`no free port after ${BIND_ATTEMPTS} attempts`)
+}
+
 /** `AgentClientMessage` carrying the user's prompt, wrapped as `userText` unwraps it. */
 function promptFrame(text: string): Uint8Array {
   const inner = message(stringField(1, text))
@@ -53,10 +71,8 @@ interface Seen {
 
 /** Drive one Run stream: send the prompt, answer every exec request with a read result, collect what comes back. */
 async function runStream(deps: AgentDeps): Promise<Seen> {
-  const port = await freePort()
-  const server = serveCursorAgent(port, deps)
-  await server.listening
-  const client = http2.connect(`http://127.0.0.1:${port}`)
+  const server = await serveOnFreePort(deps)
+  const client = http2.connect(`http://127.0.0.1:${server.port}`)
   try {
     return await new Promise<Seen>((settle, fail) => {
       const timer = setTimeout(() => fail(new Error('stream never ended')), 10_000)
@@ -176,9 +192,8 @@ test('three consecutive completion failures end the turn with the route error', 
 })
 
 test('a Run stream carrying an Origin or a cross-site Sec-Fetch-Site is refused with 403 and never completes', async () => {
-  const port = await freePort()
   let completions = 0
-  const server = serveCursorAgent(port, {
+  const server = await serveOnFreePort({
     complete: () => {
       completions += 1
       return Promise.resolve({
@@ -188,8 +203,7 @@ test('a Run stream carrying an Origin or a cross-site Sec-Fetch-Site is refused 
       })
     },
   })
-  await server.listening
-  const client = http2.connect(`http://127.0.0.1:${port}`)
+  const client = http2.connect(`http://127.0.0.1:${server.port}`)
   const statusFor = (extra: Record<string, string>) =>
     new Promise<number>((resolve, fail) => {
       const stream = client.request({
