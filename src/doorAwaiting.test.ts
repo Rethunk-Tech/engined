@@ -24,7 +24,7 @@ test('a door with no config answers 503 with config_error until a reload loads a
   const door = awaitingDoor(path)
   const refused = await door.fetch(get('/openai/v1/models'))
   expect(refused.status).toBe(503)
-  expect(errorMessageOf(await refused.json())).toContain('cannot read config')
+  expect(errorMessageOf(await refused.json())).toContain('engined --configsvc-url')
   const listing = await (await door.fetch(get('/engined/v1/engines'))).json()
   expect((listing as { config_error: string }).config_error).toContain('cannot read config')
 

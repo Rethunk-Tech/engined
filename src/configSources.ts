@@ -91,7 +91,13 @@ function readConfigTable(file: string): { raw: Record<string, unknown>; text: st
   try {
     text = readFileSync(file, 'utf8')
   } catch (err) {
-    throw new ParseError(`${file}: cannot read config`, { cause: err })
+    const absent = isRecord(err) && err.code === 'ENOENT'
+    throw new ParseError(
+      absent
+        ? `${file}: cannot read config: there is no config yet; open the config UI (engined --configsvc-url prints its address) to make one`
+        : `${file}: cannot read config`,
+      { cause: err },
+    )
   }
 
   let raw: unknown
