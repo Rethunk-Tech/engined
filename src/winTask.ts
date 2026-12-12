@@ -35,7 +35,7 @@ export function elevateScript(exe: string, verb: 'add' | 'remove'): string {
   ].join('; ')
 }
 
-export const LOOPBACK_DECLINED = (verb: 'add' | 'remove'): string =>
+const LOOPBACK_DECLINED = (verb: 'add' | 'remove'): string =>
   verb === 'add'
     ? 'the loopback exemption was not added (administrator prompt declined or failed): agents redirected to engined on 127.0.0.1 will fail until "engined install" is run again and accepted'
     : 'the loopback exemption was not removed (administrator prompt declined or failed): run "engined uninstall" again, or "CheckNetIsolation LoopbackExempt -d" for the engined.* containers'
