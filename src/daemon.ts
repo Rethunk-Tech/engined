@@ -7,6 +7,7 @@ import { awaitingConfig, bestEffortListenPort } from './configAwaiting.ts'
 import { configFilesSha256 } from './configSources.ts'
 import { watchConfig } from './configWatch.ts'
 import { type CursorAgentServer, serveCursorAgent } from './cursorAgent.ts'
+import { cursorAuthEnv } from './cursorAuth.ts'
 import { completeLocally } from './cursorChat.ts'
 import type { Door, DoorOptions } from './doorContext.ts'
 import { FatalError } from './errors/fatal.ts'
@@ -39,6 +40,11 @@ function buildDoor(
     bunx,
     agenticProbeRunner: buildAgenticProbeRunner(bunx, {
       windowsSandbox: () => loadConfig().windows_sandbox,
+      extraEnv: async (agent) => {
+        const ref = agent === 'cursor' ? loadConfig().cursor_secret : undefined
+        const auth = ref === undefined ? undefined : await cursorAuthEnv(ref)
+        return auth?.ok ? auth.env : undefined
+      },
     }),
   }
   try {

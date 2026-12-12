@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `cursor_secret` names a keyring item holding a Cursor API key. With it, cursor (and Grok) launches, their read-only check and model discovery sign in with a one-hour token engined mints from the key, so a box with no interactive CLI login still serves cursor. The key itself never reaches the agent.
 - The config UI unit no longer fails with `226/NAMESPACE` on a fresh account: systemd now creates `~/.config/engined` and the state directory before starting it.
 - engined restarts when a reload signal arrives before it has finished starting, instead of staying stopped.
 - cursor is found as `cursor-agent` on PATH or in its versions directory, never as a bare `agent`. Grok, the renamed Cursor CLI, is found at `~/.grok/bin/agent-host` (or under `$GROK_HOME`) when `cursor-agent` is not on PATH, so it serves as the `cursor` engine. Its login under `~/.grok` is copied into the sandbox alongside Cursor's.

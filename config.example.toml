@@ -489,6 +489,11 @@ wire_model = "@/llama/ornith"
 # every launch uses this box's own logged-in Cursor account and sends its
 # prompt to Cursor's cloud, the same posture as claude, elevenlabs and
 # openai above, and disabled for the same reason.
+# With no CLI login on this box (a headless one, say), a Cursor API key in the
+# keyring signs cursor in instead: each launch gets a one-hour token minted
+# from it as CURSOR_AUTH_TOKEN, and the key never reaches the agent. Store it:
+#   secret-tool store --label='engined cursor' service engined name cursor username api-key
+# cursor_secret = { service = "cursor", username = "api-key" }
 [[engine]]
 id = "cursor"
 disable = true

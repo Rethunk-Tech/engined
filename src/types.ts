@@ -257,6 +257,12 @@ export interface Upstream {
 }
 
 /** Where engined posts what normal use of a fingerprinted upstream already showed. */
+/** A keyring item by name: `secret-tool` attributes under engined's own service. */
+export interface KeyringItemRef {
+  service: string
+  username: string
+}
+
 export interface PotluckCallback {
   url: string
   secret: { service: string; username: string }
@@ -445,6 +451,8 @@ export interface Config {
   allowed_hosts: string[]
   /** Absent unless this install reports donated-upstream liveness back to potluck. */
   potluck?: PotluckCallback
+  /** Keyring item holding a Cursor API key; launches get a short-lived token minted from it, never the key. */
+  cursor_secret?: KeyringItemRef
   configsvc: ConfigsvcSettings
   /** Set by `loadConfig`: `configTextSha256` of the files this config was parsed from. */
   source_sha256?: string

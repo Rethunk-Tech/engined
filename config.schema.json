@@ -114,6 +114,10 @@
       "$ref": "#/$defs/potluck",
       "description": "Where a donated upstream’s liveness is reported."
     },
+    "cursor_secret": {
+      "$ref": "#/$defs/callback_secret",
+      "description": "Keyring item holding a Cursor API key; each cursor launch gets a short-lived login token minted from it, never the key."
+    },
     "configsvc": {
       "$ref": "#/$defs/configsvc",
       "description": "The config web UI’s listener and login; engined only validates it."

@@ -314,6 +314,10 @@ const TOP_FIELDS: Fields = {
   route: tables('Pairings of an engine with an upstream and, where one applies, a model.', 'route'),
   chain: tables('Ordered failover lists of routes.', 'chain'),
   potluck: ref('Where a donated upstream’s liveness is reported.', 'potluck'),
+  cursor_secret: ref(
+    'Keyring item holding a Cursor API key; each cursor launch gets a short-lived login token minted from it, never the key.',
+    'callback_secret',
+  ),
   configsvc: ref('The config web UI’s listener and login; engined only validates it.', 'configsvc'),
 }
 

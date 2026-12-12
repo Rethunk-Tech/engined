@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { CAPABILITY_FIELDS, DEFAULT_INVENTORY_REFRESH_SECONDS } from './configKeys.ts'
+import { cursorAuthEnv } from './cursorAuth.ts'
 import {
   CLAUDE_ENGINE_ID,
   DEFAULT_FETCH_TIMEOUT_MS,
@@ -28,7 +29,13 @@ import {
   MS_PER_SECOND,
   parseRecord,
 } from './records.ts'
-import type { Config, EngineEntry, ModelCapabilities, ResolvedRoute } from './types.ts'
+import type {
+  Config,
+  EngineEntry,
+  KeyringItemRef,
+  ModelCapabilities,
+  ResolvedRoute,
+} from './types.ts'
 
 const CACHE_VERSION = 1
 
@@ -114,6 +121,7 @@ export class ModelDiscovery {
   private readonly inFlight = new Set<string>()
   private applied: { config: Config; generation: number; view: Config } | undefined
   private readonly opts: DiscoveryOptions
+  private cursorSecret: KeyringItemRef | undefined
 
   constructor(opts: DiscoveryOptions = {}) {
     this.opts = opts
@@ -122,6 +130,7 @@ export class ModelDiscovery {
   /** Loads each served engine's cached list, then refreshes it now and every `model_refresh_seconds`. Does not wait for the provider. */
   start(config: Config): void {
     this.stop()
+    this.cursorSecret = config.cursor_secret
     for (const engine of this.served(config)) {
       this.loadCache(engine.id)
       const seconds = engine.model_refresh_seconds ?? DEFAULT_INVENTORY_REFRESH_SECONDS
@@ -143,7 +152,18 @@ export class ModelDiscovery {
 
   /** Asks the provider once. A failure keeps the previous list; either way one info line says what happened. */
   async refresh(engineId: string): Promise<void> {
-    const source = SOURCES[engineId]?.(this.opts)
+    const ref = this.cursorSecret
+    const source = SOURCES[engineId]?.(
+      ref === undefined
+        ? this.opts
+        : {
+            ...this.opts,
+            cursorEnv: async () => {
+              const auth = await cursorAuthEnv(ref)
+              return auth.ok ? auth.env : undefined
+            },
+          },
+    )
     if (source === undefined) {
       return
     }

@@ -14,7 +14,7 @@ import {
 import { isBridgeHost, isLoopbackHost } from './configsvcHost.ts'
 import { ParseError } from './errors/parse.ts'
 import { isRecord } from './records.ts'
-import type { ConfigsvcSettings, PotluckCallback } from './types.ts'
+import type { ConfigsvcSettings, KeyringItemRef, PotluckCallback } from './types.ts'
 
 const FINGERPRINT = /^[0-9a-f]{64}$/
 
@@ -55,6 +55,22 @@ export function parsePotluckCallback(
         service: requireString(secret.service, 'config "potluck.callback_secret.service"', file),
         username: requireString(secret.username, 'config "potluck.callback_secret.username"', file),
       },
+    },
+  }
+}
+
+export function parseCursorSecret(
+  raw: Record<string, unknown>,
+  file: string,
+): { cursor_secret: KeyringItemRef } | undefined {
+  if (raw.cursor_secret === undefined) {
+    return
+  }
+  const ref = requireTable(raw.cursor_secret, 'config "cursor_secret"', CALLBACK_SECRET_KEYS, file)
+  return {
+    cursor_secret: {
+      service: requireString(ref.service, 'config "cursor_secret.service"', file),
+      username: requireString(ref.username, 'config "cursor_secret.username"', file),
     },
   }
 }

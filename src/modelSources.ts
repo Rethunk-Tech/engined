@@ -41,6 +41,8 @@ export interface DiscoveryOptions {
   fetch?: HttpClient
   /** Runs `cursor-agent --list-models`; defaults to the resolved cursor binary. */
   cursorExec?: Exec
+  /** Extra env for that default run: the login token `cursor_secret` mints. */
+  cursorEnv?: () => Promise<Record<string, string> | undefined>
   env?: Record<string, string | undefined>
   /** Directory holding `.credentials.json`; defaults to `$CLAUDE_CONFIG_DIR` or `~/.claude`. */
   claudeDir?: string
@@ -183,7 +185,11 @@ function cursorSource(opts: DiscoveryOptions): ModelSource {
   return async () => {
     const exec =
       opts.cursorExec ??
-      binExec(resolveCursorBinary(), opts.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS)
+      binExec(
+        resolveCursorBinary(),
+        opts.fetchTimeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS,
+        await opts.cursorEnv?.(),
+      )
     const result = await exec(['--list-models'])
     if (result.exitCode !== 0) {
       throw new Error(`cursor --list-models exited ${result.exitCode}: ${result.stderr.trim()}`)

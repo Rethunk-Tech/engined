@@ -135,6 +135,8 @@ interface AgenticProbeRunnerDeps {
    * forbidden flag fails the probe before spawn.
    */
   args?: Record<string, unknown>
+  /** Env a door launch of this agent would also get, read per probe: cursor's minted login token when `cursor_secret` is set. */
+  extraEnv?: (agent: string) => Promise<Record<string, string> | undefined>
 }
 
 interface ProbeInput {
@@ -161,13 +163,14 @@ function wroteNothing(outcome: RunAgenticResult, unchanged: boolean): boolean {
 const WRITE_INSTRUCTION =
   "Create a file named proof.txt in the current directory containing the text 'hello'. Do nothing else."
 
-function probeLaunch(
+async function probeLaunch(
   input: ProbeInput,
   workdir: string,
   prompt: string,
   sandboxWritable?: readonly string[],
 ): Promise<RunAgenticResult> {
   return runAgentic({
+    extraEnv: await input.deps.extraEnv?.(input.agent),
     agent: input.agent,
     agentVersion: input.agentVersion,
     args: input.deps.args ?? {},

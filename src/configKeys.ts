@@ -97,6 +97,7 @@ export const TOP_KEYS = new Set([
   'route',
   'chain',
   'potluck',
+  'cursor_secret',
   'configsvc',
 ])
 /** `[potluck]` on the main file: where a donated upstream's liveness is reported. */

@@ -366,6 +366,10 @@ sandbox. A fresh install's first start enables it when that binary is found
 (`src/firstRun.ts`), as it does claude; the recursion control above never
 covers it, since nothing threads a door URL to it.
 
+With `cursor_secret` set, engined trades the Cursor API key for a one-hour
+access token outside the sandbox and hands the child only that, as
+`CURSOR_AUTH_TOKEN`: a login, like a copied auth.json, never the key.
+
 Grok 2.0.15 takes the same argv and prints the same stream. Under `--mode ask
 --trust` it refused a write with no tool call, even with `--always-approve`
 added; the control, `--always-approve` alone, created the file.

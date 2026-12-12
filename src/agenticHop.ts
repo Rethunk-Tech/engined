@@ -17,6 +17,7 @@ import {
   unhonourableFields,
 } from './agenticRequest.ts'
 import type { HopResult } from './chain.ts'
+import { cursorAuthEnv } from './cursorAuth.ts'
 import type { DoorContext } from './doorContext.ts'
 import {
   jsonErrorBody,
@@ -433,7 +434,15 @@ export async function execAgentic(
     if (!('agent' in spec)) {
       return spec
     }
-    const extraEnv = redirect.env ?? ambientAgentEnv(spec.agent, modelSeg, route)
+    const ambientEnv = redirect.env ?? ambientAgentEnv(spec.agent, modelSeg, route)
+    const cursorAuth =
+      spec.agent === 'cursor' && config.cursor_secret !== undefined
+        ? await cursorAuthEnv(config.cursor_secret)
+        : undefined
+    if (cursorAuth?.ok === false) {
+      return hopError(STATUS_UNAVAILABLE, cursorAuth.failure)
+    }
+    const extraEnv = cursorAuth?.ok ? { ...ambientEnv, ...cursorAuth.env } : ambientEnv
     const workdir = typeof req.rawBody.workdir === 'string' ? req.rawBody.workdir : undefined
     const effort = claudeEffort(spec.agent, req.rawBody, route?.reasoning)
     if (typeof effort === 'object') {

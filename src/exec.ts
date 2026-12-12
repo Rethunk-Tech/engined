@@ -4,6 +4,8 @@
  * rather than throwing, because every caller here treats "did not run" and
  * "ran and failed" the same way.
  */
+import { ambientEnv } from './env.ts'
+
 export interface ExecResult {
   stdout: string
   stderr: string
@@ -24,11 +26,16 @@ const EXEC_TIMEOUT_MS = 120_000
 export const EXIT_TIMED_OUT = 124
 
 /** The collector bound to one binary, which is the only thing that varies between callers. */
-export function binExec(bin: string, timeoutMs: number = EXEC_TIMEOUT_MS): Exec {
+export function binExec(
+  bin: string,
+  timeoutMs: number = EXEC_TIMEOUT_MS,
+  extraEnv?: Record<string, string>,
+): Exec {
   return async (args, stdin) => {
     let proc: Bun.Subprocess<Blob | 'ignore', 'pipe', 'pipe'>
     try {
       proc = Bun.spawn([bin, ...args], {
+        env: extraEnv === undefined ? undefined : { ...ambientEnv, ...extraEnv },
         stdin: stdin === undefined ? 'ignore' : new Blob([stdin]),
         stdout: 'pipe',
         stderr: 'pipe',

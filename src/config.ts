@@ -46,6 +46,7 @@ import {
 import { collectEntries, configTextSha256, inEntry, readConfigSources } from './configSources.ts'
 import {
   parseConfigsvc,
+  parseCursorSecret,
   parsePotluckCallback,
   parseUpstreamHeaders,
   readFingerprint,
@@ -510,6 +511,7 @@ function parseTopLevelSettings(
       optionalStringArray(raw.allowed_hosts, 'config "allowed_hosts"', file) ?? []
     ).map((h) => h.trim().toLowerCase()),
     ...parsePotluckCallback(raw, file),
+    ...parseCursorSecret(raw, file),
     configsvc: parseConfigsvc(raw, { listen: listenPort, cursor: cursorPort }, file),
   }
 }
