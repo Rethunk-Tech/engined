@@ -308,7 +308,7 @@ posixTest('copies a login into the launch home 0600, and an absent one is no err
   mkdirSync(join(operator, '.claude'))
   writeFileSync(join(operator, '.claude', '.credentials.json'), '{"canary":1}', { mode: 0o644 })
   const logins = [...(agentCli('claude')?.logins ?? []), ...(agentCli('cursor')?.logins ?? [])]
-  expect(logins).toHaveLength(2)
+  expect(logins).toHaveLength(4)
 
   copyLogins(launch, logins, operator)
 

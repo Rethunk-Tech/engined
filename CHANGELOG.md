@@ -4,7 +4,7 @@
 
 - The config UI unit no longer fails with `226/NAMESPACE` on a fresh account: systemd now creates `~/.config/engined` and the state directory before starting it.
 - engined restarts when a reload signal arrives before it has finished starting, instead of staying stopped.
-- cursor is found as `cursor-agent` on PATH or in its versions directory, never as a bare `agent`. Grok, the renamed Cursor CLI, is found at `~/.grok/bin/agent-host` (or under `$GROK_HOME`) when `cursor-agent` is not on PATH, so it serves as the `cursor` engine.
+- cursor is found as `cursor-agent` on PATH or in its versions directory, never as a bare `agent`. Grok, the renamed Cursor CLI, is found at `~/.grok/bin/agent-host` (or under `$GROK_HOME`) when `cursor-agent` is not on PATH, so it serves as the `cursor` engine. Its login under `~/.grok` is copied into the sandbox alongside Cursor's.
 - A fresh install with no `config.toml` now enables the `claude` and `cursor` CLIs it finds, pinned at their installed versions, with the config UI left on. `install.sh` starts engined even before a config exists.
 - The config UI's Starter page pins the installed claude or cursor version, so the engines it adds answer instead of being refused for a missing `agent_version`. It also proposes cursor by default now.
 

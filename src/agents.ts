@@ -519,7 +519,15 @@ const AGENTS: Record<string, AgentCli> = {
     id: 'cursor',
     // cursor reads `$XDG_CONFIG_HOME/cursor/auth.json`, and `sandboxEnv`
     // puts XDG_CONFIG_HOME at `config` under the launch home.
-    logins: [{ from: '.config/cursor/auth.json', to: 'config/cursor/auth.json' }],
+    // Grok, the renamed CLI, signs in under $GROK_HOME (~/.grok), not cursor's config dir.
+    logins: [
+      { from: '.config/cursor/auth.json', to: 'config/cursor/auth.json' },
+      { from: '.grok/auth.json', to: '.grok/auth.json' },
+      {
+        from: '.grok/auth-xai-subscription-token.json',
+        to: '.grok/auth-xai-subscription-token.json',
+      },
+    ],
     resolveBinary: resolveCursorBinary,
     // OpenRouter's own dedicated `/api/v1/cursor` endpoint describes itself
     // as normalizing cursor's own request shape "into the standard OpenAI
