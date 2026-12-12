@@ -28,7 +28,7 @@ test('a binary beside engines/ is its own install tree, through a symlink too', 
 
 test('a deb/rpm binary finds ../lib/engined', () => {
   const t = tree('lib')
-  expect(bundledInstallDir(t.exe)?.endsWith('/usr/lib/engined')).toBe(true)
+  expect(bundledInstallDir(t.exe)?.endsWith(join('usr', 'lib', 'engined'))).toBe(true)
   rmSync(t.root, { recursive: true })
 })
 

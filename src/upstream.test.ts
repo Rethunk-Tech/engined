@@ -129,7 +129,9 @@ test('a missing keyring entry is a 503 carrying the runnable secret-tool fix', a
     return
   }
   expect(resolution.status).toBe(503)
-  expect(resolution.error).toContain('secret-tool store')
+  expect(resolution.error).toContain(
+    process.platform === 'win32' ? 'config UI' : 'secret-tool store',
+  )
 })
 
 interface RecordedForm {

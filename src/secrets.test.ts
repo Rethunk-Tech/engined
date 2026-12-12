@@ -46,7 +46,7 @@ describe('resolveSecret', () => {
       throw new Error('unreachable: the test expects !outcome.ok')
     }
     expect(outcome.reason).toBe('missing')
-    expect(outcome.fix).toContain('secret-tool store')
+    expect(outcome.fix).toContain(process.platform === 'win32' ? 'config UI' : 'secret-tool store')
   })
 
   test('locked keyring returns reason locked without a store command', async () => {
