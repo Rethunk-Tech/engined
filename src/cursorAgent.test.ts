@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { createServer } from 'node:net'
 import { gzipSync } from 'node:zlib'
 import { framer } from './connectFramer.ts'
-import { serveCursorAgent } from './cursorAgent.ts'
+import { loopbackHeld, serveCursorAgent } from './cursorAgent.ts'
 import { execOutcome, execRequest } from './cursorExec.ts'
 import {
   bytesField,
@@ -138,4 +138,23 @@ test('a Cursor bind failure is reported like the door port-in-use path', async (
       blocker.close(() => resolve())
     })
   }
+})
+
+test('loopbackHeld sees a loopback-only listener a wildcard bind would not refuse on Windows', async () => {
+  const holder = createServer()
+  await new Promise<void>((resolve) => {
+    holder.listen(0, '127.0.0.1', () => resolve())
+  })
+  const addr = holder.address()
+  if (addr === null || typeof addr === 'string') {
+    throw new Error('expected a TCP address')
+  }
+  try {
+    expect(await loopbackHeld(addr.port)).toBe(true)
+  } finally {
+    await new Promise<void>((resolve) => {
+      holder.close(() => resolve())
+    })
+  }
+  expect(await loopbackHeld(addr.port)).toBe(false)
 })

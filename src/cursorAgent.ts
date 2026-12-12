@@ -11,6 +11,7 @@
  */
 
 import http2, { type ServerHttp2Stream } from 'node:http2'
+import net from 'node:net'
 import process from 'node:process'
 import { framer } from './connectFramer.ts'
 import { execOutcome, execRequest, toolCallMessage } from './cursorExec.ts'
@@ -414,6 +415,23 @@ async function runTurn(turn: Turn, prompt: string): Promise<void> {
   send(envelope(textDelta('engined: tool-call budget for this turn is exhausted.')))
 }
 
+/**
+ * True when something already accepts connections on 127.0.0.1:port, where the
+ * Cursor CLI dials. Windows binds without SO_EXCLUSIVEADDRUSE, so a wildcard
+ * bind succeeds beside a loopback listener (and the reverse) instead of
+ * failing EADDRINUSE, and the more specific socket then takes the traffic.
+ */
+export function loopbackHeld(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port })
+    socket.once('connect', () => {
+      socket.destroy()
+      resolve(true)
+    })
+    socket.once('error', () => resolve(false))
+  })
+}
+
 export interface CursorAgentServer {
   stop: () => void
   port: number
@@ -489,7 +507,7 @@ export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServ
       process.stderr.write(`cursor stream error: ${err.message}\n`)
     })
   })
-  server.on('error', (err: Error) => {
+  const failBind = (err: Error): void => {
     const detail = errMessage(err)
     if (deps.onBindError !== undefined) {
       deps.onBindError(detail)
@@ -497,7 +515,18 @@ export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServ
     }
     process.stderr.write(`port ${port} already in use: ${detail}\n`)
     process.exit(FatalError.EXIT_CODE)
-  })
-  server.listen(port)
+  }
+  server.on('error', failBind)
+  if (process.platform === 'win32') {
+    loopbackHeld(port).then((held) => {
+      if (held) {
+        failBind(new Error(`listen EADDRINUSE: address already in use 127.0.0.1:${port}`))
+        return
+      }
+      server.listen(port)
+    }, failBind)
+  } else {
+    server.listen(port)
+  }
   return { stop: () => server.close(), port }
 }
