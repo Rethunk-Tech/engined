@@ -1084,64 +1084,67 @@ describe('the keyless upstream route', () => {
       absent: 'x-api-key',
     },
   ]) {
-    test(`${shape.name}: the child's call reaches the upstream with the real key in the configured header, the placeholder nowhere, and the SSE streamed back unbuffered`, async () => {
-      clearVerifiedVersion('claude')
-      const fake = fakeAnthropicUpstream()
-      const cfg = config({
-        engines: [claudeEngine()],
-        upstreams: [{ ...shape.upstream, base_url: fake.baseUrl }],
-        routes: [route({ engine: 'claude', upstream: shape.upstream.id, model: 'kimi-k3' })],
-      })
-      let streamed = ''
-      let firstEvent = ''
-      let status = 0
-      let contentType: string | null = null
-      let childBaseUrl = ''
-      const spawn: AgenticSpawn = async (_argv, opts) => {
-        expectKeylessEnv(opts.env, shape.secret)
-        childBaseUrl = opts.env.ANTHROPIC_BASE_URL ?? ''
-        const res = await door.fetch(messagesRequest(childBaseUrl))
-        status = res.status
-        contentType = res.headers.get('content-type')
-        const reader = res.body?.getReader()
-        if (reader === undefined) {
-          throw new Error('expected a streamed body')
+    posixTest(
+      `${shape.name}: the child's call reaches the upstream with the real key in the configured header, the placeholder nowhere, and the SSE streamed back unbuffered`,
+      async () => {
+        clearVerifiedVersion('claude')
+        const fake = fakeAnthropicUpstream()
+        const cfg = config({
+          engines: [claudeEngine()],
+          upstreams: [{ ...shape.upstream, base_url: fake.baseUrl }],
+          routes: [route({ engine: 'claude', upstream: shape.upstream.id, model: 'kimi-k3' })],
+        })
+        let streamed = ''
+        let firstEvent = ''
+        let status = 0
+        let contentType: string | null = null
+        let childBaseUrl = ''
+        const spawn: AgenticSpawn = async (_argv, opts) => {
+          expectKeylessEnv(opts.env, shape.secret)
+          childBaseUrl = opts.env.ANTHROPIC_BASE_URL ?? ''
+          const res = await door.fetch(messagesRequest(childBaseUrl))
+          status = res.status
+          contentType = res.headers.get('content-type')
+          const reader = res.body?.getReader()
+          if (reader === undefined) {
+            throw new Error('expected a streamed body')
+          }
+          firstEvent = await readAtLeast(reader, ANTHROPIC_SSE_EVENTS[0]?.length ?? 0)
+          fake.release()
+          streamed = firstEvent + (await readAtLeast(reader, Number.POSITIVE_INFINITY))
+          return KIMI_ANSWER
         }
-        firstEvent = await readAtLeast(reader, ANTHROPIC_SSE_EVENTS[0]?.length ?? 0)
-        fake.release()
-        streamed = firstEvent + (await readAtLeast(reader, Number.POSITIVE_INFINITY))
-        return KIMI_ANSWER
-      }
-      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, shape.secret)
-      try {
-        const res = await door.fetch(kimiChatRequest())
-        expect(res.status).toBe(200)
-      } finally {
-        fake.release()
-        fake.server.stop(true)
-      }
+        const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, shape.secret)
+        try {
+          const res = await door.fetch(kimiChatRequest())
+          expect(res.status).toBe(200)
+        } finally {
+          fake.release()
+          fake.server.stop(true)
+        }
 
-      expect(status).toBe(200)
-      expect(contentType ?? '').toContain('text/event-stream')
-      expect(firstEvent).toBe(ANTHROPIC_SSE_EVENTS[0] ?? '')
-      expect(streamed).toBe(ANTHROPIC_SSE_EVENTS.join(''))
+        expect(status).toBe(200)
+        expect(contentType ?? '').toContain('text/event-stream')
+        expect(firstEvent).toBe(ANTHROPIC_SSE_EVENTS[0] ?? '')
+        expect(streamed).toBe(ANTHROPIC_SSE_EVENTS.join(''))
 
-      expect(fake.seen).toHaveLength(1)
-      const [seen] = fake.seen
-      expect(seen?.pathAndQuery).toBe('/coding/v1/messages?beta=true')
-      expect(seen?.body).toBe(ANTHROPIC_SSE_REQUEST)
-      const headers = seen?.headers ?? {}
-      const [header = '', value] = shape.sent
-      expect(headers[header]).toBe(value)
-      expect(shape.absent in headers).toBe(false)
-      expect(Object.values(headers).some((v) => v.includes(KEYLESS_PLACEHOLDER))).toBe(false)
+        expect(fake.seen).toHaveLength(1)
+        const [seen] = fake.seen
+        expect(seen?.pathAndQuery).toBe('/coding/v1/messages?beta=true')
+        expect(seen?.body).toBe(ANTHROPIC_SSE_REQUEST)
+        const headers = seen?.headers ?? {}
+        const [header = '', value] = shape.sent
+        expect(headers[header]).toBe(value)
+        expect(shape.absent in headers).toBe(false)
+        expect(Object.values(headers).some((v) => v.includes(KEYLESS_PLACEHOLDER))).toBe(false)
 
-      // The launch has returned, so its route is gone with its nonce.
-      const stale = await door.fetch(messagesRequest(childBaseUrl))
-      expect(stale.status).toBe(403)
-      expect(JSON.stringify(await stale.json())).toContain('expired')
-      clearVerifiedVersion('claude')
-    })
+        // The launch has returned, so its route is gone with its nonce.
+        const stale = await door.fetch(messagesRequest(childBaseUrl))
+        expect(stale.status).toBe(403)
+        expect(JSON.stringify(await stale.json())).toContain('expired')
+        clearVerifiedVersion('claude')
+      },
+    )
   }
 
   test("the round-trip probe's live nonce, which maps to no upstream, is refused on the upstream route", async () => {
