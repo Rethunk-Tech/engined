@@ -27,6 +27,10 @@ Environment=ENGINED_INSTALL_DIR=@INSTALL_DIR@
 # its ref there, or the next read would move the old value back. It never
 # touches docker: engined does that.
 ProtectSystem=strict
+# ReadWritePaths= fails the unit with 226/NAMESPACE when a path is missing, and
+# on a fresh account neither directory exists yet: systemd creates both first.
+ConfigurationDirectory=engined
+StateDirectory=engined
 ReadWritePaths=@CONFIG_DIR@ @STATE_DIR@
 ProtectHome=read-only
 NoNewPrivileges=yes
