@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The package install messages and HUMANS.md say to enable `engined-tls.service` for a Cursor client pointed at the door, which a package install never enabled.
 - The Claude sign-in fix names the bunx command engined itself runs claude with, since a package install has no `claude` on PATH.
 - `engined --doctor` checks for docker's BuildKit, which kokoro, chatterbox and comfy need to build, and the packages recommend `docker-buildx`.
 - Obtain also builds or pulls an engine's missing image, before its weights, and the Engines page has a Run it button beside a `docker build` or `docker pull` fix line.

@@ -234,7 +234,8 @@ main() {
 
   systemctl --user daemon-reload
   # enable, not just restart: without it the unit is only ever running because
-  # someone ran this script, and a logout takes it down for good. With no
+  # someone ran this script, and the next login would not bring it back (a
+  # logout still stops it unless linger is on). With no
   # config.toml the door comes up answering 503 until engined-configsvc, below,
   # writes one enabling the claude and cursor CLIs it finds and reloads it.
   systemctl --user enable engined.service

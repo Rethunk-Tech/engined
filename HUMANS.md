@@ -63,6 +63,10 @@ engined --configsvc-url   # open this address in a browser
 
 User services stop when you log out. On a box nobody stays logged in to, keep
 them running with `sudo loginctl enable-linger $USER`.
+
+A Cursor client pointed at the door reaches it only through TLS. To serve one, also run
+`systemctl --user enable --now engined-tls.service` (it needs Docker); a clone's
+install enables it on its own.
 Everything below about `install.sh` is for a clone.
 
 Anywhere else, from a clone:

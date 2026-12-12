@@ -22,6 +22,8 @@ cat <<'MSG'
     start from /usr/share/engined/config.example.toml and delete the routes
     naming model files you do not have first: a missing file refuses to load.
     (Schema for editors: /usr/share/engined/config.schema.json.)
+    A Cursor client pointed at the door reaches it only through TLS; to serve one,
+    also run systemctl --user enable --now engined-tls.service (needs docker).
     To keep the services running after you log out: sudo loginctl enable-linger $USER
 ==> Engine images are built locally, not pulled; the first request to a
     missing one names the `docker build` line. The shipped images target
