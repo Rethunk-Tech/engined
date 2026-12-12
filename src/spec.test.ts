@@ -5,7 +5,7 @@ import process from 'node:process'
 import { shippedEngines } from './configsvcShipped.ts'
 import { buildLlamaSpec, MODELS_CONTAINER_PATH } from './llamaSpec.ts'
 import { specForModel } from './modelResidency.ts'
-import { loadSpec } from './spec.ts'
+import { loadSpec, shellQuote } from './spec.ts'
 import { isContainerSpec, PRESET_CONTAINER_PATH } from './specTypes.ts'
 import {
   BUNX,
@@ -60,7 +60,7 @@ function loadShipped(overrides: Partial<EngineEntry> = {}): ReturnType<typeof lo
 const weights = (file: string, sha: string) => ({
   path: `/models/${file}`,
   route_file: true as const,
-  obtain: `sh ${join(ENGINES_ROOT, 'whisper')}/fetch.sh /data/models/${file} ${sha} https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/${file}`,
+  obtain: `sh ${shellQuote(join(ENGINES_ROOT, 'whisper'))}/fetch.sh /data/models/${file} ${sha} https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/${file}`,
 })
 
 const WHISPER_ARTIFACTS = [

@@ -169,7 +169,7 @@ function dropUnresolvable(spec: ContainerSpec, subs: Record<string, string>): Co
 const SHELL_SAFE_RE = /^[\w@%+=:,./-]+$/
 
 /** POSIX single-quoting, skipped for values that need none so a plain path reads as itself. */
-function shellQuote(v: string): string {
+export function shellQuote(v: string): string {
   return SHELL_SAFE_RE.test(v) ? v : `'${v.replaceAll("'", `'\\''`)}'`
 }
 
