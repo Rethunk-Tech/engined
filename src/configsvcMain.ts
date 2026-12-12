@@ -72,7 +72,7 @@ export async function configsvcMain(
   const configFile = configPath()
   const enabled = await writeStarterConfig(configFile)
   if (enabled.length > 0) {
-    write(`configsvc: no config.toml yet; wrote one enabling ${enabled.join(', ')}`)
+    write(`engined-configsvc: no config.toml yet; wrote one enabling ${enabled.join(', ')}`)
     // engined may not be running yet; when it starts it reads the file anyway.
     await systemctlKill('HUP')
   }
