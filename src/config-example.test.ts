@@ -121,7 +121,7 @@ function placeExampleModels(raw: string, modelsDir: string): void {
 
 /** `raw` with every real models_dir swapped for the one scratch dir, written to a fresh config.toml. One dir for all of them: no two engines here name the same file, and a per-engine split would need this test to know which engine owns which filename. */
 function writePatchedExampleConfig(raw: string, modelsDir: string): string {
-  const patched = raw.replace(MODELS_DIR_RE, `models_dir = "${modelsDir}"`)
+  const patched = raw.replace(MODELS_DIR_RE, `models_dir = '${modelsDir}'`)
   const configDir = mkdtempSync(join(TEST_ROOT, 'config-'))
   const configPath = join(configDir, 'config.toml')
   writeFileSync(configPath, patched)

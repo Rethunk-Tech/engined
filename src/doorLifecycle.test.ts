@@ -214,7 +214,7 @@ egress = "none"
 
 [[engine]]
 id = "local-llama"
-models_dir = "${modelsDir}"
+models_dir = '${modelsDir}'
 
 [[route]]
 engine = "local-llama"

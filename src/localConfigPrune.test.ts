@@ -54,7 +54,7 @@ egress = "none"
 
 [[engine]]
 id = "llama"
-models_dir = "${models}"
+models_dir = '${models}'
 
 [[route]]
 engine = "llama"

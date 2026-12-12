@@ -154,7 +154,7 @@ egress = "none"
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${models}"
+models_dir = '${models}'
 
 [[route]]
 engine = "local-llama"

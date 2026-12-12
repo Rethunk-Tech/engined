@@ -80,7 +80,7 @@ function loadable(text: string): string {
     path,
     text.replace(
       /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/[a-z]+"/g,
-      `models_dir = "${models}"`,
+      `models_dir = '${models}'`,
     ),
   )
   return path

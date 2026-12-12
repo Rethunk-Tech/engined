@@ -74,7 +74,7 @@ egress = "none"
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine = "local-llama"
@@ -216,7 +216,7 @@ output = ["text"]
 [[engine]]
 id                = "local-llama"
 kind              = "openai-http"
-models_dir        = "${dir}"
+models_dir        = '${dir}'
 models_max        = 3
 ready_timeout_s   = 180
 idle_stop_seconds = 900
@@ -231,7 +231,7 @@ idle_stop_seconds = 900
 engine   = "local-llama"
 upstream = "local"
 model    = "ornith"
-filename = "${ornithFile}"
+filename = '${ornithFile}'
 role     = "chat"
 
   [route.args]
@@ -244,14 +244,14 @@ role     = "chat"
 engine   = "local-llama"
 upstream = "local"
 model    = "embed"
-filename = "${embedFile}"
+filename = '${embedFile}'
 role     = "embedding"
 
 [[route]]
 engine   = "local-llama"
 upstream = "local"
 model    = "vision"
-filename = "${visionFile}"
+filename = '${visionFile}'
 role     = "vision"
 vision = "describe"
 
@@ -361,7 +361,7 @@ context_out = 1024
 [[engine]]
 id         = "local-llama"
 kind       = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine     = "local-llama"
@@ -461,7 +461,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${tempModelsDir('a.gguf', 'b.gguf')}"
+models_dir = '${tempModelsDir('a.gguf', 'b.gguf')}'
 
 [[route]]
 engine = "local-llama"
@@ -490,7 +490,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${tempModelsDir('ornith.gguf', 'vision.gguf')}"
+models_dir = '${tempModelsDir('ornith.gguf', 'vision.gguf')}'
 
 [[route]]
 engine = "local-llama"
@@ -518,7 +518,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${tempModelsDir('vision.gguf')}"
+models_dir = '${tempModelsDir('vision.gguf')}'
 
 [[route]]
 engine = "local-llama"
@@ -548,7 +548,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${tempModelsDir('ornith.gguf', 'chat2.gguf')}"
+models_dir = '${tempModelsDir('ornith.gguf', 'chat2.gguf')}'
 
 [[route]]
 engine = "local-llama"
@@ -863,7 +863,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine = "local"
@@ -937,7 +937,7 @@ vision = "read"
     const toml = `
 [[engine]]
 id = "local-llama"
-models_dir = "${tempModelsDir('v.gguf')}"
+models_dir = '${tempModelsDir('v.gguf')}'
 
 [[route]]
 engine = "local-llama"
@@ -1293,7 +1293,7 @@ model = "x"
 ${LOCAL_UPSTREAM}
 [[engine]]
 id = "comfy"
-spec_dir = "${specDir}"
+spec_dir = '${specDir}'
 
 [[route]]
 engine = "comfy"
@@ -1307,7 +1307,7 @@ engine = "comfy"
     const toml = `
 [[engine]]
 id = "comfy"
-spec_dir = "${specDir}"
+spec_dir = '${specDir}'
 
 [[route]]
 engine = "comfy"
@@ -1454,7 +1454,7 @@ describe('route values rendered into the llama preset INI', () => {
     const dir = tempModelsDir('f.bin')
     const stt = loadConfig(
       writeConfig(
-        `${LOCAL_UPSTREAM}\n[[engine]]\nid = "stt"\nkind = "stt"\nmodels_dir = "${dir}"\n\n[[route]]\nengine = "stt"\nupstream = "local"\nmodel = "large[v3]"\nfilename = "f.bin"\n`,
+        `${LOCAL_UPSTREAM}\n[[engine]]\nid = "stt"\nkind = "stt"\nmodels_dir = '${dir}'\n\n[[route]]\nengine = "stt"\nupstream = "local"\nmodel = "large[v3]"\nfilename = "f.bin"\n`,
       ),
     )
     expect(stt.routes[0]?.model).toBe('large[v3]')
@@ -1492,7 +1492,7 @@ describe('route values rendered into the llama preset INI', () => {
 
 test('a filename not present on disk under models_dir is fatal', () => {
   const dir = tempModelsDir()
-  const toml = `${LOCAL_UPSTREAM}\n[[engine]]\nid = "local-llama"\nkind = "openai-http"\nmodels_dir = "${dir}"\n\n[[route]]\nengine = "local-llama"\nupstream = "local"\nmodel = "x"\nfilename = "missing.gguf"\nrole = "chat"\n`
+  const toml = `${LOCAL_UPSTREAM}\n[[engine]]\nid = "local-llama"\nkind = "openai-http"\nmodels_dir = '${dir}'\n\n[[route]]\nengine = "local-llama"\nupstream = "local"\nmodel = "x"\nfilename = "missing.gguf"\nrole = "chat"\n`
   expect(() => loadConfig(writeConfig(toml))).toThrow(RX_MISSING_FILENAME_UNDER_DIR)
 })
 
@@ -1503,7 +1503,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 models_max = 1
 
 [[route]]
@@ -1646,7 +1646,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine = "local-llama"
@@ -1668,7 +1668,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine = "local-llama"
@@ -1931,7 +1931,7 @@ ${LOCAL_UPSTREAM}
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 
 [[route]]
 engine = "local-llama"
@@ -2151,7 +2151,7 @@ egress = "none"
 [[engine]]
 id = "local-llama"
 kind = "openai-http"
-models_dir = "${dir}"
+models_dir = '${dir}'
 `)
     writeConfigD(path, {
       'route.toml': `

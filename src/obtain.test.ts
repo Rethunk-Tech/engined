@@ -28,7 +28,7 @@ const post = (id: string) =>
 test('obtain streams the missing artifact commands, skips what is present, and refuses a second run', async () => {
   const root = mkdtempSync(join(TEST_ROOT, 'engines-'))
   const models = mkdtempSync(join(TEST_ROOT, 'models-'))
-  const volume = `[[volume]]\nname = "${models}"\npath = "/models"\n`
+  const volume = `[[volume]]\nname = '${models}'\npath = "/models"\n`
   writeEngineSpec(
     root,
     'fetcher',
