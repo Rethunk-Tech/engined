@@ -33,6 +33,19 @@ test('plan: workdir, home and cache writable, exe dir and rendered files read-on
   ])
 })
 
+test('plan: cursor installed under %LOCALAPPDATA%\\cursor-agent gets its whole tree read-only through the exe directory', () => {
+  const plan = appContainerPlan({
+    workdir: 'C:\\work',
+    home: 'C:\\state\\h',
+    exe: 'C:\\Users\\a\\AppData\\Local\\cursor-agent\\agent.exe',
+    readOnly: [],
+  })
+  expect(plan.grants).toContainEqual({
+    path: 'C:\\Users\\a\\AppData\\Local\\cursor-agent',
+    access: 'RX',
+  })
+})
+
 test('command line quoting round-trips the MSVCRT rules', () => {
   expect(quoteArg('plain')).toBe('plain')
   expect(quoteArg('')).toBe('""')

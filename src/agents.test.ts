@@ -12,6 +12,7 @@ import {
   AGENT_IDS,
   agentCli,
   agentDelta,
+  cursorInstallFor,
   parseClaudeEnvelope,
   parseCursorEvents,
   parseOpencodeEvents,
@@ -276,7 +277,7 @@ test('cursor declares a binary resolution strategy; claude and opencode -- both 
 test('resolveCursorBinary: agent on PATH wins outright, the versions directory never consulted', () => {
   const resolved = resolveCursorBinary(
     (cmd) => (cmd === 'agent' ? '/home/x/.local/bin/agent' : null),
-    '/nonexistent/versions/dir/never/read',
+    { versionsDir: '/nonexistent/versions/dir/never/read', exe: 'cursor-agent' },
   )
   expect(resolved).toBe('/home/x/.local/bin/agent')
 })
@@ -288,17 +289,35 @@ test('resolveCursorBinary: falls back to the newest versions directory by name w
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'cursor-agent'), '')
   }
-  const resolved = resolveCursorBinary(() => null, root)
+  const resolved = resolveCursorBinary(() => null, { versionsDir: root, exe: 'cursor-agent' })
   expect(resolved).toBe(join(root, '2026.02.15-bbb', 'cursor-agent'))
 })
 
 test('resolveCursorBinary: neither PATH nor a versions directory has it -- throws naming both', () => {
   const root = mkdtempSync(join(TEST_ROOT, 'cursor-versions-empty-'))
-  expect(() => resolveCursorBinary(() => null, root)).toThrow(root)
+  expect(() => resolveCursorBinary(() => null, { versionsDir: root, exe: 'cursor-agent' })).toThrow(
+    root,
+  )
 })
 
 test('resolveCursorBinary: a versions directory that does not exist at all is treated the same as an empty one', () => {
-  expect(() => resolveCursorBinary(() => null, '/nonexistent/engined-cursor-test')).toThrow('PATH')
+  expect(() =>
+    resolveCursorBinary(() => null, { versionsDir: '/nonexistent/engined-cursor-test', exe: 'x' }),
+  ).toThrow('PATH')
+})
+
+test('cursorInstallFor: Windows keeps versions under %LOCALAPPDATA%\\cursor-agent and the exe is cursor-agent.exe', () => {
+  expect(cursorInstallFor('win32', 'C:\\Users\\a', 'D:\\Local')).toEqual({
+    versionsDir: 'D:\\Local\\cursor-agent\\versions',
+    exe: 'cursor-agent.exe',
+  })
+  expect(cursorInstallFor('win32', 'C:\\Users\\a', undefined).versionsDir).toBe(
+    'C:\\Users\\a\\AppData\\Local\\cursor-agent\\versions',
+  )
+  expect(cursorInstallFor('linux', '/home/a', undefined)).toEqual({
+    versionsDir: '/home/a/.local/share/cursor-agent/versions',
+    exe: 'cursor-agent',
+  })
 })
 
 describe('streamed deltas, per agent', () => {

@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import {
   AGENTIC_FLOOR,
   CLAUDE_EFFORT_FLAG,
@@ -489,9 +489,27 @@ export function sweepOrphanOpencodeDirs(root: string = stateDir()): void {
  * moment `XDG_DATA_HOME` is set and find nothing there. The opposite rule
  * from `config.ts`'s `~/.local/share/` prefix, which IS engined's own data.
  */
-function cursorVersionsDir(): string {
-  return join(homedir(), '.local/share/cursor-agent/versions')
+export function cursorInstallFor(
+  platform: NodeJS.Platform,
+  home: string,
+  localAppData: string | undefined,
+): { versionsDir: string; exe: string } {
+  if (platform === 'win32') {
+    // https://cursor.com/install?win32=true: `%LOCALAPPDATA%\cursor-agent\versions\<version>\cursor-agent.exe`
+    return {
+      versionsDir: win32.join(
+        localAppData ?? win32.join(home, 'AppData', 'Local'),
+        'cursor-agent',
+        'versions',
+      ),
+      exe: 'cursor-agent.exe',
+    }
+  }
+  return { versionsDir: join(home, '.local/share/cursor-agent/versions'), exe: 'cursor-agent' }
 }
+
+const cursorInstall = (): { versionsDir: string; exe: string } =>
+  cursorInstallFor(process.platform, homedir(), process.env.LOCALAPPDATA)
 
 /**
  * The two places cursor's own installer and self-updater ever put its
@@ -506,7 +524,7 @@ function cursorVersionsDir(): string {
 export function resolveCursorBinary(
   // `Bun.which` alone searches the PATH the process started with, not the one it has now.
   which: (cmd: string) => string | null = (cmd) => Bun.which(cmd, { PATH: pathSearchPath() }),
-  versionsDir: string = cursorVersionsDir(),
+  { versionsDir, exe }: { versionsDir: string; exe: string } = cursorInstall(),
 ): string {
   const onPath = which('agent')
   if (onPath !== null) {
@@ -520,12 +538,12 @@ export function resolveCursorBinary(
     // throw below reports both lookups failed.
   }
   const newest = versions.at(-1)
-  const binary = newest === undefined ? undefined : join(versionsDir, newest, 'cursor-agent')
+  const binary = newest === undefined ? undefined : join(versionsDir, newest, exe)
   if (binary !== undefined && existsSync(binary)) {
     return binary
   }
   throw new Error(
-    `cursor's "agent" binary was not found on PATH or under ${versionsDir} -- install it with "curl https://cursor.com/install | bash"`,
+    `cursor's "agent" binary was not found on PATH or under ${versionsDir} -- install it with ${process.platform === 'win32' ? '"irm \'https://cursor.com/install?win32=true\' | iex"' : '"curl https://cursor.com/install | bash"'}`,
   )
 }
 
