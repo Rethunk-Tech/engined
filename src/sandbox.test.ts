@@ -337,37 +337,34 @@ posixTest('copyLogins does not follow a symlink out of the login source director
   expect(existsSync(join(launch, '.claude', '.credentials.json'))).toBe(false)
 })
 
-posixTest(
-  "resolves a linked worktree's git dir and its common dir, both outside the workdir",
-  () => {
-    const repo = scratch('engined-sandbox-repo-')
-    const gitDir = join(repo, '.git', 'worktrees', 'wt')
-    mkdirSync(gitDir, { recursive: true })
-    writeFileSync(join(gitDir, 'commondir'), '../..\n')
-    const worktree = scratch('engined-sandbox-wt-')
-    writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`)
-    // A submodule names its git dir relatively, and has no commondir.
-    const submodule = join(repo, 'sub')
-    mkdirSync(join(repo, '.git', 'modules', 'sub'), { recursive: true })
-    mkdirSync(submodule)
-    writeFileSync(join(submodule, '.git'), 'gitdir: ../.git/modules/sub\n')
+test("resolves a linked worktree's git dir and its common dir, both outside the workdir", () => {
+  const repo = scratch('engined-sandbox-repo-')
+  const gitDir = join(repo, '.git', 'worktrees', 'wt')
+  mkdirSync(gitDir, { recursive: true })
+  writeFileSync(join(gitDir, 'commondir'), '../..\n')
+  const worktree = scratch('engined-sandbox-wt-')
+  writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`)
+  // A submodule names its git dir relatively, and has no commondir.
+  const submodule = join(repo, 'sub')
+  mkdirSync(join(repo, '.git', 'modules', 'sub'), { recursive: true })
+  mkdirSync(submodule)
+  writeFileSync(join(submodule, '.git'), 'gitdir: ../.git/modules/sub\n')
 
-    expect(workdirGitDirs(worktree)).toEqual([])
-    writeFileSync(join(gitDir, 'gitdir'), `${join(worktree, '.git')}\n`)
-    expect(workdirGitDirs(worktree)).toEqual([join(repo, '.git'), gitDir])
-    const nested = join(worktree, 'pkg')
-    mkdirSync(nested)
-    expect(workdirGitDirs(nested)).toEqual([join(repo, '.git'), gitDir])
-    // A submodule has no gitdir backlink, so a crafted pointer cannot bind an arbitrary path.
-    expect(workdirGitDirs(submodule)).toEqual([])
-    // A plain checkout's .git is inside the workdir, and a stale pointer binds nothing.
-    expect(workdirGitDirs(repo)).toEqual([])
-    writeFileSync(join(worktree, '.git'), 'gitdir: /nonexistent/engined\n')
-    expect(workdirGitDirs(worktree)).toEqual([])
-  },
-)
+  expect(workdirGitDirs(worktree)).toEqual([])
+  writeFileSync(join(gitDir, 'gitdir'), `${join(worktree, '.git')}\n`)
+  expect(workdirGitDirs(worktree)).toEqual([join(repo, '.git'), gitDir])
+  const nested = join(worktree, 'pkg')
+  mkdirSync(nested)
+  expect(workdirGitDirs(nested)).toEqual([join(repo, '.git'), gitDir])
+  // A submodule has no gitdir backlink, so a crafted pointer cannot bind an arbitrary path.
+  expect(workdirGitDirs(submodule)).toEqual([])
+  // A plain checkout's .git is inside the workdir, and a stale pointer binds nothing.
+  expect(workdirGitDirs(repo)).toEqual([])
+  writeFileSync(join(worktree, '.git'), 'gitdir: /nonexistent/engined\n')
+  expect(workdirGitDirs(worktree)).toEqual([])
+})
 
-posixTest("a workdir in a repo subdirectory names the ancestor's .git", () => {
+test("a workdir in a repo subdirectory names the ancestor's .git", () => {
   const repo = scratch('engined-sandbox-nested-')
   const workdir = join(repo, 'pkg')
   mkdirSync(workdir, { recursive: true })
@@ -383,7 +380,7 @@ posixTest("a workdir in a repo subdirectory names the ancestor's .git", () => {
   expect(argv).toEqual(expect.arrayContaining(['--setenv', 'GIT_DIR', join(repo, '.git')]))
 })
 
-posixTest('a forged commondir cannot bind a hidden home directory', () => {
+test('a forged commondir cannot bind a hidden home directory', () => {
   const home = scratch('engined-sandbox-op-')
   mkdirSync(join(home, '.config', 'gh'), { recursive: true })
   const workdir = scratch('engined-sandbox-forged-')
@@ -395,18 +392,15 @@ posixTest('a forged commondir cannot bind a hidden home directory', () => {
   expect(workdirGitDirs(workdir, home)).toEqual([])
 })
 
-posixTest(
-  "a .git pointer at an arbitrary path is not bound without git's worktree backlink",
-  () => {
-    const secret = scratch('engined-sandbox-secret-')
-    writeFileSync(join(secret, 'id_ed25519'), 'key\n')
-    const workdir = scratch('engined-sandbox-forged-')
-    writeFileSync(join(workdir, '.git'), `gitdir: ${secret}\n`)
-    expect(workdirGitDirs(workdir)).toEqual([])
-  },
-)
+test("a .git pointer at an arbitrary path is not bound without git's worktree backlink", () => {
+  const secret = scratch('engined-sandbox-secret-')
+  writeFileSync(join(secret, 'id_ed25519'), 'key\n')
+  const workdir = scratch('engined-sandbox-forged-')
+  writeFileSync(join(workdir, '.git'), `gitdir: ${secret}\n`)
+  expect(workdirGitDirs(workdir)).toEqual([])
+})
 
-posixTest('refuses a workdir that is, contains, or sits inside a sensitive path', () => {
+test('refuses a workdir that is, contains, or sits inside a sensitive path', () => {
   const home = scratch('engined-sandbox-op-')
   mkdirSync(join(home, '.ssh'), { recursive: true })
   mkdirSync(join(home, 'src', 'repo'), { recursive: true })
@@ -551,7 +545,7 @@ bwrapIt('git reads a worktree whose git dir sits under the masked home', () => {
   expect(stdout).toBe('seeded\n')
 })
 
-posixTest("a worktree's git dir under a sandbox_mask path is bound back after the mask", () => {
+test("a worktree's git dir under a sandbox_mask path is bound back after the mask", () => {
   const masked = scratch('engined-sandbox-masked-')
   const gitDir = join(masked, 'repo', '.git', 'worktrees', 'wt')
   mkdirSync(gitDir, { recursive: true })
@@ -572,7 +566,7 @@ posixTest("a worktree's git dir under a sandbox_mask path is bound back after th
   expect(argv.lastIndexOf(gitDir)).toBeGreaterThan(argv.indexOf(masked))
 })
 
-posixTest.each([
+test.each([
   '/proc',
   '/proc/self',
   '/sys',
@@ -632,28 +626,22 @@ posixTest(
   },
 )
 
-posixTest(
-  'refuses a workdir that is or contains a sandbox_mask root, which would re-expose every masked sibling',
-  () => {
-    const home = scratch('engined-sandbox-mask-')
-    const masks = ['/usr/local/src', '/mnt']
-    expect(workdirForbidden('/usr/local/src', home, masks)).toBeDefined()
-    expect(workdirForbidden('/usr/local', home, masks)).toBeDefined()
-    expect(workdirForbidden('/usr', home, masks)).toBeDefined()
-    expect(workdirForbidden('/mnt', home, masks)).toBeDefined()
-    expect(workdirForbidden('/usr/local/src/com.github/Org/repo', home, masks)).toBeUndefined()
-    expect(workdirForbidden('/usr/local', home, [])).toBeUndefined()
-  },
-)
+test('refuses a workdir that is or contains a sandbox_mask root, which would re-expose every masked sibling', () => {
+  const home = scratch('engined-sandbox-mask-')
+  const masks = ['/usr/local/src', '/mnt']
+  expect(workdirForbidden('/usr/local/src', home, masks)).toBeDefined()
+  expect(workdirForbidden('/usr/local', home, masks)).toBeDefined()
+  expect(workdirForbidden('/usr', home, masks)).toBeDefined()
+  expect(workdirForbidden('/mnt', home, masks)).toBeDefined()
+  expect(workdirForbidden('/usr/local/src/com.github/Org/repo', home, masks)).toBeUndefined()
+  expect(workdirForbidden('/usr/local', home, [])).toBeUndefined()
+})
 
-posixTest(
-  'the probe scratch root is a workdir the sandbox accepts and the unit leaves writable',
-  () => {
-    const dir = mkdtempSync(join(probeScratchRoot(), 'engined-agentic-probe-'))
-    try {
-      expect(workdirForbidden(dir, homedir())).toBeUndefined()
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  },
-)
+test('the probe scratch root is a workdir the sandbox accepts and the unit leaves writable', () => {
+  const dir = mkdtempSync(join(probeScratchRoot(), 'engined-agentic-probe-'))
+  try {
+    expect(workdirForbidden(dir, homedir())).toBeUndefined()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
