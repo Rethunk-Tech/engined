@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import { shippedEngines } from './configsvcShipped.ts'
 import { buildLlamaSpec, MODELS_CONTAINER_PATH } from './llamaSpec.ts'
 import { specForModel } from './modelResidency.ts'
@@ -237,7 +238,8 @@ obtain = "curl -fL -o {models_dir}/model.bin --config {spec_dir}/fetch.conf http
   expect(loaded.spec.artifacts).toEqual([
     {
       path: '/models/model.bin',
-      obtain: `curl -fL -o /data/models/model.bin --config ${specDirPath}/fetch.conf https://example.com/model.bin`,
+      // sh -c runs obtain: a Windows path has backslashes, so only it gets single-quoted.
+      obtain: `curl -fL -o /data/models/model.bin --config ${process.platform === 'win32' ? `'${specDirPath}'` : specDirPath}/fetch.conf https://example.com/model.bin`,
     },
   ])
 })

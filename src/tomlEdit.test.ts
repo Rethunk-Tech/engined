@@ -6,7 +6,10 @@ import { ENGINES_ROOT, makeTestRoot } from './test-support.ts'
 import { addEntry, dependents, removeEntry, renameIdIn, setKey } from './tomlEdit.ts'
 
 const TEST_ROOT = makeTestRoot('engined-tomledit-')
-const EXAMPLE = readFileSync(join(import.meta.dir, '..', 'config.example.toml'), 'utf8')
+const EXAMPLE = readFileSync(join(import.meta.dir, '..', 'config.example.toml'), 'utf8').replaceAll(
+  '\r\n',
+  '\n',
+)
 
 const lines = (text: string) => text.split('\n')
 
