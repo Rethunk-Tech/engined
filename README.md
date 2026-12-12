@@ -34,7 +34,9 @@ Windows 10/11 x64 runs chat engines only (OpenAI-compatible upstreams): see [HUM
 brew install rethunk-tech/tap/engined
 ```
 
-Install, configure, and operate: [HUMANS.md](HUMANS.md).
+Then run the commands brew prints to link and start the services, and open the
+address `engined --configsvc-url` prints. Fedora, Debian and Arch packages,
+configuring, and operating: [HUMANS.md](HUMANS.md).
 
 ## Highlights
 

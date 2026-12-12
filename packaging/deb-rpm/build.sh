@@ -62,6 +62,30 @@ WRAPPER
 install -Dm0644 deploy/Caddyfile.cursor "$arc/Caddyfile.cursor"
 cp -R --no-preserve=ownership engines "$arc/engines"
 find "$arc/engines" -name __pycache__ -prune -exec rm -rf {} +
+# The archive's units name @ENGINED_LIBEXEC@ for wherever it is unpacked; the Homebrew formula
+# substitutes its own path and tells the user to link them.
+(
+  # shellcheck source=/dev/null
+  source scripts/install.sh
+  resolve_paths
+  lib=/@ENGINED_LIBEXEC@
+  export BUN_PATH=$lib/engined BUNX_PATH=$lib/bunx DOCKER_PATH=/usr/bin/docker
+  export UNIT_INSTALL_DIR=$lib UNIT_STATE_DIR=%S/engined UNIT_CONFIG_DIR=%h/.config/engined
+  install -d "$arc/systemd"
+  for unit in engined.service engined-configsvc.service engined-probe.service engined-probe.timer engined-tls.service; do
+    render_unit_file "$unit.in" "$arc/systemd/$unit"
+  done
+  # What a fresh install enables, as the deb/rpm install message lists it.
+  printf '%s\n' engined.service engined-configsvc.service engined-probe.timer >"$arc/systemd/enable"
+)
+sed -i \
+  -e 's|^ConditionPathExists=\(/@ENGINED_LIBEXEC@\)/main\.js|ConditionPathExists=\1/engined|' \
+  -e 's|^\(Exec[A-Za-z]*=/@ENGINED_LIBEXEC@/engined\) /@ENGINED_LIBEXEC@/main\.js|\1|' \
+  "$arc"/systemd/*
+if grep -l 'main\.js' "$arc"/systemd/*; then
+  echo "build.sh: an archive unit still names main.js" >&2
+  exit 1
+fi
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$mtime" \
   -C "$arc" -cf - . | gzip -n >"$out/engined-linux-${ARCH}.tar.gz"
 

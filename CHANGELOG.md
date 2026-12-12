@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Linux release archives ship the systemd --user units, so a Homebrew install can link and start the services; brew prints the steps.
 - An engine card's fix line has a Copy button.
 - The install message leads with the config UI, warns that the example config does not load until the routes naming missing model files are deleted, and says how to keep the services running after logout. An agentic request with no `workdir` now says how to add one.
 - With no config yet, every door answer says to open the config UI (`engined --configsvc-url`) instead of only that the file cannot be read.

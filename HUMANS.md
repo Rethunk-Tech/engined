@@ -34,6 +34,10 @@ Operator environment (the `--user` unit sets the first two):
 brew install rethunk-tech/tap/engined
 ```
 
+brew cannot write to your home, so it prints the commands that link its
+services into `~/.config/systemd/user` and start them; `brew info engined`
+shows them again.
+
 On Fedora or Debian, from the release page (use `arm64`/`aarch64` on ARM):
 
 ```sh
