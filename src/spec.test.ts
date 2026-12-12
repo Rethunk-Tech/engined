@@ -94,7 +94,7 @@ const WHISPER_ARTIFACTS = [
   ),
   {
     path: '/models/ggml-silero-v6.2.0.bin',
-    obtain: `sh ${join(ENGINES_ROOT, 'whisper')}/fetch.sh /data/models/ggml-silero-v6.2.0.bin 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin`,
+    obtain: `sh ${shellQuote(join(ENGINES_ROOT, 'whisper'))}/fetch.sh /data/models/ggml-silero-v6.2.0.bin 2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987 https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v6.2.0.bin`,
   },
 ]
 
