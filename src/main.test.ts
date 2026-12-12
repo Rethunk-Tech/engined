@@ -22,7 +22,8 @@ test("Bun.serve's error handler answers JSON 500, not the HTML diagnostic page",
   }
 })
 
-test('a host without IPv6 is served on IPv4 alone', () => {
+// Windows binds 127.0.0.1 only (listen.ts), so there is no IPv6 fallback to exercise.
+test.skipIf(process.platform === 'win32')('a host without IPv6 is served on IPv4 alone', () => {
   const calls: string[] = []
   const serve = ((opts: { hostname: string; port: number }) => {
     calls.push(opts.hostname)

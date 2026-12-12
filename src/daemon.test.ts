@@ -120,46 +120,50 @@ afterEach(() => {
   process.stderr.write = realErr
 })
 
-test('a valid config that is not yet live binds and stops without starting the cursor', async () => {
-  const listen = deadPort()
-  const env = scratch(`listen_port = ${listen}\n`)
-  exitThrows = false
-  await withEnv(env, async () => {
-    const events: string[] = []
-    const door = fakeDoor({
-      listen,
-      shutdown: async () => {
-        events.push('shutdown')
-      },
-      startInventory: () => {
-        events.push('inventory')
-      },
-    })
-    const before = {
-      SIGHUP: process.listeners('SIGHUP').slice(),
-      SIGUSR1: process.listeners('SIGUSR1').slice(),
-      SIGTERM: process.listeners('SIGTERM').slice(),
-    }
-    runDaemon({
-      resolveBunx: () => BUNX,
-      createDoor: () => door,
-    })
-    expect(events).toEqual([])
-    ;(process.listeners('SIGUSR1').at(-1) as () => void)()
-    await Bun.sleep(20)
-    ;(process.listeners('SIGTERM').at(-1) as () => void)()
-    await Bun.sleep(30)
-    expect(events).toContain('shutdown')
-    expect(exits).toEqual([0])
-    for (const event of ['SIGHUP', 'SIGUSR1', 'SIGTERM'] as const) {
-      for (const listener of process.listeners(event)) {
-        if (!before[event].includes(listener)) {
-          process.removeListener(event, listener)
+// Windows has no SIGUSR1.
+test.skipIf(process.platform === 'win32')(
+  'a valid config that is not yet live binds and stops without starting the cursor',
+  async () => {
+    const listen = deadPort()
+    const env = scratch(`listen_port = ${listen}\n`)
+    exitThrows = false
+    await withEnv(env, async () => {
+      const events: string[] = []
+      const door = fakeDoor({
+        listen,
+        shutdown: async () => {
+          events.push('shutdown')
+        },
+        startInventory: () => {
+          events.push('inventory')
+        },
+      })
+      const before = {
+        SIGHUP: process.listeners('SIGHUP').slice(),
+        SIGUSR1: process.listeners('SIGUSR1').slice(),
+        SIGTERM: process.listeners('SIGTERM').slice(),
+      }
+      runDaemon({
+        resolveBunx: () => BUNX,
+        createDoor: () => door,
+      })
+      expect(events).toEqual([])
+      ;(process.listeners('SIGUSR1').at(-1) as () => void)()
+      await Bun.sleep(20)
+      ;(process.listeners('SIGTERM').at(-1) as () => void)()
+      await Bun.sleep(30)
+      expect(events).toContain('shutdown')
+      expect(exits).toEqual([0])
+      for (const event of ['SIGHUP', 'SIGUSR1', 'SIGTERM'] as const) {
+        for (const listener of process.listeners(event)) {
+          if (!before[event].includes(listener)) {
+            process.removeListener(event, listener)
+          }
         }
       }
-    }
-  })
-})
+    })
+  },
+)
 
 test('a bad config starts an awaiting door and a throwing createDoor exits 78', async () => {
   const listen = deadPort()

@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { followLogsResponse } from './logFollow.ts'
 
+// fakeDocker is a POSIX shell script, which Windows cannot exec.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 function fakeDocker(body: string): string {
   const bin = join(mkdtempSync(join(tmpdir(), 'logfollow-')), 'docker')
   writeFileSync(bin, `#!/bin/sh\n${body}\n`)
@@ -11,7 +14,7 @@ function fakeDocker(body: string): string {
   return bin
 }
 
-test('followLogsResponse: one line event per line from each stream, then exit', async () => {
+posixTest('followLogsResponse: one line event per line from each stream, then exit', async () => {
   const bin = fakeDocker('echo "args:$*"; echo err >&2')
   const res = followLogsResponse('c1', 5, new AbortController().signal, bin)
   const text = await res.text()
@@ -21,7 +24,7 @@ test('followLogsResponse: one line event per line from each stream, then exit', 
   expect(text).toContain('event: exit\ndata: {"exitCode":0}')
 })
 
-test('followLogsResponse: a caller hanging up kills the docker child', async () => {
+posixTest('followLogsResponse: a caller hanging up kills the docker child', async () => {
   const bin = fakeDocker('echo up; exec sleep 600')
   const abort = new AbortController()
   const res = followLogsResponse('c1', 1, abort.signal, bin)

@@ -159,16 +159,20 @@ describe('workdirGitDirs on a .git that is not a readable pointer', () => {
 })
 
 describe('resolveBwrap', () => {
-  test('ENGINED_BWRAP wins when set, and an empty value falls through to the PATH search', () => {
-    withEnv({ ENGINED_BWRAP: '/opt/engined/bwrap' }, () => {
-      expect(resolveBwrap()).toBe('/opt/engined/bwrap')
-      clearEnv('ENGINED_BWRAP')
-      expect(resolveBwrap()).toBe(Bun.which('bwrap'))
-    })
-    withEnv({ ENGINED_BWRAP: '' }, () => {
-      expect(resolveBwrap()).toBe(Bun.which('bwrap'))
-    })
-  })
+  // resolveBwrap is null on Windows, where bwrap is not used.
+  test.skipIf(process.platform === 'win32')(
+    'ENGINED_BWRAP wins when set, and an empty value falls through to the PATH search',
+    () => {
+      withEnv({ ENGINED_BWRAP: '/opt/engined/bwrap' }, () => {
+        expect(resolveBwrap()).toBe('/opt/engined/bwrap')
+        clearEnv('ENGINED_BWRAP')
+        expect(resolveBwrap()).toBe(Bun.which('bwrap'))
+      })
+      withEnv({ ENGINED_BWRAP: '' }, () => {
+        expect(resolveBwrap()).toBe(Bun.which('bwrap'))
+      })
+    },
+  )
 })
 
 describe('sandboxEnv', () => {

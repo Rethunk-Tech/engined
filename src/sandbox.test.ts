@@ -57,7 +57,10 @@ function git(cwd: string, ...args: string[]): void {
   }
 }
 
-const bwrapIt = run([BWRAP, '--ro-bind', '/', '/', '--', '/bin/true']).code === 0 ? test : test.skip
+const bwrapIt =
+  process.platform !== 'win32' && run([BWRAP, '--ro-bind', '/', '/', '--', '/bin/true']).code === 0
+    ? test
+    : test.skip
 
 test('binds the whole filesystem read-only before carving anything back out', () => {
   const argv = sandboxArgv({ bwrap: BWRAP, home: '/h', workdir: '/w', argv: ['/bin/true'] })
