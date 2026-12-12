@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A fresh install with no `config.toml` now enables the `claude` and `cursor` CLIs it finds, pinned at their installed versions, with the config UI left on. `install.sh` starts engined even before a config exists.
+- The config UI's Starter page pins the installed claude or cursor version, so the engines it adds answer instead of being refused for a missing `agent_version`. It also proposes cursor by default now.
+
 ## 0.4.1 - 2026-12-12
 
 - Windows: the Cursor port is listening before the server reports ready, so a connection made straight away is no longer refused.
