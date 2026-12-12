@@ -16,6 +16,7 @@ const healthy = {
   readable: () => true,
   loadConfig: () => config({ engines: [engine({ id: 'llama', models_dir: '/models' })] }),
   claudeLogin: () => undefined,
+  cursorStatus: async () => '✓ Logged in as someone',
 }
 
 posixTest('a healthy host passes every check, including per-engine models_dir', async () => {
@@ -182,3 +183,28 @@ posixTest('a check nothing in the config needs is skipped, not failed', async ()
     detail: 'not signed in: no Claude login',
   })
 })
+
+posixTest(
+  'an installed cursor that is not signed in fails, unless cursor_secret signs it in',
+  async () => {
+    const signedOut = {
+      ...healthy,
+      enginesRoot: ENGINES_ROOT,
+      cursorStatus: async () => 'Not logged in',
+    }
+    const plain = await runDoctor({
+      ...signedOut,
+      loadConfig: () => config({ engines: [engine({ id: 'cursor' })] }),
+    })
+    expect(plain.checks.find((c) => c.id === 'agent cursor')).toMatchObject({ ok: false })
+    const keyed = await runDoctor({
+      ...signedOut,
+      loadConfig: () =>
+        config({
+          engines: [engine({ id: 'cursor' })],
+          cursor_secret: { service: 'cursor', username: 'api-key' },
+        }),
+    })
+    expect(keyed.checks.find((c) => c.id === 'agent cursor')?.ok).toBe(true)
+  },
+)

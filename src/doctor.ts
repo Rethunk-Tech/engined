@@ -12,6 +12,7 @@ import type { WindowsSandboxMode } from './appcontainer.ts'
 import { loopbackMissing, probeAppContainer } from './appcontainerWin.ts'
 import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
+import { resolveCursorBinary } from './cursorBinary.ts'
 import { DOCKER_ACCESS_FIX } from './dockerCommands.ts'
 import { ambientEnv } from './env.ts'
 import { binExec, type ExecResult } from './exec.ts'
@@ -54,6 +55,8 @@ export interface DoctorDeps {
   enginesRoot: string
   /** Why claude has no key or login, or undefined when it has one. */
   claudeLogin: () => string | undefined
+  /** What the cursor CLI prints for `status`, colours stripped. */
+  cursorStatus: () => Promise<string>
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -101,6 +104,14 @@ const DEFAULT_DEPS: DoctorDeps = {
   loadConfig: () => loadConfig(),
   enginesRoot: join(installDir(), 'engines'),
   claudeLogin: () => claudeLoginMissing(),
+  cursorStatus: async () => {
+    try {
+      const res = await binExec(resolveCursorBinary(), DOCTOR_TIMEOUT_MS)(['status'])
+      return Bun.stripANSI(`${res.stdout}${res.stderr}`)
+    } catch {
+      return ''
+    }
+  },
 }
 
 const DOCTOR_TIMEOUT_MS = 10_000
@@ -205,7 +216,15 @@ function sandboxChecks(deps: DoctorDeps, use?: AgentUse): DoctorCheck[] {
 const CLAUDE_LOGIN_FIX =
   'sign in once with the claude CLI on this account (run claude, then /login), or route claude through an upstream that holds an API key'
 
-async function agentChecks(deps: DoctorDeps, use?: AgentUse): Promise<DoctorCheck[]> {
+const CURSOR_LOGIN_FIX =
+  'sign in once with cursor-agent login, or paste a Cursor API key on the cursor engine card in the config UI'
+const SIGNED_OUT_RE = /not (logged|signed) in/i
+
+async function agentChecks(
+  deps: DoctorDeps,
+  use?: AgentUse,
+  cursorSecret = false,
+): Promise<DoctorCheck[]> {
   const bunx = ambientEnv.ENGINED_BUNX || bundledBunx() || deps.which('bunx')
   const checks: DoctorCheck[] = []
   for (const id of AGENT_IDS) {
@@ -217,7 +236,7 @@ async function agentChecks(deps: DoctorDeps, use?: AgentUse): Promise<DoctorChec
     const cli = agentCli(id)
     checks.push(
       cli?.pkg === undefined
-        ? binaryAgentCheck(id, await deps.agentVersion(id), unused)
+        ? await binaryAgentCheck(deps, id, unused, cursorSecret)
         : bunxAgentCheck(
             id,
             cli.pkg,
@@ -247,8 +266,25 @@ function bunxAgentCheck(
   )
 }
 
-function binaryAgentCheck(id: string, seen: ObservedVersion, unused: boolean): DoctorCheck {
+async function binaryAgentCheck(
+  deps: DoctorDeps,
+  id: string,
+  unused: boolean,
+  cursorSecret: boolean,
+): Promise<DoctorCheck> {
+  const seen = await deps.agentVersion(id)
   if (seen.ok) {
+    // Cursor's CLI (and Grok) answer `status` with exit 0 either way; only the text says signed out.
+    if (id === 'cursor' && !unused && !cursorSecret) {
+      const status = await deps.cursorStatus()
+      if (SIGNED_OUT_RE.test(status)) {
+        return fail(
+          `agent ${id}`,
+          `binary reports ${seen.version} but is not signed in`,
+          CURSOR_LOGIN_FIX,
+        )
+      }
+    }
     return pass(`agent ${id}`, `binary reports ${seen.version}`)
   }
   return unused
@@ -399,7 +435,7 @@ export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<Do
       ? skip('keyring', 'the config names no keyring item')
       : await keyringCheck(deps),
     ...sandboxChecks(deps, use),
-    ...(await agentChecks(deps, use)),
+    ...(await agentChecks(deps, use, config?.cursor_secret !== undefined)),
   ]
   if (config === undefined) {
     checks.push(skip('config', `ports and models_dir not checked, no valid config: ${configError}`))
