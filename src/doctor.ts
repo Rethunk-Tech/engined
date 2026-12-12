@@ -195,8 +195,9 @@ function sandboxChecks(deps: DoctorDeps, use?: AgentUse): DoctorCheck[] {
   })
 }
 
-const CLAUDE_LOGIN_FIX =
-  'sign in once with the claude CLI on this account (run claude, then /login), or route claude through an upstream that holds an API key'
+/** A package install has no `claude` on PATH, so the login command names the same bunx engined runs it with. */
+const claudeLoginFix = (bunx: string, pkg: string): string =>
+  `sign in once on this account: run ${bunx} ${pkg}, then /login; or route claude through an upstream that holds an API key`
 
 const CURSOR_LOGIN_FIX =
   'sign in once with cursor-agent login, or paste a Cursor API key on the cursor engine card in the config UI'
@@ -242,7 +243,7 @@ function bunxAgentCheck(
     return fail(`agent ${id}`, 'bunx not found', 'install bun, or set ENGINED_BUNX')
   }
   if (missingLogin !== undefined) {
-    return fail(`agent ${id}`, `not signed in: ${missingLogin}`, CLAUDE_LOGIN_FIX)
+    return fail(`agent ${id}`, `not signed in: ${missingLogin}`, claudeLoginFix(bunx, pkg))
   }
   return pass(
     `agent ${id}`,

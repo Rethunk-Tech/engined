@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Claude sign-in fix names the bunx command engined itself runs claude with, since a package install has no `claude` on PATH.
 - `engined --doctor` checks for docker's BuildKit, which kokoro, chatterbox and comfy need to build, and the packages recommend `docker-buildx`.
 - Obtain also builds or pulls an engine's missing image, before its weights, and the Engines page has a Run it button beside a `docker build` or `docker pull` fix line.
 - The upgrade message on deb, rpm and AUR runs `systemctl --user daemon-reload` before the restart, so the new unit files take effect.
