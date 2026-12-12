@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## 0.4.1 - 2026-12-12
+
+- Windows: the Cursor port is listening before the server reports ready, so a connection made straight away is no longer refused.
+- Windows: Docker bind mounts with a drive-letter host path resolve to the host, and pruning a config entry whose weights are missing no longer throws on a backslash path.
 - Windows: the Cursor port refuses to start (exit 78) when another process already listens on 127.0.0.1 at that port, which Windows' non-exclusive bind would otherwise allow.
 - Config edits keep a CRLF file's line endings (adding a route no longer appends LF lines), and edits write LF on Windows when the file is LF.
 - Windows: with `windows_sandbox = "appcontainer"`, the AppContainer grant skips read-and-execute grants under `%SystemRoot%`, which every AppContainer can already read and which `icacls` refuses to change.
