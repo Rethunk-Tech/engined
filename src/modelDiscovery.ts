@@ -7,7 +7,7 @@
  * Providers that cannot be asked have no source here and keep declared lists.
  */
 
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { CAPABILITY_FIELDS, DEFAULT_INVENTORY_REFRESH_SECONDS } from './configKeys.ts'
@@ -160,7 +160,13 @@ export class ModelDiscovery {
             ...this.opts,
             cursorEnv: async () => {
               const auth = await cursorAuthEnv(ref)
-              return auth.ok ? auth.env : undefined
+              if (!auth.ok) {
+                return
+              }
+              // Signed in by token, the CLI rewrites its auth.json, and the unit's home is read-only.
+              const configDir = join(this.opts.stateRoot ?? stateDir(), 'cursor-config')
+              mkdirSync(configDir, { recursive: true })
+              return { ...auth.env, CURSOR_CONFIG_DIR: configDir }
             },
           },
     )
