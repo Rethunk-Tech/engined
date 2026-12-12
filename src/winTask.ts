@@ -12,9 +12,8 @@ const quote = (s: string): string => `'${s.replaceAll("'", "''")}'`
 
 export function installScript(exe: string): string {
   return [
-    `$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ${quote(
-      `-NoProfile -WindowStyle Hidden -Command "Start-Process -WindowStyle Hidden -FilePath ${quote(exe)}"`,
-    )}`,
+    // conhost --headless runs the console exe with no window at all, so the CLI build keeps its output.
+    `$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ${quote(`--headless "${exe}"`)}`,
     '$t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\\$env:USERNAME"',
     '$s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)',
     `Register-ScheduledTask -TaskName ${quote(TASK_NAME)} -Action $a -Trigger $t -Settings $s -Force | Out-Null`,

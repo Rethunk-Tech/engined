@@ -5,7 +5,8 @@ describe('winTask', () => {
   test('install registers a logon task for the exe, quoting a path with an apostrophe', () => {
     const script = installScript("C:\\Users\\O'Neil\\AppData\\Local\\engined\\engined.exe")
     expect(script).toContain('-AtLogOn')
-    expect(script).toContain("O''''Neil")
+    expect(script).toContain("'conhost.exe'")
+    expect(script).toContain("O''Neil")
     expect(script).toContain("Register-ScheduledTask -TaskName 'engined'")
     expect(uninstallScript()).toContain("Unregister-ScheduledTask -TaskName 'engined'")
   })

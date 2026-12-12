@@ -5,6 +5,7 @@ import { buildAgenticProbeRunner } from './agenticProbeHarness.ts'
 import { loadConfig } from './config.ts'
 import { awaitingConfig, bestEffortListenPort } from './configAwaiting.ts'
 import { configFilesSha256 } from './configSources.ts'
+import { watchConfig } from './configWatch.ts'
 import { type CursorAgentServer, serveCursorAgent } from './cursorAgent.ts'
 import { completeLocally } from './cursorChat.ts'
 import type { Door, DoorOptions } from './doorContext.ts'
@@ -224,7 +225,7 @@ export function runDaemon(make: {
       })
 
   const listen = make.on ?? ((event, listener) => process.on(event, listener))
-  // Windows has no SIGHUP or SIGUSR1: a config edit there takes effect on restart.
+  // Windows has no SIGHUP or SIGUSR1: a config file watch triggers the same soft reload.
   if (process.platform !== 'win32') {
     listen('SIGHUP', hangup)
     listen('SIGUSR1', () => {
@@ -235,6 +236,11 @@ export function runDaemon(make: {
     stop().catch(() => undefined)
   })
   if (process.platform === 'win32') {
+    try {
+      watchConfig(path, hangup)
+    } catch (err) {
+      process.stderr.write(`config watch unavailable, restart to apply edits: ${errMessage(err)}\n`)
+    }
     listen('SIGINT', () => {
       stop().catch(() => undefined)
     })
