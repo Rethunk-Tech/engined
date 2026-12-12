@@ -409,8 +409,19 @@ function previewFrame(image: Uint8Array, meta?: Record<string, unknown>): Uint8A
 
 describe('Accept: text/event-stream', () => {
   test('progress and preview frames arrive, then the same JSON a buffered call returns', async () => {
-    let framesSent = false
+    let received = 0
     let polls = 0
+    const RealWebSocket = globalThis.WebSocket
+    // History may finish only after the door has read all four frames: the
+    // server sending them says nothing about the client having received them.
+    globalThis.WebSocket = class extends RealWebSocket {
+      constructor(...args: ConstructorParameters<typeof RealWebSocket>) {
+        super(...args)
+        this.addEventListener('message', () => {
+          received += 1
+        })
+      }
+    } as typeof WebSocket
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
     const large = new Uint8Array(PREVIEW_INLINE_MAX_BYTES + 1)
     const server = Bun.serve({
@@ -434,7 +445,6 @@ describe('Accept: text/event-stream', () => {
           ws.send(
             previewFrame(large, { node_id: '4', prompt_id: 'job-1', image_type: 'image/png' }),
           )
-          framesSent = true
         },
         message() {
           // The door only reads frames this socket sends.
@@ -445,7 +455,7 @@ describe('Accept: text/event-stream', () => {
       const target = String(url)
       if (target.includes('/history/')) {
         polls += 1
-        if (!framesSent || polls < 2) {
+        if (received < 4 || polls < 2) {
           return Promise.resolve(Response.json({}))
         }
       }
@@ -488,6 +498,7 @@ describe('Accept: text/event-stream', () => {
         data: [{ b64_json: Buffer.from(PIXEL).toString('base64') }],
       })
     } finally {
+      globalThis.WebSocket = RealWebSocket
       server.stop(true)
     }
   })
