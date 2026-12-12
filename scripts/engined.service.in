@@ -12,6 +12,10 @@ ExecStart=@BUN_PATH@ @INSTALL_DIR@/main.js
 # missing config does not exit, the door answers 503 until a reload loads one.
 Restart=on-failure
 RestartPreventExitStatus=78
+# A SIGHUP before the reload handler is installed kills the process, and
+# systemd counts that a clean exit; engined-configsvc sends one the moment it
+# writes a first config, which is often while this unit is still starting.
+RestartForceExitStatus=SIGHUP
 
 # The daemon already re-reads config.toml on SIGHUP; without this line
 # `systemctl --user reload` is rejected outright and operators have to know
