@@ -8,7 +8,7 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs'
-import { posix } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 import { envString } from './env.ts'
 import { isRecord } from './records.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
@@ -203,7 +203,7 @@ function declaredBuildFlags(
   flag: string,
   value: (raw: string) => string = (raw) => raw,
 ): string {
-  const path = posix.join(specSource, file)
+  const path = join(specSource, file)
   if (!existsSync(path)) {
     return ''
   }
@@ -230,7 +230,7 @@ function declaredBuildFlags(
  */
 export function extraBuildContexts(specSource: string): string {
   return declaredBuildFlags(specSource, 'build-contexts', '--build-context', (raw) =>
-    posix.resolve(specSource, raw),
+    resolve(specSource, raw),
   )
 }
 
@@ -242,11 +242,11 @@ export function extraBuildContexts(specSource: string): string {
  * shared file's neighbours reach neither build.
  */
 export function specDockerfile(specSource: string): string {
-  const pointer = posix.join(specSource, 'dockerfile-path')
+  const pointer = join(specSource, 'dockerfile-path')
   if (existsSync(pointer)) {
-    return posix.resolve(specSource, readFileSync(pointer, 'utf8').trim())
+    return resolve(specSource, readFileSync(pointer, 'utf8').trim())
   }
-  return posix.join(specSource, 'Dockerfile')
+  return join(specSource, 'Dockerfile')
 }
 
 /**
