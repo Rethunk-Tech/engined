@@ -10,6 +10,8 @@ export interface DoctorCheck {
   fix?: string
   /** Set when the check did not run, with `detail` saying why; a skipped check is not a failure. */
   skipped?: boolean
+  /** Set by `unneeded`: this config does not need the check, but it failed, so an engine that does would not run. */
+  wouldFail?: boolean
 }
 
 export const pass = (id: string, detail: string): DoctorCheck => ({ id, ok: true, detail })
@@ -34,6 +36,7 @@ export function unneeded(check: DoctorCheck, why: string, later: string): Doctor
         ...check,
         ok: true,
         skipped: true,
+        wouldFail: true,
         detail: `${why}, but ${later} would fail: ${check.detail}`,
       }
 }

@@ -408,6 +408,11 @@ test('the starter proposes only what the host can run and writes routes for chos
     { id: 'pasta', ok: false, detail: 'not on PATH', fix: 'install passt' },
   ]
   expect(blockers(claude, noPasta).map((c) => c.id)).toEqual(['pasta'])
+  // A first-start config needs no docker, but the Starter still has to say llama cannot run without it.
+  const unneededDocker = [
+    { id: 'docker', ok: true, skipped: true, wouldFail: true, detail: 'down' },
+  ]
+  expect(blockers(llama, unneededDocker).map((c) => c.id)).toEqual(['docker'])
   expect(proposedByDefault(claude, blockers(claude, checks))).toBe(true)
   const { agent_version: _, ...undetected } = claude
   expect(proposedByDefault(undetected, blockers(undetected, checks))).toBe(false)

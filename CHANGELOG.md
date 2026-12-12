@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The Starter shows docker and GPU problems on a first-start config too, instead of pre-ticking llama and whisper on a host that cannot run them.
+- `engined --doctor` fails a missing buildx only when an enabled engine (kokoro, chatterbox, comfy) builds with BuildKit.
 - The Engines page's "Run it" image build no longer fails with a read-only `~/.docker` inside the door's service.
 - A config saved from the Starter keeps `[configsvc] enable = true`, so the config UI starts again after a reboot.
 - The Starter no longer writes a piper voice (or any tts or comfy file) as two routes, which made the config refuse to load.

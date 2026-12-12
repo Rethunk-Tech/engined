@@ -39,7 +39,7 @@ export function localFirst<T extends { kind: string }>(engines: readonly T[]): T
   )
 }
 
-/** The failed doctor checks that would stop this engine from running. */
+/** The failed doctor checks that would stop this engine from running, including those the current config does not need. */
 export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]): DoctorCheck[] {
   const needed = new Set<string>(engine.devices)
   if (engine.kind !== 'agentic-cli') {
@@ -53,7 +53,7 @@ export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]):
     needed.add('bwrap')
     needed.add('pasta')
   }
-  return checks.filter((c) => !c.ok && needed.has(c.id))
+  return checks.filter((c) => (!c.ok || c.wouldFail === true) && needed.has(c.id))
 }
 
 /** Engines worth proposing: those with nothing blocking them. */

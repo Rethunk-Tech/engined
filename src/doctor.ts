@@ -122,6 +122,8 @@ interface AgentUse {
   retired: Set<string>
   /** Whether an enabled engine runs a local container, so docker and the GPU devices matter. */
   containers: boolean
+  /** Whether an enabled engine's build needs BuildKit (its spec dir declares build-contexts), so buildx matters. */
+  buildkit: boolean
   /** Whether the config names a keyring item, so the Secret Service matters. */
   keyring: boolean
   /** Every claude route names a remote upstream, whose key the door adds, so no Claude login is needed. */
@@ -135,6 +137,7 @@ interface AgentUse {
  */
 function agentUse(deps: DoctorDeps, config: Config): AgentUse {
   let containers = false
+  let buildkit = false
   const enabled = new Map<string, boolean>()
   const claudeEngines = new Set<string>()
   for (const engine of config.engines) {
@@ -147,11 +150,16 @@ function agentUse(deps: DoctorDeps, config: Config): AgentUse {
         demanded: new Set(AGENT_IDS),
         retired: new Set(),
         containers: true,
+        buildkit: true,
         keyring: true,
         claudeKeyed: false,
       }
     }
-    containers ||= trait === 'self' && engine.disabled !== true
+    const local = trait === 'self' && engine.disabled !== true
+    containers ||= local
+    buildkit ||=
+      local &&
+      existsSync(join(engine.spec_dir ?? join(deps.enginesRoot, engine.id), 'build-contexts'))
     if (agent === undefined) {
       continue
     }
@@ -171,7 +179,17 @@ function agentUse(deps: DoctorDeps, config: Config): AgentUse {
     config.upstreams.some((u) => u.secret !== undefined) ||
     config.cursor_secret !== undefined ||
     config.potluck !== undefined
-  return { demanded, retired, containers, keyring, claudeKeyed }
+  return { demanded, retired, containers, buildkit, keyring, claudeKeyed }
+}
+
+function buildxFor(buildx: DoctorCheck, use: AgentUse | undefined, later: string): DoctorCheck {
+  if (use?.containers === false) {
+    return unneeded(buildx, 'no enabled engine runs a local container', later)
+  }
+  if (use?.buildkit === false) {
+    return unneeded(buildx, 'no enabled engine builds with BuildKit', 'kokoro, chatterbox or comfy')
+  }
+  return buildx
 }
 
 function agentRetired(use: AgentUse | undefined, id: string): boolean {
@@ -398,9 +416,7 @@ export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<Do
     use?.containers === false
       ? unneeded(docker, 'no enabled engine runs a local container', LocalEngine)
       : docker,
-    use?.containers === false
-      ? unneeded(buildx, 'no enabled engine runs a local container', LocalEngine)
-      : buildx,
+    buildxFor(buildx, use, LocalEngine),
     ...deviceChecks(deps).map((c) =>
       use?.containers === false ? unneeded(c, 'no enabled engine runs on the GPU', LocalEngine) : c,
     ),

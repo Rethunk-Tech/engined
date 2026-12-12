@@ -41,6 +41,7 @@ export interface DoctorCheck {
   detail: string
   fix?: string
   skipped?: boolean
+  wouldFail?: boolean
 }
 
 export interface UsageRow {
