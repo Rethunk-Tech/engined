@@ -171,3 +171,15 @@ vision_bridge = "@/plain/local"
   expect(modelRenamed).toContain('default_model = "n"')
   expect(modelRenamed).toContain('wire_model = "@/e/local/n"')
 })
+
+test('a CRLF file keeps its line endings through every edit', () => {
+  const crlf =
+    '# c\r\nlisten_port = 29200 # x\r\n\r\n# r\r\n[[route]]\r\nengine = "a"\r\n\r\n[[route]]\r\nengine = "b"\r\n'
+  expect(setKey(crlf, ['listen_port'], 1)).toBe(crlf.replace('29200', '1'))
+  const added = addEntry(crlf, 'route', { engine: 'c' })
+  expect(added.replaceAll('\r\n', '')).not.toContain('\n')
+  expect(added).toContain('engine = "c"')
+  const removed = removeEntry(crlf, 'route', 0)
+  expect(removed.replaceAll('\r\n', '')).not.toContain('\n')
+  expect(removed).not.toContain('engine = "a"')
+})

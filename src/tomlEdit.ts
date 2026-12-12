@@ -16,6 +16,9 @@ export type { EditOp, TomlPath }
 
 type Doc = Record<string, unknown>
 
+/** Edits run on LF text; toml-patch would otherwise pick the platform's line ending for lines it writes. */
+const LF_FORMAT = { newLine: '\n' }
+
 const COMMENT_LINE = /^\s*#/
 const BLANK_OR_COMMENT = /^\s*(#.*)?$/
 
@@ -113,7 +116,7 @@ function setAt(doc: Doc, path: TomlPath, value: unknown): void {
 
 /** toml-patch cannot create a missing `[[table]]` key and misplaces an appended entry among comments, so every new entry is appended as text. */
 function appendEntry(src: string, table: string, entry: Record<string, unknown>): string {
-  const block = stringify({ [table]: [entry] })
+  const block = stringify({ [table]: [entry] }, LF_FORMAT)
   return src.trim() === '' ? block : `${src.trimEnd()}\n\n${block}`
 }
 
@@ -132,7 +135,7 @@ function dropCommentedEntry(src: string, table: string, index: number): string {
   if (start === from) {
     const patched = parse(src) as Doc
     applyOne(patched, { op: 'removeEntry', table, index })
-    return patch(src, patched)
+    return patch(src, patched, LF_FORMAT)
   }
   let end = to
   while (end > from + 1 && BLANK_OR_COMMENT.test(lines[end - 1] as string)) {
@@ -146,7 +149,14 @@ function dropCommentedEntry(src: string, table: string, index: number): string {
 }
 
 /** Runs `ops` in order against `src`; any op, or a result Bun reads differently, throws. */
-export function applyOps(src: string, ops: readonly EditOp[]): string {
+export function applyOps(source: string, ops: readonly EditOp[]): string {
+  const crlf = source.includes('\r\n')
+  const src = crlf ? source.replaceAll('\r\n', '\n') : source
+  const out = applyLf(src, ops)
+  return crlf ? out.replaceAll('\n', '\r\n') : out
+}
+
+function applyLf(src: string, ops: readonly EditOp[]): string {
   let text = src
   const expected = Bun.TOML.parse(src) as Doc
   for (const op of ops) {
@@ -158,7 +168,7 @@ export function applyOps(src: string, ops: readonly EditOp[]): string {
     } else {
       const patched = parse(text) as Doc
       applyOne(patched, op)
-      text = patch(text, patched)
+      text = patch(text, patched, LF_FORMAT)
     }
     if (!Bun.deepEquals(Bun.TOML.parse(text), expected, true)) {
       throw new Error('the edit would not round-trip; nothing was changed')
