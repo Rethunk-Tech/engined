@@ -120,8 +120,8 @@ upstream and, where one applies, a model.
 | `[[engine]]`, every kind       | `id`                                                                | —                      |
 | `[[upstream]]`, remote address | `id`, `egress`; a missing `base_url` parses and refuses at dispatch | —                      |
 
-Origin check, browser callers, and why `cursor-agent` ships disabled —
-nothing can thread a door URL into its launch:
+Origin check, browser callers, and why `cursor-agent` has no reach-back
+channel -- nothing can thread a door URL into its launch:
 [docs/security-model.md](docs/security-model.md).
 
 ## Invariants

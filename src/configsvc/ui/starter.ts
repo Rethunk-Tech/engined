@@ -27,13 +27,9 @@ export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]):
   return checks.filter((c) => !c.ok && needed.has(c.id))
 }
 
-/** Engines worth proposing: those with nothing blocking them, minus the one that ships disabled. */
+/** Engines worth proposing: those with nothing blocking them. */
 export function proposedByDefault(engine: ShippedEngine, blocked: readonly DoctorCheck[]): boolean {
-  return (
-    blocked.length === 0 &&
-    engine.id !== 'cursor' &&
-    ['openai-http', 'stt', 'agentic-cli'].includes(engine.kind)
-  )
+  return blocked.length === 0 && ['openai-http', 'stt', 'agentic-cli'].includes(engine.kind)
 }
 
 /** A model id (no slash, no INI breakers) from a weights file name. */

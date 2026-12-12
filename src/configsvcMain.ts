@@ -11,6 +11,7 @@ import { secretTool } from './configsvcSecrets.ts'
 import { runDoctor } from './doctor.ts'
 import { envString } from './env.ts'
 import { FatalError } from './errors/fatal.ts'
+import { writeStarterConfig } from './firstRun.ts'
 import { errorCode } from './listen.ts'
 import { bundledBunx, configPath, installDir, stateDir } from './paths.ts'
 import { errMessage, isRecord } from './records.ts'
@@ -69,6 +70,12 @@ export async function configsvcMain(
   wait: (stop: () => void) => Promise<number> = waitUntilSigterm,
 ): Promise<number> {
   const configFile = configPath()
+  const enabled = await writeStarterConfig(configFile)
+  if (enabled.length > 0) {
+    write(`configsvc: no config.toml yet; wrote one enabling ${enabled.join(', ')}`)
+    // engined may not be running yet; when it starts it reads the file anyway.
+    await systemctlKill('HUP')
+  }
   let settings: Settings
   try {
     const config = loadConfig(configFile)

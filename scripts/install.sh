@@ -234,15 +234,13 @@ main() {
 
   systemctl --user daemon-reload
   # enable, not just restart: without it the unit is only ever running because
-  # someone ran this script, and a logout takes it down for good. Restarting
-  # before config.toml exists exits 78, and RestartPreventExitStatus then
-  # leaves the unit failed, so a fresh box is told the next step instead.
+  # someone ran this script, and a logout takes it down for good. With no
+  # config.toml the door comes up answering 503 until engined-configsvc, below,
+  # writes one enabling the claude and cursor CLIs it finds and reloads it.
   systemctl --user enable engined.service
-  if [[ -f "$CONFIG_HOME/engined/config.toml" ]]; then
-    systemctl --user restart engined.service
-  else
-    echo "install.sh: no config.toml in $CONFIG_HOME/engined; copy config.example.toml there, then: systemctl --user restart engined.service" >&2
-    echo "install.sh: or configure it in the web UI; next step: engined --configsvc-url" >&2
+  systemctl --user restart engined.service
+  if [[ ! -f "$CONFIG_HOME/engined/config.toml" ]]; then
+    echo "install.sh: no config.toml yet; claude and cursor are enabled if found, anything else is set up in the web UI: engined --configsvc-url" >&2
   fi
   systemctl --user enable engined-configsvc.service
   systemctl --user restart engined-configsvc.service

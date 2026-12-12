@@ -361,8 +361,9 @@ in the loop to be nondeterministic about.
 2026.10.08-4f5c08d after plan mode stopped holding. It launches: the
 binary is resolved from PATH or `~/.local/share/cursor-agent/versions/`, not
 from npm, and both its directory and its target's are bound back into the
-sandbox. It stays disabled for the reason above — nothing can thread a door URL
-to it — not for want of a launch path.
+sandbox. A fresh install's first start enables it when that binary is found
+(`src/firstRun.ts`), as it does claude; the recursion control above never
+covers it, since nothing threads a door URL to it.
 
 Under `--mode ask --trust` a write instruction left the worktree byte-identical
 and the stream showed no `SwitchMode` and no write tool. `--mode plan` on

@@ -122,6 +122,11 @@ directory — [docs/configuration.md § Paths](docs/configuration.md).
 
 ## Configure
 
+With no `config.toml`, the config UI's first start writes one that enables the
+`claude` and `cursor` CLIs it finds on this account (each logged in as you,
+pinned at the version installed) and keeps the config UI on. Nothing found
+means no file, and the UI's Starter page proposes one. To write it by hand:
+
 ```sh
 mkdir -p ~/.config/engined
 cp config.example.toml ~/.config/engined/config.toml
