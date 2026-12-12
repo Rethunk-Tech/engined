@@ -1,6 +1,9 @@
 import { tmpdir } from 'node:os'
 import { type AgenticSpawn, defaultAgenticSpawn } from './agentic.ts'
+import { SANDBOX_FIX } from './agenticSandbox.ts'
 import { agentCli } from './agents.ts'
+import { appContainerEnabled, type WindowsSandboxMode } from './appcontainer.ts'
+import { applyAppContainerFloor } from './appcontainerWin.ts'
 import type { ExecResult } from './exec.ts'
 import { errMessage } from './records.ts'
 
@@ -29,6 +32,7 @@ export async function observeAgentVersion(
   agent: string,
   configuredVersion: string,
   agenticSpawn: AgenticSpawn = defaultAgenticSpawn,
+  windowsSandbox?: WindowsSandboxMode,
 ): Promise<ObservedVersion> {
   const cli = agentCli(agent)
   if (cli?.resolveBinary === undefined) {
@@ -41,10 +45,25 @@ export async function observeAgentVersion(
     return { ok: false, error: errMessage(err) }
   }
   let spawned: ExecResult
+  let cleanup: (() => void) | undefined
   try {
-    spawned = await agenticSpawn([binary, '--version'], { cwd: tmpdir(), env: {}, input: '' })
+    const argv = [binary, '--version']
+    const env: Record<string, string> = {}
+    const cwd = tmpdir()
+    let spawn = agenticSpawn
+    if (process.platform === 'win32') {
+      // Never an unsandboxed agent binary on Windows: the version call runs in the same container a request would.
+      if (!appContainerEnabled(windowsSandbox)) {
+        return { ok: false, error: SANDBOX_FIX.bwrap }
+      }
+      const floor = applyAppContainerFloor(cli, { workdir: cwd, argv, env, readOnly: [] })
+      ;({ spawn, cleanup } = floor)
+    }
+    spawned = await spawn(argv, { cwd, env, input: '' })
   } catch (err) {
     return { ok: false, error: errMessage(err) }
+  } finally {
+    cleanup?.()
   }
   const version = spawned.stdout.trim()
   if (spawned.exitCode !== 0 || version === '') {

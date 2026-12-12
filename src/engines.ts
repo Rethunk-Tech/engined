@@ -87,7 +87,10 @@ export class EngineRegistry {
     this.agentic = new AgenticGate({
       runner: opts.agenticProbeRunner,
       launchNonces: opts.launchNonces ?? new Set(),
-      observeAgentVersion: opts.observeAgentVersion ?? observeAgentVersion,
+      observeAgentVersion:
+        opts.observeAgentVersion ??
+        ((agent, version) =>
+          observeAgentVersion(agent, version, undefined, this.config.windows_sandbox)),
     })
     this.presetHostPathFor = (id) => opts.presetHostPath ?? llamaPresetPath(id)
     this.usesDefaultPresetPath = opts.presetHostPath === undefined

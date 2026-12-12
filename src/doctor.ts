@@ -299,6 +299,20 @@ async function runWindowsDoctor(deps: DoctorDeps): Promise<DoctorReport> {
         ),
       )
     }
+    if (config.windows_sandbox === 'appcontainer') {
+      for (const id of AGENT_IDS.filter((a) => agentCli(a)?.resolveBinary !== undefined)) {
+        const seen = await deps.agentVersion(id)
+        checks.push(
+          seen.ok
+            ? pass(`agent ${id}`, `binary reports ${seen.version}`)
+            : fail(
+                `agent ${id}`,
+                seen.error ?? 'no version observed',
+                'install the agent from its vendor',
+              ),
+        )
+      }
+    }
     checks.push(...(await portChecks(deps, config)))
   } catch (err) {
     checks.push(skip('config', `ports not checked, no valid config: ${errMessage(err)}`))

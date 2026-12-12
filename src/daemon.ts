@@ -37,7 +37,9 @@ function buildDoor(
   const registryOpts = {
     enginesRoot: `${installDir()}/engines`,
     bunx,
-    agenticProbeRunner: buildAgenticProbeRunner(bunx),
+    agenticProbeRunner: buildAgenticProbeRunner(bunx, {
+      windowsSandbox: () => loadConfig().windows_sandbox,
+    }),
   }
   try {
     const config = loadConfig()

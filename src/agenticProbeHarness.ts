@@ -30,6 +30,7 @@ import {
   usableBwrap,
 } from './agenticSandbox.ts'
 import { type AgentTarget, agentCli } from './agents.ts'
+import type { WindowsSandboxMode } from './appcontainer.ts'
 import { errMessage } from './records.ts'
 import { sandboxArgv, sandboxHome } from './sandbox.ts'
 
@@ -126,6 +127,8 @@ interface AgenticProbeRunnerDeps {
   ambientEnv?: NodeJS.ProcessEnv
   /** Defaults to the agent's own installed-binary lookup; a test injects a path so a runner without that agent installed still reaches `spawn`. */
   resolveBinary?: () => string
+  /** Read per probe, so a config reload takes effect; on Windows the probes run in the AppContainer only when this is `appcontainer`. */
+  windowsSandbox?: () => WindowsSandboxMode | undefined
   /**
    * The same args table a door launch would hand `runAgentic`. Empty for the
    * version probe, which has no caller request; a table that names a
@@ -178,6 +181,7 @@ function probeLaunch(
     upstream: input.roundTrip,
     seedSandboxCache: input.seedCache,
     sandboxWritable,
+    windowsSandbox: input.deps.windowsSandbox?.(),
   })
 }
 
@@ -251,7 +255,10 @@ function runCursorHookSilenceProbe(input: ProbeInput): Promise<{ ok: boolean }> 
  * from a permissive `opencode.json` and still cannot write lives in
  * `test/local/opencode.test.ts`, where a real round trip belongs.
  */
-async function runSandboxFloorProbe(input: ProbeInput): Promise<{ ok: boolean }> {
+async function runSandboxFloorProbe(input: ProbeInput): Promise<ProbeResult> {
+  if (process.platform === 'win32') {
+    return { ok: false, detail: 'the mount-table probe needs bwrap; it has no AppContainer form' }
+  }
   const bwrap = usableBwrap()
   if (bwrap === null) {
     return { ok: false }
