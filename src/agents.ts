@@ -516,8 +516,9 @@ const cursorInstall = (): { versionsDir: string; exe: string } =>
 
 /**
  * The two places cursor's own installer and self-updater ever put its
- * binary -- `agent` on PATH is what an operator's own shell already uses
- * (`~/.local/bin/agent`, a symlink into the versions directory below), and
+ * binary -- `cursor-agent` on PATH (`~/.local/bin/cursor-agent`, a symlink
+ * into the versions directory below; never the bare `agent` it also links,
+ * which xAI's Grok installer claims too), and
  * the versions directory itself is the fallback for a shell whose PATH does
  * not carry that (a `--user` systemd unit, say). Never a third guess: an
  * absent binary throws, naming both places this looked, rather than
@@ -529,7 +530,7 @@ export function resolveCursorBinary(
   which: (cmd: string) => string | null = (cmd) => Bun.which(cmd, { PATH: pathSearchPath() }),
   { versionsDir, exe }: { versionsDir: string; exe: string } = cursorInstall(),
 ): string {
-  const onPath = which('agent')
+  const onPath = which('cursor-agent')
   if (onPath !== null) {
     return onPath
   }
@@ -546,7 +547,7 @@ export function resolveCursorBinary(
     return binary
   }
   throw new Error(
-    `cursor's "agent" binary was not found on PATH or under ${versionsDir} -- install it with ${process.platform === 'win32' ? '"irm \'https://cursor.com/install?win32=true\' | iex"' : '"curl https://cursor.com/install | bash"'}`,
+    `cursor's "cursor-agent" binary was not found on PATH or under ${versionsDir} -- install it with ${process.platform === 'win32' ? '"irm \'https://cursor.com/install?win32=true\' | iex"' : '"curl https://cursor.com/install | bash"'}`,
   )
 }
 

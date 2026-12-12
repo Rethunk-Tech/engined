@@ -26,7 +26,7 @@ posixTest('repeated listings with the cursor binary unchanged spawn --version on
   const restoreState = redirectStateHome()
   const id = 'cursor-observe-once'
   clearVerifiedVersion(id)
-  const agentPath = join(BIN_ROOT, 'agent')
+  const agentPath = join(BIN_ROOT, 'cursor-agent')
   writeFileSync(agentPath, '#!/bin/sh\necho 1.0.0\n')
   chmodSync(agentPath, 0o755)
   const root = newEnginesRoot()
@@ -66,7 +66,7 @@ posixTest('a cursor binary replaced at the same path spawns --version again', as
   const restoreState = redirectStateHome()
   const id = 'cursor-observe-mtime'
   clearVerifiedVersion(id)
-  const agentPath = join(BIN_ROOT, 'agent')
+  const agentPath = join(BIN_ROOT, 'cursor-agent')
   writeFileSync(agentPath, '#!/bin/sh\necho 1.0.0\n')
   chmodSync(agentPath, 0o755)
   utimesSync(agentPath, 1000, 1000)

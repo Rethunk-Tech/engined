@@ -274,12 +274,22 @@ test('cursor declares a binary resolution strategy; claude and opencode -- both 
   expect(agentCli('opencode')?.resolveBinary).toBeUndefined()
 })
 
-test('resolveCursorBinary: agent on PATH wins outright, the versions directory never consulted', () => {
+test('resolveCursorBinary: cursor-agent on PATH wins outright, the versions directory never consulted', () => {
   const resolved = resolveCursorBinary(
-    (cmd) => (cmd === 'agent' ? '/home/x/.local/bin/agent' : null),
+    (cmd) => (cmd === 'cursor-agent' ? '/home/x/.local/bin/cursor-agent' : null),
     { versionsDir: '/nonexistent/versions/dir/never/read', exe: 'cursor-agent' },
   )
-  expect(resolved).toBe('/home/x/.local/bin/agent')
+  expect(resolved).toBe('/home/x/.local/bin/cursor-agent')
+})
+
+test('resolveCursorBinary: a bare agent on PATH (Grok installs one too) is never taken for cursor', () => {
+  const root = mkdtempSync(join(TEST_ROOT, 'cursor-versions-grok-'))
+  expect(() =>
+    resolveCursorBinary((cmd) => (cmd === 'agent' ? '/home/x/.local/bin/agent' : null), {
+      versionsDir: root,
+      exe: 'cursor-agent',
+    }),
+  ).toThrow(root)
 })
 
 test('resolveCursorBinary: falls back to the newest versions directory by name when PATH has nothing', () => {
