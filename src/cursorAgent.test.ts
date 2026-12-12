@@ -104,11 +104,13 @@ test('framer rejects a frame larger than 16 MiB', () => {
   }).toThrow(/connect frame exceeds/)
 })
 
+// The blocker holds the wildcard, as another engined would: node:net and node:http2 bind with no exclusivity
+// option, and Windows lets a wildcard socket share a port with a loopback-only one.
 test('a Cursor bind failure is reported like the door port-in-use path', async () => {
   const blocker = createServer()
   await new Promise<void>((resolve, reject) => {
     blocker.once('error', reject)
-    blocker.listen(0, '127.0.0.1', () => resolve())
+    blocker.listen(0, () => resolve())
   })
   const addr = blocker.address()
   if (addr === null || typeof addr === 'string') {

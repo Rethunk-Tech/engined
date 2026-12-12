@@ -6,6 +6,12 @@ import { assignEnv, clearEnv, envString } from './env.ts'
 import { FatalError } from './errors/fatal.ts'
 import { deadPort, makeTestRoot } from './test-support.ts'
 
+// A bind that unexpectedly succeeds fails the assertion instead of waiting for SIGTERM.
+function neverWait(stop: () => void): Promise<number> {
+  stop()
+  return Promise.resolve(-1)
+}
+
 const TEST_ROOT = makeTestRoot('engined-configsvc-main-')
 const cwd = process.cwd()
 const realErr = process.stderr.write.bind(process.stderr)
@@ -115,13 +121,17 @@ port = ${taken}
       return true
     }) as typeof process.stderr.write
     await withEnv(env, async () => {
-      expect(await configsvcMain((line) => line)).toBe(FatalError.EXIT_CODE)
+      expect(await configsvcMain((line) => line, neverWait)).toBe(FatalError.EXIT_CODE)
     })
     expect(err).toContain('already in use')
   } finally {
     blocker.stop(true)
   }
 
+  // Windows has no privileged ports, so port 1 binds there.
+  if (process.platform === 'win32') {
+    return
+  }
   const env = scratch(`
 listen_port = 29200
 cursor_port = 29201
@@ -135,7 +145,7 @@ port = 1
     return true
   }) as typeof process.stderr.write
   await withEnv(env, async () => {
-    expect(await configsvcMain((line) => line)).toBe(FatalError.EXIT_CODE)
+    expect(await configsvcMain((line) => line, neverWait)).toBe(FatalError.EXIT_CODE)
   })
   expect(err).toContain('cannot listen')
 })
