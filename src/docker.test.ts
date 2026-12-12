@@ -426,7 +426,7 @@ describe('hostPathFor', () => {
 
   test('bind-mounted volume resolves to a host path', () => {
     expect(hostPathFor({ path: '/models/x.bin', obtain: '' }, [bindMount])).toBe(
-      '/data/whisper/x.bin',
+      join('/data/whisper', 'x.bin'),
     )
   })
 
