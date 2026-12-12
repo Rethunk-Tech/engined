@@ -386,6 +386,8 @@ test('the starter proposes only what the host can run and writes routes for chos
   ]
   expect(blockers(llama, checks).map((c) => c.id)).toEqual(['docker'])
   expect(proposedByDefault(claude, blockers(claude, checks))).toBe(true)
+  const { agent_version: _, ...undetected } = claude
+  expect(proposedByDefault(undetected, blockers(undetected, checks))).toBe(false)
   expect(proposedByDefault(llama, blockers(llama, checks))).toBe(false)
   expect(modelIdFromFile('Qwen/Qwen3 8B Q4_K_M.gguf')).toBe('Qwen3-8B-Q4_K_M')
   const ops = starterOps([

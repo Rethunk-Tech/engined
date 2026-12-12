@@ -29,7 +29,13 @@ export function blockers(engine: ShippedEngine, checks: readonly DoctorCheck[]):
 
 /** Engines worth proposing: those with nothing blocking them. */
 export function proposedByDefault(engine: ShippedEngine, blocked: readonly DoctorCheck[]): boolean {
-  return blocked.length === 0 && ['openai-http', 'stt', 'agentic-cli'].includes(engine.kind)
+  if (blocked.length > 0) {
+    return false
+  }
+  // An agent CLI is proposed only once it was found on this account: without a version, dispatch refuses it.
+  return engine.kind === 'agentic-cli'
+    ? engine.agent_version !== undefined
+    : ['openai-http', 'stt'].includes(engine.kind)
 }
 
 /** A model id (no slash, no INI breakers) from a weights file name. */
