@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The config UI's Starter waits for the host checks and engine list before offering a proposal, and proposes claude or cursor only when that CLI was found on this account, so a quick click can no longer save an empty config or an engine that is refused.
+- `engined --doctor` and the Host checks page skip docker, the GPU devices, the keyring and agent CLIs that no enabled engine needs, check `pasta` beside `bwrap`, fail claude when this account has no Claude login or API key, and give runnable fixes for docker group access and the Fedora keyring package. The Starter requires `bwrap` and `pasta` for every agent CLI.
 ## 0.5.0 - 2026-12-12
 
 - The config UI's cursor engine card takes a pasted Cursor API key, stores it in the keyring and sets `cursor_secret`, so cursor works on a machine nobody can sign in at.

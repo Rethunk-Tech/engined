@@ -15,6 +15,7 @@ const healthy = {
   enginedOn: async () => false,
   readable: () => true,
   loadConfig: () => config({ engines: [engine({ id: 'llama', models_dir: '/models' })] }),
+  claudeLogin: () => undefined,
 }
 
 posixTest('a healthy host passes every check, including per-engine models_dir', async () => {
@@ -44,6 +45,17 @@ posixTest(
       agentVersion: async () => ({ ok: false, error: 'not found' }),
       portFree: async () => false,
       readable: () => false,
+      claudeLogin: () => 'no Claude login',
+      enginesRoot: ENGINES_ROOT,
+      loadConfig: () =>
+        config({
+          engines: [
+            engine({ id: 'llama', models_dir: '/models' }),
+            engine({ id: 'claude' }),
+            engine({ id: 'cursor' }),
+          ],
+          cursor_secret: { service: 'cursor', username: 'api-key' },
+        }),
     })
     const failed = sick.checks.filter((c) => !c.ok)
     expect(failed.map((c) => c.id)).toEqual(
@@ -51,7 +63,9 @@ posixTest(
         'docker',
         '/dev/kfd',
         'bwrap',
+        'pasta',
         'agent cursor',
+        'agent claude',
         'keyring',
         'listen_port',
         'models_dir llama',
@@ -140,4 +154,31 @@ test('--doctor --json prints schema first and keeps the report fields', async ()
   expect(parsed.schema).toBe(1)
   expect(parsed.ok).toBe(true)
   expect(Array.isArray(parsed.checks)).toBe(true)
+})
+
+posixTest('a check nothing in the config needs is skipped, not failed', async () => {
+  const claudeOnly = await runDoctor({
+    ...healthy,
+    enginesRoot: ENGINES_ROOT,
+    run: async () => ({ stdout: '', stderr: 'permission denied', exitCode: 1 }),
+    exists: () => false,
+    which: (cmd: string) => (cmd === 'secret-tool' ? null : `/usr/bin/${cmd}`),
+    agentVersion: async () => ({ ok: false, error: 'not found' }),
+    loadConfig: () => config({ engines: [engine({ id: 'claude' })] }),
+  })
+  const skipped = claudeOnly.checks.filter((c) => c.skipped).map((c) => c.id)
+  expect(skipped).toEqual(
+    expect.arrayContaining(['docker', '/dev/kfd', '/dev/dri', 'keyring', 'agent cursor']),
+  )
+  expect(claudeOnly.ok).toBe(true)
+  const signedOut = await runDoctor({
+    ...healthy,
+    enginesRoot: ENGINES_ROOT,
+    claudeLogin: () => 'no Claude login',
+    loadConfig: () => config({ engines: [engine({ id: 'claude' })] }),
+  })
+  expect(signedOut.checks.find((c) => c.id === 'agent claude')).toMatchObject({
+    ok: false,
+    detail: 'not signed in: no Claude login',
+  })
 })

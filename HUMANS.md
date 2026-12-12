@@ -10,8 +10,9 @@ is under [`docs/`](docs/) and linked from [README.md](README.md).
 - git and rsync (install syncs `engines/` with `rsync --delete`), and `jq` for the commands below that pipe through it
 - [Bun](https://bun.sh) 1.4 on `PATH` (or `ENGINED_BUNX` set)
 - `secret-tool` (libsecret) for any engine that needs a key
+- `bwrap` (bubblewrap) and `pasta` (passt) for the claude, cursor and opencode engines: every agent CLI runs inside that sandbox, and a call refuses without them
 
-On Fedora, a minimal install needs: `sudo dnf install git rsync jq libsecret bubblewrap moby-engine`, then
+On Fedora, a minimal install needs: `sudo dnf install git rsync jq libsecret bubblewrap passt moby-engine`, then
 `sudo systemctl enable --now docker` and Bun from `curl -fsSL https://bun.sh/install | bash` (open a new shell so `bun` is on `PATH`).
 
 - For GPU engines, the shipped images target AMD Strix Halo / gfx1151, ROCm 7.2+. Other hardware works by pointing an engine at your own image: one `spec_dir = "..."` line on its `[[engine]]` in `config.toml`, naming a spec whose `image` suits your GPU or CPU. See [docs/configuration.md](docs/configuration.md) and [docs/engines.md](docs/engines.md).

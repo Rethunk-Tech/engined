@@ -14,6 +14,7 @@ import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
 import { ambientEnv } from './env.ts'
 import { binExec, type ExecResult } from './exec.ts'
+import { claudeLoginMissing } from './modelSources.ts'
 import { bundledBunx, installDir } from './paths.ts'
 import { errMessage } from './records.ts'
 import type { Config } from './types.ts'
@@ -50,6 +51,8 @@ export interface DoctorDeps {
   appContainer: () => { ok: boolean; detail: string }
   /** Where `engines/<id>/spec.toml` lives, so a disabled agentic engine can be told from one that is absent. */
   enginesRoot: string
+  /** Why claude has no key or login, or undefined when it has one. */
+  claudeLogin: () => string | undefined
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -96,6 +99,7 @@ const DEFAULT_DEPS: DoctorDeps = {
   },
   loadConfig: () => loadConfig(),
   enginesRoot: join(installDir(), 'engines'),
+  claudeLogin: () => claudeLoginMissing(),
 }
 
 const DOCTOR_TIMEOUT_MS = 10_000
@@ -116,7 +120,7 @@ async function dockerCheck(deps: DoctorDeps): Promise<DoctorCheck> {
     : fail(
         'docker',
         `docker did not answer: ${res.stderr.trim() || `exit ${res.exitCode}`}`,
-        'start the docker service and add this user to the docker group',
+        'sudo systemctl enable --now docker && sudo usermod -aG docker $USER, then log out and back in (engined only sees the new group after that)',
       )
 }
 
@@ -127,7 +131,7 @@ function deviceChecks(deps: DoctorDeps): DoctorCheck[] {
       : fail(
           path,
           'missing',
-          'install the amdgpu driver stack and re-login; GPU engines cannot start without it',
+          'the local model engines need an AMD GPU with the amdgpu driver; on other hardware, disable them or point spec_dir at your own images',
         ),
   )
 }
@@ -136,6 +140,10 @@ function deviceChecks(deps: DoctorDeps): DoctorCheck[] {
 interface AgentUse {
   demanded: Set<string>
   retired: Set<string>
+  /** Whether an enabled engine runs a local container, so docker and the GPU devices matter. */
+  containers: boolean
+  /** Whether the config names a keyring item, so the Secret Service matters. */
+  keyring: boolean
 }
 
 /**
@@ -144,14 +152,17 @@ interface AgentUse {
  * the host check still runs.
  */
 function agentUse(deps: DoctorDeps, config: Config): AgentUse {
+  let containers = false
   const enabled = new Map<string, boolean>()
   for (const engine of config.engines) {
     let agent: string | undefined
+    let trait: string
     try {
-      agent = specFactsFor(engine, deps.enginesRoot).agent
+      ;({ agent, trait } = specFactsFor(engine, deps.enginesRoot))
     } catch {
-      return { demanded: new Set(AGENT_IDS), retired: new Set() }
+      return { demanded: new Set(AGENT_IDS), retired: new Set(), containers: true, keyring: true }
     }
+    containers ||= trait === 'self' && engine.disabled !== true
     if (agent === undefined) {
       continue
     }
@@ -162,7 +173,11 @@ function agentUse(deps: DoctorDeps, config: Config): AgentUse {
   for (const [agent, on] of enabled) {
     ;(on ? demanded : retired).add(agent)
   }
-  return { demanded, retired }
+  const keyring =
+    config.upstreams.some((u) => u.secret !== undefined) ||
+    config.cursor_secret !== undefined ||
+    config.potluck !== undefined
+  return { demanded, retired, containers, keyring }
 }
 
 function agentRetired(use: AgentUse | undefined, id: string): boolean {
@@ -172,19 +187,22 @@ function agentRetired(use: AgentUse | undefined, id: string): boolean {
   return use.retired.has(id) && !use.demanded.has(id)
 }
 
-function bwrapCheck(deps: DoctorDeps, use?: AgentUse): DoctorCheck {
-  if (AGENT_IDS.every((id) => agentRetired(use, id))) {
-    return skip('bwrap', 'every agentic engine is disabled')
-  }
-  const path = deps.which('bwrap')
-  return path === null
-    ? fail(
-        'bwrap',
-        'not on PATH',
-        'install bubblewrap (every agentic CLI runs only inside its sandbox)',
-      )
-    : pass('bwrap', path)
+function sandboxChecks(deps: DoctorDeps, use?: AgentUse): DoctorCheck[] {
+  const tools = [
+    ['bwrap', 'install bubblewrap (every agent CLI runs only inside its sandbox)'],
+    ['pasta', 'install passt (every agent CLI runs only inside its own network namespace)'],
+  ] as const
+  return tools.map(([tool, fix]) => {
+    if (use !== undefined && AGENT_IDS.every((id) => !use.demanded.has(id))) {
+      return skip(tool, 'no enabled engine runs an agent CLI')
+    }
+    const path = deps.which(tool)
+    return path === null ? fail(tool, 'not on PATH', fix) : pass(tool, path)
+  })
 }
+
+const CLAUDE_LOGIN_FIX =
+  'sign in once with the claude CLI on this account (run claude, then /login), or route claude through an upstream that holds an API key'
 
 async function agentChecks(deps: DoctorDeps, use?: AgentUse): Promise<DoctorCheck[]> {
   const bunx = ambientEnv.ENGINED_BUNX || bundledBunx() || deps.which('bunx')
@@ -194,35 +212,56 @@ async function agentChecks(deps: DoctorDeps, use?: AgentUse): Promise<DoctorChec
       checks.push(skip(`agent ${id}`, 'its engine is disabled'))
       continue
     }
+    const unused = use !== undefined && !use.demanded.has(id)
     const cli = agentCli(id)
-    if (cli?.pkg !== undefined) {
-      checks.push(
-        bunx
-          ? pass(
-              `agent ${id}`,
-              `runs through bunx (${cli.pkg}), version pinned by the engine's agent_version`,
-            )
-          : fail(`agent ${id}`, 'bunx not found', 'install bun, or set ENGINED_BUNX'),
-      )
-      continue
-    }
-    const seen = await deps.agentVersion(id)
     checks.push(
-      seen.ok
-        ? pass(`agent ${id}`, `binary reports ${seen.version}`)
-        : fail(
-            `agent ${id}`,
-            seen.error ?? 'no version observed',
-            'install the agent from its vendor',
+      cli?.pkg === undefined
+        ? binaryAgentCheck(id, await deps.agentVersion(id), unused)
+        : bunxAgentCheck(
+            id,
+            cli.pkg,
+            bunx,
+            id === 'claude' && !unused ? deps.claudeLogin() : undefined,
           ),
     )
   }
   return checks
 }
 
+function bunxAgentCheck(
+  id: string,
+  pkg: string,
+  bunx: string | null | undefined,
+  missingLogin: string | undefined,
+): DoctorCheck {
+  if (!bunx) {
+    return fail(`agent ${id}`, 'bunx not found', 'install bun, or set ENGINED_BUNX')
+  }
+  if (missingLogin !== undefined) {
+    return fail(`agent ${id}`, `not signed in: ${missingLogin}`, CLAUDE_LOGIN_FIX)
+  }
+  return pass(
+    `agent ${id}`,
+    `runs through bunx (${pkg}), version pinned by the engine's agent_version`,
+  )
+}
+
+function binaryAgentCheck(id: string, seen: ObservedVersion, unused: boolean): DoctorCheck {
+  if (seen.ok) {
+    return pass(`agent ${id}`, `binary reports ${seen.version}`)
+  }
+  return unused
+    ? skip(`agent ${id}`, `not installed, and no engine uses it: ${seen.error ?? ''}`)
+    : fail(`agent ${id}`, seen.error ?? 'no version observed', 'install the agent from its vendor')
+}
+
 async function keyringCheck(deps: DoctorDeps): Promise<DoctorCheck> {
   if (deps.which('secret-tool') === null) {
-    return fail('keyring', 'secret-tool not on PATH', 'install libsecret-tools')
+    return fail(
+      'keyring',
+      'secret-tool not on PATH',
+      'install libsecret-tools (Debian, Ubuntu) or libsecret (Fedora)',
+    )
   }
   // Ownership of the Secret Service name proves the session bus and a keyring daemon answer, without touching an item.
   const bus = await deps.run('busctl', ['--user', 'status', 'org.freedesktop.secrets'])
@@ -339,26 +378,32 @@ export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<Do
   if (process.platform === 'win32') {
     return await runWindowsDoctor(deps)
   }
-  const checks: DoctorCheck[] = [
-    await dockerCheck(deps),
-    ...deviceChecks(deps),
-    await keyringCheck(deps),
-  ]
+  let config: Config | undefined
+  let configError = ''
   try {
-    const config = deps.loadConfig()
-    const use = agentUse(deps, config)
-    checks.push(
-      bwrapCheck(deps, use),
-      ...(await agentChecks(deps, use)),
-      ...(await portChecks(deps, config)),
-      ...modelsDirChecks(deps, config),
-    )
+    config = deps.loadConfig()
   } catch (err) {
-    checks.push(
-      bwrapCheck(deps),
-      ...(await agentChecks(deps)),
-      skip('config', `ports and models_dir not checked, no valid config: ${errMessage(err)}`),
-    )
+    configError = errMessage(err)
+  }
+  // With no config every check runs: the Starter reads them to say what this host can serve.
+  const use = config === undefined ? undefined : agentUse(deps, config)
+  const checks: DoctorCheck[] = [
+    use?.containers === false
+      ? skip('docker', 'no enabled engine runs a local container')
+      : await dockerCheck(deps),
+    ...(use?.containers === false
+      ? ['/dev/kfd', '/dev/dri'].map((path) => skip(path, 'no enabled engine runs on the GPU'))
+      : deviceChecks(deps)),
+    use?.keyring === false
+      ? skip('keyring', 'the config names no keyring item')
+      : await keyringCheck(deps),
+    ...sandboxChecks(deps, use),
+    ...(await agentChecks(deps, use)),
+  ]
+  if (config === undefined) {
+    checks.push(skip('config', `ports and models_dir not checked, no valid config: ${configError}`))
+  } else {
+    checks.push(...(await portChecks(deps, config)), ...modelsDirChecks(deps, config))
   }
   return { ok: checks.every((check) => check.ok), checks }
 }

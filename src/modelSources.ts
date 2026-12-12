@@ -7,7 +7,7 @@ import { resolveCursorBinary } from './cursorBinary.ts'
 import { envString } from './env.ts'
 import { binExec, type Exec } from './exec.ts'
 import type { HttpClient } from './http.ts'
-import { finiteNumber, isRecord, parseRecord } from './records.ts'
+import { errMessage, finiteNumber, isRecord, parseRecord } from './records.ts'
 import type { ModelCapabilities } from './types.ts'
 
 export const CLAUDE_ENGINE_ID = 'claude'
@@ -101,6 +101,16 @@ function parseClaudePage(body: unknown): { models: DiscoveredModel[]; next?: str
  * whenever it runs, so an expired one is a failed refresh (the cache serves),
  * not something engined renews.
  */
+/** Why claude has no credential at all, or undefined when it has a key or a login; an expired login counts, since the CLI refreshes it on use. */
+export function claudeLoginMissing(opts: DiscoveryOptions = {}): string | undefined {
+  try {
+    claudeAuthHeaders(opts, 0)
+    return undefined
+  } catch (err) {
+    return errMessage(err)
+  }
+}
+
 function claudeAuthHeaders(opts: DiscoveryOptions, now: number): Record<string, string> {
   const apiKey = opts.env?.ANTHROPIC_API_KEY ?? envString('ANTHROPIC_API_KEY')
   const base = { 'anthropic-version': '2023-06-01' }
