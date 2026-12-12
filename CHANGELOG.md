@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Windows: inventory caches for upstream ids holding `:` and other reserved characters are written under percent-encoded directory names; other platforms keep their existing directories. Spec Dockerfile and build-context paths, and the Linux cursor install path, no longer mix separators on Windows.
+
 ## 0.4.0 - 2026-12-12
 
 - Windows: `windows_sandbox = "appcontainer"` (off by default, untested on real Windows) runs claude, cursor and opencode in a per-launch AppContainer with only `internetClient`, ACLs on the workdir and launch home, and a kill-on-close Job object; `--doctor` reports whether a profile can be created.

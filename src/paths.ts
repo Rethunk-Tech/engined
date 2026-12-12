@@ -93,7 +93,25 @@ export function stateDir(): string {
  * catalog never shares a file with another provider's.
  */
 export function upstreamInventoryDir(upstreamId: string): string {
-  return join(stateDir(), 'upstreams', upstreamId)
+  return join(stateDir(), 'upstreams', inventoryDirName(upstreamId))
+}
+
+/**
+ * An upstream id as a directory name. Windows rejects `<>:"|?*` and a trailing
+ * dot or space, so there they are percent-encoded
+ * (with `%` itself, keeping it reversible). Elsewhere the id is used as is,
+ * so directories already on disk are still found.
+ */
+const WIN_RESERVED_RE = /[%<>:"|?*]/g
+const WIN_TRAILING_RE = /[. ]$/
+
+export function inventoryDirName(id: string, win32 = process.platform === 'win32'): string {
+  if (!win32) {
+    return id
+  }
+  const encode = (c: string): string =>
+    `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
+  return id.replace(WIN_RESERVED_RE, encode).replace(WIN_TRAILING_RE, encode)
 }
 
 /** A bind-mount needs the absolute path, not the tilde. */

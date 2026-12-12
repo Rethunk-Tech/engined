@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { assignEnv, clearEnv, envString } from './env.ts'
-import { bundledBunx, bundledInstallDir, configPath, stateDir } from './paths.ts'
+import { bundledBunx, bundledInstallDir, configPath, inventoryDirName, stateDir } from './paths.ts'
 
 function tree(layout: 'beside' | 'lib'): { exe: string; dir: string; root: string } {
   const root = mkdtempSync(join(tmpdir(), 'engined-paths-'))
@@ -68,4 +68,12 @@ test('Windows keeps config under %APPDATA% and state under %LOCALAPPDATA%', () =
       }
     }
   }
+})
+
+test('inventoryDirName encodes Windows-reserved characters reversibly and leaves POSIX ids alone', () => {
+  expect(inventoryDirName('org/model:free-', true)).toBe('org/model%3Afree-')
+  expect(inventoryDirName('a<b>"c|d?e*f%g', true)).toBe('a%3Cb%3E%22c%7Cd%3Fe%2Af%25g')
+  expect(inventoryDirName('trail.', true)).toBe('trail%2E')
+  expect(inventoryDirName('trail ', true)).toBe('trail%20')
+  expect(inventoryDirName('org/model:free-', false)).toBe('org/model:free-')
 })

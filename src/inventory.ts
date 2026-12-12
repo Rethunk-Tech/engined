@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { Exec as SecretExec } from './exec.ts'
 import type { HttpClient } from './http.ts'
 import { excludeMatcher } from './modelExclude.ts'
-import { upstreamInventoryDir, writeFileAtomic } from './paths.ts'
+import { inventoryDirName, upstreamInventoryDir, writeFileAtomic } from './paths.ts'
 import { errMessage, finiteNumber, isRecord, MS_PER_SECOND, parseRecord } from './records.ts'
 import { encodeAddressSegment } from './routeAddress.ts'
 import type { Upstream } from './types.ts'
@@ -190,7 +190,7 @@ export class Inventory {
 
   private cachePath(upstreamId: string): string {
     if (this.opts.stateRoot !== undefined) {
-      return join(this.opts.stateRoot, 'upstreams', upstreamId, CACHE_FILE)
+      return join(this.opts.stateRoot, 'upstreams', inventoryDirName(upstreamId), CACHE_FILE)
     }
     return join(upstreamInventoryDir(upstreamId), CACHE_FILE)
   }
