@@ -172,6 +172,9 @@ posixTest('a check nothing in the config needs is skipped, not failed', async ()
     expect.arrayContaining(['docker', '/dev/kfd', '/dev/dri', 'keyring', 'agent cursor']),
   )
   expect(claudeOnly.ok).toBe(true)
+  const docker = claudeOnly.checks.find((c) => c.id === 'docker')
+  expect(docker?.detail).toContain('a local model engine added later would fail')
+  expect(docker?.fix).toBeDefined()
   const signedOut = await runDoctor({
     ...healthy,
     enginesRoot: ENGINES_ROOT,

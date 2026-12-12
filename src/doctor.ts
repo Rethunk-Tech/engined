@@ -125,6 +125,18 @@ const fail = (id: string, detail: string, fix: string): DoctorCheck => ({
 })
 const skip = (id: string, detail: string): DoctorCheck => ({ id, ok: true, skipped: true, detail })
 
+/** A check the config does not need still runs, so the engine that would fail is named before anyone adds it. */
+function unneeded(check: DoctorCheck, why: string, later: string): DoctorCheck {
+  return check.ok
+    ? check
+    : {
+        ...check,
+        ok: true,
+        skipped: true,
+        detail: `${why}, but ${later} would fail: ${check.detail}`,
+      }
+}
+
 async function dockerCheck(deps: DoctorDeps): Promise<DoctorCheck> {
   const res = await deps.run('docker', ['version', '--format', '{{.Server.Version}}'])
   return res.exitCode === 0
@@ -440,16 +452,19 @@ export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<Do
   }
   // With no config every check runs: the Starter reads them to say what this host can serve.
   const use = config === undefined ? undefined : agentUse(deps, config)
+  const docker = await dockerCheck(deps)
+  const keyring = await keyringCheck(deps)
+  const LocalEngine = 'a local model engine added later'
   const checks: DoctorCheck[] = [
     use?.containers === false
-      ? skip('docker', 'no enabled engine runs a local container')
-      : await dockerCheck(deps),
-    ...(use?.containers === false
-      ? ['/dev/kfd', '/dev/dri'].map((path) => skip(path, 'no enabled engine runs on the GPU'))
-      : deviceChecks(deps)),
+      ? unneeded(docker, 'no enabled engine runs a local container', LocalEngine)
+      : docker,
+    ...deviceChecks(deps).map((c) =>
+      use?.containers === false ? unneeded(c, 'no enabled engine runs on the GPU', LocalEngine) : c,
+    ),
     use?.keyring === false
-      ? skip('keyring', 'the config names no keyring item')
-      : await keyringCheck(deps),
+      ? unneeded(keyring, 'the config names no keyring item', 'a stored API key')
+      : keyring,
     ...sandboxChecks(deps, use),
     ...(await agentChecks(deps, use, config?.cursor_secret !== undefined)),
   ]

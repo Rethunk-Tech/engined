@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `engined --doctor` still runs the docker, GPU and keyring checks a config does not need, and a skip names what would fail once a local engine or stored key is added.
 - `engined --doctor` no longer asks for a Claude login when every claude route goes through an upstream that holds the key.
 - Over SSH, `engined --configsvc-url` also prints the `ssh -L` line that opens the config UI from your own computer.
 - `engined --doctor` fails cursor when its CLI is installed but not signed in and no `cursor_secret` signs it in, naming both ways to fix it.
