@@ -36,6 +36,9 @@ import {
   writeEngineSpec,
 } from './test-support.ts'
 
+// agentic CLI hops need bwrap or an AppContainer, which Windows leaves off by default (503).
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const TEST_ROOT = makeTestRoot('engined-door-test-')
 // Not /tmp: the preload keeps state homes under it, and a workdir covering one is refused.
 const WORKDIR = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
@@ -286,43 +289,46 @@ describe('the door: chain skips an engine that fails its version proof', () => {
    * `classifyResult` treats `envelopeFailure` as never-advancing regardless of
    * status, which would make the first hop terminal instead of skipped.
    */
-  test('a chain whose first hop fails its version proof advances to the second hop', async () => {
-    const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
-    for (const id of ['claude-unproved', 'claude-b']) {
-      writeEngineSpec(root, id, CLAUDE_SPEC)
-    }
-    clearVerifiedVersion('claude-unproved')
-    clearVerifiedVersion('claude-b')
-    const cfg = config({
-      engines: [
-        engine({ id: 'claude-unproved', agent_version: '1.2.3' }),
-        engine({ id: 'claude-b', agent_version: '4.5.6' }),
-      ],
-      chains: { 'chain-x': ['@/claude-unproved/x', '@/claude-b/y'] },
-    })
-    // Only claude-b's pin is provable -- claude-unproved's proof always
-    // fails, the same as the standalone "unproved agentic engine" test above.
-    const probeRunner: AgenticProbeRunner = (version) =>
-      Promise.resolve(version === '4.5.6' ? { ok: true } : { ok: false, failedProbe: 'boom' })
-    const hopBCalls: string[][] = []
-    const spawn: AgenticSpawn = (argv) => {
-      hopBCalls.push(argv)
-      return Promise.resolve({
-        stdout: '{"is_error":false,"result":"hi"}',
-        stderr: '',
-        exitCode: 0,
+  posixTest(
+    'a chain whose first hop fails its version proof advances to the second hop',
+    async () => {
+      const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+      for (const id of ['claude-unproved', 'claude-b']) {
+        writeEngineSpec(root, id, CLAUDE_SPEC)
+      }
+      clearVerifiedVersion('claude-unproved')
+      clearVerifiedVersion('claude-b')
+      const cfg = config({
+        engines: [
+          engine({ id: 'claude-unproved', agent_version: '1.2.3' }),
+          engine({ id: 'claude-b', agent_version: '4.5.6' }),
+        ],
+        chains: { 'chain-x': ['@/claude-unproved/x', '@/claude-b/y'] },
       })
-    }
-    const { lines, write } = collectLines()
-    const door = spawnDoor({ cfg, root, spawn, write, probeRunner })
-    const res = await door.fetch(chainHi())
-    expect(res.status).toBe(200)
-    expect(hopBCalls).toHaveLength(1)
-    expect(hopBCalls[0]).toContain('@anthropic-ai/claude-code@4.5.6')
-    expect(soleProvenanceRecord(lines).engine_used).toBe('claude-b')
-    clearVerifiedVersion('claude-unproved')
-    clearVerifiedVersion('claude-b')
-  })
+      // Only claude-b's pin is provable -- claude-unproved's proof always
+      // fails, the same as the standalone "unproved agentic engine" test above.
+      const probeRunner: AgenticProbeRunner = (version) =>
+        Promise.resolve(version === '4.5.6' ? { ok: true } : { ok: false, failedProbe: 'boom' })
+      const hopBCalls: string[][] = []
+      const spawn: AgenticSpawn = (argv) => {
+        hopBCalls.push(argv)
+        return Promise.resolve({
+          stdout: '{"is_error":false,"result":"hi"}',
+          stderr: '',
+          exitCode: 0,
+        })
+      }
+      const { lines, write } = collectLines()
+      const door = spawnDoor({ cfg, root, spawn, write, probeRunner })
+      const res = await door.fetch(chainHi())
+      expect(res.status).toBe(200)
+      expect(hopBCalls).toHaveLength(1)
+      expect(hopBCalls[0]).toContain('@anthropic-ai/claude-code@4.5.6')
+      expect(soleProvenanceRecord(lines).engine_used).toBe('claude-b')
+      clearVerifiedVersion('claude-unproved')
+      clearVerifiedVersion('claude-b')
+    },
+  )
 })
 
 describe("the door: an agentic hop's own timeout actually aborts it", () => {
@@ -337,73 +343,79 @@ describe("the door: an agentic hop's own timeout actually aborts it", () => {
    * here and this promise never settles, so the request hangs until bun's
    * own test timeout fails it rather than the door's short budget.
    */
-  test('a hung agentic spawn is aborted by agent_timeout_seconds instead of holding its slot forever', async () => {
-    const id = 'claude-hangs'
-    clearVerifiedVersion(id)
-    const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
-    writeEngineSpec(root, id, CLAUDE_SPEC)
-    const workdir = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
-    const cfg = config({
-      routes: [route({ engine: id, model: 'assistant', upstream: null })],
-      // Well under bun's own per-test timeout, so a correct fix resolves
-      // fast and a regression fails this test rather than hanging the suite.
-      agent_timeout_seconds: 0.05,
-      engines: [engine({ id, agent_version: '1.2.3' })],
-    })
-    const spawn: AgenticSpawn = (_argv, opts) =>
-      new Promise((_resolve, reject) => {
-        opts.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+  posixTest(
+    'a hung agentic spawn is aborted by agent_timeout_seconds instead of holding its slot forever',
+    async () => {
+      const id = 'claude-hangs'
+      clearVerifiedVersion(id)
+      const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+      writeEngineSpec(root, id, CLAUDE_SPEC)
+      const workdir = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
+      const cfg = config({
+        routes: [route({ engine: id, model: 'assistant', upstream: null })],
+        // Well under bun's own per-test timeout, so a correct fix resolves
+        // fast and a regression fails this test rather than hanging the suite.
+        agent_timeout_seconds: 0.05,
+        engines: [engine({ id, agent_version: '1.2.3' })],
       })
-    const { lines, write } = collectLines()
-    const door = spawnDoor({ cfg, root, spawn, write })
-    const res = await door.fetch(chainHi(`@/${id}/assistant`, workdir))
-    await res.text()
+      const spawn: AgenticSpawn = (_argv, opts) =>
+        new Promise((_resolve, reject) => {
+          opts.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+        })
+      const { lines, write } = collectLines()
+      const door = spawnDoor({ cfg, root, spawn, write })
+      const res = await door.fetch(chainHi(`@/${id}/assistant`, workdir))
+      await res.text()
 
-    expect(res.status).toBe(503)
-    expect(soleProvenanceRecord(lines).attempts[0]?.failure).toBe('timeout')
-    clearVerifiedVersion(id)
-  })
+      expect(res.status).toBe(503)
+      expect(soleProvenanceRecord(lines).attempts[0]?.failure).toBe('timeout')
+      clearVerifiedVersion(id)
+    },
+  )
 })
 
 describe('the door: chain routing', () => {
-  test("a chain whose first hop's envelope fails is terminal there: the second hop's own spawn log stays empty", async () => {
-    const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
-    for (const id of ['claude-a', 'claude-b']) {
-      writeEngineSpec(root, id, CLAUDE_SPEC)
-    }
-    clearVerifiedVersion('claude-a')
-    clearVerifiedVersion('claude-b')
-    // Distinct pins so one shared spawn can tell the hops apart by argv and
-    // keep a separate call log per hop -- the discriminating assertion is
-    // against the next hop's own log, not the response status.
-    const cfg = config({
-      engines: [
-        engine({ id: 'claude-a', agent_version: '1.2.3' }),
-        engine({ id: 'claude-b', agent_version: '4.5.6' }),
-      ],
-      chains: { 'chain-x': ['@/claude-a/x', '@/claude-b/y'] },
-    })
-    const hopACalls: string[][] = []
-    const hopBCalls: string[][] = []
-    // claude-a's stdout fails to parse -- a proven envelope failure, terminal
-    // regardless of status, never a transport error a retry might route around.
-    const spawn: AgenticSpawn = (argv) => {
-      ;(argv.includes('@anthropic-ai/claude-code@1.2.3') ? hopACalls : hopBCalls).push(argv)
-      return Promise.resolve({ stdout: 'not json', stderr: '', exitCode: 0 })
-    }
-    const { lines, write } = collectLines()
-    const door = spawnDoor({ cfg, root, spawn, write })
-    const res = await door.fetch(chainHi())
-    expect(res.status).toBe(502)
-    expect(hopACalls).toHaveLength(1)
-    expect(hopBCalls).toHaveLength(0)
-    const record = soleProvenanceRecord(lines)
-    expect(record.engine_used).toBe('claude-a')
-    expect(record.attempts).toHaveLength(1)
-    expect(record.attempts[0]).toMatchObject({ engine: 'claude-a', ok: false })
-    clearVerifiedVersion('claude-a')
-    clearVerifiedVersion('claude-b')
-  })
+  posixTest(
+    "a chain whose first hop's envelope fails is terminal there: the second hop's own spawn log stays empty",
+    async () => {
+      const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+      for (const id of ['claude-a', 'claude-b']) {
+        writeEngineSpec(root, id, CLAUDE_SPEC)
+      }
+      clearVerifiedVersion('claude-a')
+      clearVerifiedVersion('claude-b')
+      // Distinct pins so one shared spawn can tell the hops apart by argv and
+      // keep a separate call log per hop -- the discriminating assertion is
+      // against the next hop's own log, not the response status.
+      const cfg = config({
+        engines: [
+          engine({ id: 'claude-a', agent_version: '1.2.3' }),
+          engine({ id: 'claude-b', agent_version: '4.5.6' }),
+        ],
+        chains: { 'chain-x': ['@/claude-a/x', '@/claude-b/y'] },
+      })
+      const hopACalls: string[][] = []
+      const hopBCalls: string[][] = []
+      // claude-a's stdout fails to parse -- a proven envelope failure, terminal
+      // regardless of status, never a transport error a retry might route around.
+      const spawn: AgenticSpawn = (argv) => {
+        ;(argv.includes('@anthropic-ai/claude-code@1.2.3') ? hopACalls : hopBCalls).push(argv)
+        return Promise.resolve({ stdout: 'not json', stderr: '', exitCode: 0 })
+      }
+      const { lines, write } = collectLines()
+      const door = spawnDoor({ cfg, root, spawn, write })
+      const res = await door.fetch(chainHi())
+      expect(res.status).toBe(502)
+      expect(hopACalls).toHaveLength(1)
+      expect(hopBCalls).toHaveLength(0)
+      const record = soleProvenanceRecord(lines)
+      expect(record.engine_used).toBe('claude-a')
+      expect(record.attempts).toHaveLength(1)
+      expect(record.attempts[0]).toMatchObject({ engine: 'claude-a', ok: false })
+      clearVerifiedVersion('claude-a')
+      clearVerifiedVersion('claude-b')
+    },
+  )
 })
 
 describe("the door: a llama hop's real status decides chain advance", () => {
@@ -681,20 +693,23 @@ describe('the door: an agentic engine named directly refuses the tool field by n
 })
 
 describe('the door: a body that demands no tool call is answered', () => {
-  test('the shapes that demand nothing -- empty tools, tool_choice none, text response_format -- are answered', async () => {
-    const { status, spawnCalls } = await toolFallbackCall({
-      model: '@/claude/x',
-      messages: [{ role: 'user', content: 'what time is it' }],
-      workdir: WORKDIR,
-      tools: [],
-      tool_choice: 'none',
-      parallel_tool_calls: false,
-      response_format: { type: 'text' },
-    })
-    expect(status).toBe(200)
-    expect(spawnCalls).toHaveLength(1)
-    clearVerifiedVersion('claude')
-  })
+  posixTest(
+    'the shapes that demand nothing -- empty tools, tool_choice none, text response_format -- are answered',
+    async () => {
+      const { status, spawnCalls } = await toolFallbackCall({
+        model: '@/claude/x',
+        messages: [{ role: 'user', content: 'what time is it' }],
+        workdir: WORKDIR,
+        tools: [],
+        tool_choice: 'none',
+        parallel_tool_calls: false,
+        response_format: { type: 'text' },
+      })
+      expect(status).toBe(200)
+      expect(spawnCalls).toHaveLength(1)
+      clearVerifiedVersion('claude')
+    },
+  )
 
   test('a caller who also forgot workdir is told about the workdir, which is the mistake they own first', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall({
@@ -711,18 +726,21 @@ describe('the door: a body that demands no tool call is answered', () => {
   // A non-empty tool list under `tool_choice: "none"` is the only shape a
   // client that carries tools and wants words actually sends, so refusing it
   // would refuse the traffic this whole refusal exists to keep serving.
-  test('a real tool list under tool_choice "none" is answered, not refused for carrying one', async () => {
-    const { status, spawnCalls } = await toolFallbackCall({
-      model: '@/claude/x',
-      messages: [{ role: 'user', content: 'what time is it' }],
-      workdir: WORKDIR,
-      tools: [TOOL_NOW],
-      tool_choice: 'none',
-    })
-    expect(status).toBe(200)
-    expect(spawnCalls).toHaveLength(1)
-    clearVerifiedVersion('claude')
-  })
+  posixTest(
+    'a real tool list under tool_choice "none" is answered, not refused for carrying one',
+    async () => {
+      const { status, spawnCalls } = await toolFallbackCall({
+        model: '@/claude/x',
+        messages: [{ role: 'user', content: 'what time is it' }],
+        workdir: WORKDIR,
+        tools: [TOOL_NOW],
+        tool_choice: 'none',
+      })
+      expect(status).toBe(200)
+      expect(spawnCalls).toHaveLength(1)
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 describe('the door: which addresses forward a tool call is discoverable', () => {
@@ -735,7 +753,7 @@ describe('the door: which addresses forward a tool call is discoverable', () => 
     clearVerifiedVersion('claude')
   })
 
-  test('the same chain without tool-calling fields still falls back and answers', async () => {
+  posixTest('the same chain without tool-calling fields still falls back and answers', async () => {
     const spawnCalls: string[][] = []
     const door = toolFallbackDoor(spawnCalls)
     const res = await door.fetch(

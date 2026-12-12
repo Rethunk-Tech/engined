@@ -37,6 +37,9 @@ import {
 } from './test-support.ts'
 import type { Config, Upstream } from './types.ts'
 
+// agentic CLI hops need bwrap or an AppContainer, which Windows leaves off by default (503).
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const TEST_ROOT = makeTestRoot('engined-door-agentic-test-')
 const STATE_ROOT = makeTestRoot('engined-door-agentic-state-')
 
@@ -189,117 +192,131 @@ function streamingSpawn(lines: string[], argvSeen: string[][]): AgenticSpawn {
 }
 
 describe('the door: remote-agentic redirect streams as the CLI prints', () => {
-  test('stream: true on an agentic hop is SSE chunks as the CLI prints them, launched in its streamed format', async () => {
-    clearVerifiedVersion('claude')
-    const argvSeen: string[][] = []
-    const door = createClaudeDoor(
-      kimiRoutedConfig(),
-      redirectDoorRoot(),
-      streamingSpawn(STREAMED_PONG_LINES, argvSeen),
-      'k',
-    )
-    const res = await door.fetch(
-      chatRequest({
-        model: '@/claude/kimi-k3',
-        messages: [{ role: 'user', content: 'ping' }],
-        workdir: TEST_ROOT,
-        stream: true,
-      }),
-    )
-    expect(res.status).toBe(200)
-    expect(res.headers.get('content-type')).toBe('text/event-stream')
-    const text = await res.text()
-    const contents = [...text.matchAll(/"content":"([^"]*)"/g)].map((m) => m[1])
-    expect(contents).toEqual(['po', 'ng'])
-    expect(text.trimEnd().endsWith('data: [DONE]')).toBe(true)
-    expect(argvSeen[0]).toContain('stream-json')
-    expect(argvSeen[0]).toContain('--include-partial-messages')
-    expect(argvSeen[0]).not.toContain('json')
-  })
+  posixTest(
+    'stream: true on an agentic hop is SSE chunks as the CLI prints them, launched in its streamed format',
+    async () => {
+      clearVerifiedVersion('claude')
+      const argvSeen: string[][] = []
+      const door = createClaudeDoor(
+        kimiRoutedConfig(),
+        redirectDoorRoot(),
+        streamingSpawn(STREAMED_PONG_LINES, argvSeen),
+        'k',
+      )
+      const res = await door.fetch(
+        chatRequest({
+          model: '@/claude/kimi-k3',
+          messages: [{ role: 'user', content: 'ping' }],
+          workdir: TEST_ROOT,
+          stream: true,
+        }),
+      )
+      expect(res.status).toBe(200)
+      expect(res.headers.get('content-type')).toBe('text/event-stream')
+      const text = await res.text()
+      const contents = [...text.matchAll(/"content":"([^"]*)"/g)].map((m) => m[1])
+      expect(contents).toEqual(['po', 'ng'])
+      expect(text.trimEnd().endsWith('data: [DONE]')).toBe(true)
+      expect(argvSeen[0]).toContain('stream-json')
+      expect(argvSeen[0]).toContain('--include-partial-messages')
+      expect(argvSeen[0]).not.toContain('json')
+    },
+  )
 
-  test("the final chunk carries the run's own cost, since it is not known until the process exits", async () => {
-    clearVerifiedVersion('claude')
-    const lines = [
-      ...STREAMED_PONG_LINES.slice(0, -1),
-      '{"type":"result","subtype":"success","is_error":false,"result":"pong","total_cost_usd":0.05}',
-    ]
-    const door = createClaudeDoor(
-      kimiRoutedConfig(),
-      redirectDoorRoot(),
-      streamingSpawn(lines, []),
-      'k',
-    )
-    const res = await door.fetch(
-      chatRequest({
-        model: '@/claude/kimi-k3',
-        messages: [{ role: 'user', content: 'ping' }],
-        workdir: TEST_ROOT,
-        stream: true,
-      }),
-    )
-    const text = await res.text()
-    const finalFrame = text.trimEnd().split('\n\n').at(-2)
-    expect(JSON.parse(finalFrame?.slice('data:'.length) ?? '{}').engined).toEqual({
-      cost_usd: 0.05,
-    })
-  })
+  posixTest(
+    "the final chunk carries the run's own cost, since it is not known until the process exits",
+    async () => {
+      clearVerifiedVersion('claude')
+      const lines = [
+        ...STREAMED_PONG_LINES.slice(0, -1),
+        '{"type":"result","subtype":"success","is_error":false,"result":"pong","total_cost_usd":0.05}',
+      ]
+      const door = createClaudeDoor(
+        kimiRoutedConfig(),
+        redirectDoorRoot(),
+        streamingSpawn(lines, []),
+        'k',
+      )
+      const res = await door.fetch(
+        chatRequest({
+          model: '@/claude/kimi-k3',
+          messages: [{ role: 'user', content: 'ping' }],
+          workdir: TEST_ROOT,
+          stream: true,
+        }),
+      )
+      const text = await res.text()
+      const finalFrame = text.trimEnd().split('\n\n').at(-2)
+      expect(JSON.parse(finalFrame?.slice('data:'.length) ?? '{}').engined).toEqual({
+        cost_usd: 0.05,
+      })
+    },
+  )
 })
 
 describe('the door: remote-agentic redirect (claude routed to a moonshot upstream)', () => {
-  test('the upstream segment picks the route: beside an ambient route on the same model, the three-segment address still redirects and the two-segment one runs ambient with the model in its env', async () => {
-    clearVerifiedVersion('claude')
-    const { door, spawnCalls } = createKimiDoor(true)
-    const messages = [{ role: 'user', content: 'hi' }]
-    const workdir = TEST_ROOT
+  posixTest(
+    'the upstream segment picks the route: beside an ambient route on the same model, the three-segment address still redirects and the two-segment one runs ambient with the model in its env',
+    async () => {
+      clearVerifiedVersion('claude')
+      const { door, spawnCalls } = createKimiDoor(true)
+      const messages = [{ role: 'user', content: 'hi' }]
+      const workdir = TEST_ROOT
 
-    const redirected = await door.fetch(
-      chatRequest({ model: '@/claude/moonshot/kimi-k3', messages, workdir }),
-    )
-    expect(redirected.status).toBe(200)
-    expect(spawnCalls[0]?.env.ANTHROPIC_BASE_URL).toMatch(RX_KEYLESS_BASE_URL)
-    // A sibling ambient route on the same (engine, model) is exactly the
-    // ambiguity the three-segment form breaks -- the header must name it too.
-    expect(redirected.headers.get('x-engined-route')).toBe('@/claude/moonshot/kimi-k3')
+      const redirected = await door.fetch(
+        chatRequest({ model: '@/claude/moonshot/kimi-k3', messages, workdir }),
+      )
+      expect(redirected.status).toBe(200)
+      expect(spawnCalls[0]?.env.ANTHROPIC_BASE_URL).toMatch(RX_KEYLESS_BASE_URL)
+      // A sibling ambient route on the same (engine, model) is exactly the
+      // ambiguity the three-segment form breaks -- the header must name it too.
+      expect(redirected.headers.get('x-engined-route')).toBe('@/claude/moonshot/kimi-k3')
 
-    const ambient = await door.fetch(chatRequest({ model: '@/claude/kimi-k3', messages, workdir }))
-    expect(ambient.status).toBe(200)
-    // The ambient route itself is unambiguous on its own two segments, even
-    // with a sibling: `addressForRoute` only forces three segments for the
-    // route whose OWN upstream is not null.
-    expect(ambient.headers.get('x-engined-route')).toBe('@/claude/kimi-k3')
-    const env = spawnCalls[1]?.env ?? {}
-    expect('ANTHROPIC_BASE_URL' in env).toBe(false)
-    expect('ANTHROPIC_API_KEY' in env).toBe(false)
-    expect(env.ANTHROPIC_MODEL).toBe('kimi-k3')
-  })
+      const ambient = await door.fetch(
+        chatRequest({ model: '@/claude/kimi-k3', messages, workdir }),
+      )
+      expect(ambient.status).toBe(200)
+      // The ambient route itself is unambiguous on its own two segments, even
+      // with a sibling: `addressForRoute` only forces three segments for the
+      // route whose OWN upstream is not null.
+      expect(ambient.headers.get('x-engined-route')).toBe('@/claude/kimi-k3')
+      const env = spawnCalls[1]?.env ?? {}
+      expect('ANTHROPIC_BASE_URL' in env).toBe(false)
+      expect('ANTHROPIC_API_KEY' in env).toBe(false)
+      expect(env.ANTHROPIC_MODEL).toBe('kimi-k3')
+    },
+  )
 
-  test('the child env carries the keyless route and the placeholder, never the resolved key; ambient GITHUB_TOKEN does not reach it; the full floor survives; the secret never appears in argv', async () => {
-    clearVerifiedVersion('claude')
-    const { door, spawnCalls } = createKimiDoor()
-    const res = await door.fetch(kimiChatRequest())
-    const body = (await res.json()) as { choices: { message: { content: string } }[] }
-    expect(res.status).toBe(200)
-    expect(body.choices[0]?.message.content).toBe('answered via kimi')
+  posixTest(
+    'the child env carries the keyless route and the placeholder, never the resolved key; ambient GITHUB_TOKEN does not reach it; the full floor survives; the secret never appears in argv',
+    async () => {
+      clearVerifiedVersion('claude')
+      const { door, spawnCalls } = createKimiDoor()
+      const res = await door.fetch(kimiChatRequest())
+      const body = (await res.json()) as { choices: { message: { content: string } }[] }
+      expect(res.status).toBe(200)
+      expect(body.choices[0]?.message.content).toBe('answered via kimi')
 
-    expect(spawnCalls).toHaveLength(1)
-    const { env, argv } = spawnCalls[0] ?? { env: {}, argv: [] }
+      expect(spawnCalls).toHaveLength(1)
+      const { env, argv } = spawnCalls[0] ?? { env: {}, argv: [] }
 
-    expectKeylessEnv(env, 'kimi-secret-value')
-    expect(env.ANTHROPIC_MODEL).toBe('kimi-k3')
-    expect('GITHUB_TOKEN' in env).toBe(false)
-    expect(Object.values(env)).not.toContain('ghp_leaked_repo_scope')
+      expectKeylessEnv(env, 'kimi-secret-value')
+      expect(env.ANTHROPIC_MODEL).toBe('kimi-k3')
+      expect('GITHUB_TOKEN' in env).toBe(false)
+      expect(Object.values(env)).not.toContain('ghp_leaked_repo_scope')
 
-    // The full floor is still present in argv, all three flags individually.
-    expect(argv).toContain('--safe-mode')
-    expect(argv).toContain('--strict-mcp-config')
-    const toolsIdx = argv.indexOf('--tools')
-    expect(toolsIdx).toBeGreaterThan(-1)
-    expect(argv[toolsIdx + 1]).toBe('Read,Grep,Glob')
+      // The full floor is still present in argv, all three flags individually.
+      expect(argv).toContain('--safe-mode')
+      expect(argv).toContain('--strict-mcp-config')
+      const toolsIdx = argv.indexOf('--tools')
+      expect(toolsIdx).toBeGreaterThan(-1)
+      expect(argv[toolsIdx + 1]).toBe('Read,Grep,Glob')
 
-    // The resolved secret appears nowhere in argv.
-    expect(argv.some((a) => a.includes('kimi-secret-value'))).toBe(false)
-    clearVerifiedVersion('claude')
-  })
+      // The resolved secret appears nowhere in argv.
+      expect(argv.some((a) => a.includes('kimi-secret-value'))).toBe(false)
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 /**
@@ -322,67 +339,73 @@ function bearerGatewayUpstream(): Upstream {
 }
 
 describe('the door: remote-agentic redirect (claude routed to a Bearer-gateway upstream)', () => {
-  test('secret.header "authorization" still hands the child only the keyless route and the placeholder', async () => {
-    clearVerifiedVersion('claude')
-    const cfg = config({
-      engines: [claudeEngine()],
-      upstreams: [bearerGatewayUpstream()],
-      routes: [route({ engine: 'claude', upstream: 'openrouter', model: 'sonnet-5' })],
-    })
-    const { spawn, spawnCalls } = recordingSpawn({
-      stdout: '{"is_error":false,"result":"answered via openrouter"}',
-      stderr: '',
-      exitCode: 0,
-    })
-    const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, 'or-secret-value')
-    const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
-    expect(res.status).toBe(200)
-    expect(spawnCalls).toHaveLength(1)
-    expectKeylessEnv(spawnCalls[0]?.env ?? {}, 'or-secret-value')
-    clearVerifiedVersion('claude')
-  })
+  posixTest(
+    'secret.header "authorization" still hands the child only the keyless route and the placeholder',
+    async () => {
+      clearVerifiedVersion('claude')
+      const cfg = config({
+        engines: [claudeEngine()],
+        upstreams: [bearerGatewayUpstream()],
+        routes: [route({ engine: 'claude', upstream: 'openrouter', model: 'sonnet-5' })],
+      })
+      const { spawn, spawnCalls } = recordingSpawn({
+        stdout: '{"is_error":false,"result":"answered via openrouter"}',
+        stderr: '',
+        exitCode: 0,
+      })
+      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, 'or-secret-value')
+      const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
+      expect(res.status).toBe(200)
+      expect(spawnCalls).toHaveLength(1)
+      expectKeylessEnv(spawnCalls[0]?.env ?? {}, 'or-secret-value')
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 describe('the door: remote-agentic redirect, unproved pin never reaches a spawn', () => {
-  test('no agenticProbeRunner configured: the request is refused 503 and the spawn count stays zero', async () => {
-    clearVerifiedVersion('claude')
-    const root = redirectDoorRoot()
-    const cfg = config({
-      engines: [claudeEngine()],
-      upstreams: [moonshotUpstream()],
-      routes: [route({ engine: 'claude', upstream: 'moonshot', model: 'kimi-k3' })],
-    })
-    const { spawn, spawnCalls } = recordingSpawn({
-      stdout: '{"is_error":false,"result":"should never run"}',
-      stderr: '',
-      exitCode: 0,
-    })
-    // No `agenticProbeRunner` in registryOpts: the pin has never been proved
-    // and nothing can prove it, so the gate must refuse rather than serve.
-    const door = createDoor(
-      cfg,
-      {
-        enginesRoot: root,
-        bunx: BUNX,
-      },
-      {
-        agenticSpawn: spawn,
-        secretExec: fakeExec('kimi-secret-value'),
-        write: () => undefined,
-      },
-    )
-    const res = await door.fetch(
-      chatRequest({
-        model: '@/claude/kimi-k3',
-        messages: [{ role: 'user', content: 'hi' }],
-        workdir: '/tmp/scratch',
-      }),
-    )
+  posixTest(
+    'no agenticProbeRunner configured: the request is refused 503 and the spawn count stays zero',
+    async () => {
+      clearVerifiedVersion('claude')
+      const root = redirectDoorRoot()
+      const cfg = config({
+        engines: [claudeEngine()],
+        upstreams: [moonshotUpstream()],
+        routes: [route({ engine: 'claude', upstream: 'moonshot', model: 'kimi-k3' })],
+      })
+      const { spawn, spawnCalls } = recordingSpawn({
+        stdout: '{"is_error":false,"result":"should never run"}',
+        stderr: '',
+        exitCode: 0,
+      })
+      // No `agenticProbeRunner` in registryOpts: the pin has never been proved
+      // and nothing can prove it, so the gate must refuse rather than serve.
+      const door = createDoor(
+        cfg,
+        {
+          enginesRoot: root,
+          bunx: BUNX,
+        },
+        {
+          agenticSpawn: spawn,
+          secretExec: fakeExec('kimi-secret-value'),
+          write: () => undefined,
+        },
+      )
+      const res = await door.fetch(
+        chatRequest({
+          model: '@/claude/kimi-k3',
+          messages: [{ role: 'user', content: 'hi' }],
+          workdir: '/tmp/scratch',
+        }),
+      )
 
-    expect(res.status).toBe(503)
-    expect(spawnCalls).toHaveLength(0)
-    clearVerifiedVersion('claude')
-  })
+      expect(res.status).toBe(503)
+      expect(spawnCalls).toHaveLength(0)
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 /** `resolveRedirect` for claude's kimi-k3 route onto `upstream`, with the secret lookup faked to `secret`. */
@@ -399,7 +422,7 @@ function redirectKimi(upstream: Upstream, cfg: Config, secret: string | undefine
 }
 
 describe('the door: remote-agentic redirect, missing secret', () => {
-  test("a missing secret's HopResult carries the secret-tool store command", async () => {
+  posixTest("a missing secret's HopResult carries the secret-tool store command", async () => {
     // Direct: runChain's own exhaustion wrapper replaces a lone hop's body
     // with a generic "every engine in this chain failed" once it classifies
     // a 5xx as advance-and-nothing-left-to-advance-to, so the fix text is
@@ -413,25 +436,30 @@ describe('the door: remote-agentic redirect, missing secret', () => {
     }
     expect(redirect.result.status).toBe(503)
     const failBody = redirect.result.body
-    expect(errorMessageOf(failBody)).toContain('secret-tool store')
+    expect(errorMessageOf(failBody)).toContain(
+      process.platform === 'win32' ? 'config UI' : 'secret-tool store',
+    )
     expect(errorMessageOf(failBody)).toContain('moonshot-api')
   })
 
-  test('an upstream with a secret but no base_url refuses instead of redirecting nowhere', async () => {
-    // Config requires a base_url alongside a secret but not the converse, so
-    // this shape is legal and must not reach the child as an undefined
-    // upstream.
-    const addressless: Upstream = { ...moonshotUpstream(), base_url: undefined }
-    const redirect = await redirectKimi(addressless, config(), 'k')
-    expect(redirect.ok).toBe(false)
-    if (redirect.ok) {
-      throw new Error('expected resolveRedirect to fail without a base_url')
-    }
-    expect(redirect.result.status).toBe(502)
-    expect(errorMessageOf(redirect.result.body)).toContain('no configured base_url')
-  })
+  posixTest(
+    'an upstream with a secret but no base_url refuses instead of redirecting nowhere',
+    async () => {
+      // Config requires a base_url alongside a secret but not the converse, so
+      // this shape is legal and must not reach the child as an undefined
+      // upstream.
+      const addressless: Upstream = { ...moonshotUpstream(), base_url: undefined }
+      const redirect = await redirectKimi(addressless, config(), 'k')
+      expect(redirect.ok).toBe(false)
+      if (redirect.ok) {
+        throw new Error('expected resolveRedirect to fail without a base_url')
+      }
+      expect(redirect.result.status).toBe(502)
+      expect(errorMessageOf(redirect.result.body)).toContain('no configured base_url')
+    },
+  )
 
-  test("a route's wire_model reaches ANTHROPIC_MODEL, not the address segment", async () => {
+  posixTest("a route's wire_model reaches ANTHROPIC_MODEL, not the address segment", async () => {
     const cfg = config({
       routes: [
         route({
@@ -452,30 +480,33 @@ describe('the door: remote-agentic redirect, missing secret', () => {
 })
 
 describe('the door: remote-agentic redirect, missing secret does not take down other engines', () => {
-  test('the local engine still serves, and the kimi attempt is reported as a clean 503', async () => {
-    const root = redirectDoorRoot()
-    const cfg = kimiBesideLlamaConfig(root)
-    const recorded: { body: string }[] = []
-    const door = createLlamaDoor(cfg, root, {
-      secretExec: fakeExec(undefined),
-      llamaHttpClient: makeLlamaHttpClient(recorded),
-      write: () => undefined,
-    })
+  posixTest(
+    'the local engine still serves, and the kimi attempt is reported as a clean 503',
+    async () => {
+      const root = redirectDoorRoot()
+      const cfg = kimiBesideLlamaConfig(root)
+      const recorded: { body: string }[] = []
+      const door = createLlamaDoor(cfg, root, {
+        secretExec: fakeExec(undefined),
+        llamaHttpClient: makeLlamaHttpClient(recorded),
+        write: () => undefined,
+      })
 
-    const kimiRes = await door.fetch(
-      chatRequest({
-        model: '@/claude/kimi-k3',
-        messages: [{ role: 'user', content: 'hi' }],
-        workdir: '/tmp/scratch',
-      }),
-    )
-    expect(kimiRes.status).toBe(503)
+      const kimiRes = await door.fetch(
+        chatRequest({
+          model: '@/claude/kimi-k3',
+          messages: [{ role: 'user', content: 'hi' }],
+          workdir: '/tmp/scratch',
+        }),
+      )
+      expect(kimiRes.status).toBe(503)
 
-    const llamaRes = await door.fetch(
-      chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content: 'hi' }] }),
-    )
-    expect(llamaRes.status).toBe(200)
-  })
+      const llamaRes = await door.fetch(
+        chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content: 'hi' }] }),
+      )
+      expect(llamaRes.status).toBe(200)
+    },
+  )
 })
 
 /** `${doorUrl}/chat/completions`, the request a launched child's own OpenAI-compatible traffic would make. */
@@ -546,57 +577,63 @@ describe('the launch-scoped door', () => {
    * `resolveRedirect` -> `redirectEnv` wiring end to end with nothing faked
    * but the spawn.
    */
-  test("redirectEnv's own output carries the launch-scoped door URL, and a child POSTing back to it naming an agentic engine is refused", async () => {
-    const cfg = kimiRoutedConfig(route({ engine: 'claude', model: 'sonnet-5', upstream: null }))
-    let capturedEnv: Record<string, string> = {}
-    // The nonce lives only until runAgentic returns, so the recursive call
-    // naming another agentic engine has to be made FROM INSIDE the fake
-    // spawn, while the launch it belongs to is still in flight -- exactly
-    // where a real child's own traffic would originate.
-    let recursive: { status: number; body: string } | undefined
-    const spawn: AgenticSpawn = async (_argv, opts) => {
-      capturedEnv = opts.env
-      const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
-      // The refusal is keyed on the RESOLVED engine, not the literal
-      // string -- a one-segment address that resolves to claude is the
-      // same attack as naming "claude" outright.
-      const res = await door.fetch(
-        scopedChatRequest(doorUrl, {
-          model: '@/claude/sonnet-5',
-          messages: [{ role: 'user', content: 'escape' }],
-        }),
-      )
-      recursive = { status: res.status, body: await res.text() }
-      return KIMI_ANSWER
-    }
-    const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, 'kimi-secret-value')
-    clearVerifiedVersion('claude')
-    const res = await door.fetch(kimiChatRequest())
-    expect(res.status).toBe(200)
+  posixTest(
+    "redirectEnv's own output carries the launch-scoped door URL, and a child POSTing back to it naming an agentic engine is refused",
+    async () => {
+      const cfg = kimiRoutedConfig(route({ engine: 'claude', model: 'sonnet-5', upstream: null }))
+      let capturedEnv: Record<string, string> = {}
+      // The nonce lives only until runAgentic returns, so the recursive call
+      // naming another agentic engine has to be made FROM INSIDE the fake
+      // spawn, while the launch it belongs to is still in flight -- exactly
+      // where a real child's own traffic would originate.
+      let recursive: { status: number; body: string } | undefined
+      const spawn: AgenticSpawn = async (_argv, opts) => {
+        capturedEnv = opts.env
+        const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
+        // The refusal is keyed on the RESOLVED engine, not the literal
+        // string -- a one-segment address that resolves to claude is the
+        // same attack as naming "claude" outright.
+        const res = await door.fetch(
+          scopedChatRequest(doorUrl, {
+            model: '@/claude/sonnet-5',
+            messages: [{ role: 'user', content: 'escape' }],
+          }),
+        )
+        recursive = { status: res.status, body: await res.text() }
+        return KIMI_ANSWER
+      }
+      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, 'kimi-secret-value')
+      clearVerifiedVersion('claude')
+      const res = await door.fetch(kimiChatRequest())
+      expect(res.status).toBe(200)
 
-    // redirectEnv's own output: the launch-scoped URL, not the plain door.
-    expect(capturedEnv.ENGINED_DOOR_URL).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-    // The redirect itself is untouched by the door URL's addition.
-    expect(capturedEnv.ANTHROPIC_BASE_URL).toMatch(RX_KEYLESS_BASE_URL)
+      // redirectEnv's own output: the launch-scoped URL, not the plain door.
+      expect(capturedEnv.ENGINED_DOOR_URL).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
+      // The redirect itself is untouched by the door URL's addition.
+      expect(capturedEnv.ANTHROPIC_BASE_URL).toMatch(RX_KEYLESS_BASE_URL)
 
-    expect(recursive?.status).toBe(403)
-    expect(recursive?.body).toContain('agentic')
-    clearVerifiedVersion('claude')
-  })
+      expect(recursive?.status).toBe(403)
+      expect(recursive?.body).toContain('agentic')
+      clearVerifiedVersion('claude')
+    },
+  )
 
-  test('the same address, off the launch-scoped prefix, is an ordinary request -- refused only on the scoped URL', async () => {
-    const cfg = config({
-      engines: [claudeEngine()],
-      routes: [route({ engine: 'claude', model: 'sonnet-5', upstream: null })],
-    })
-    const spawn: AgenticSpawn = () =>
-      Promise.resolve({ ...KIMI_ANSWER, stdout: '{"is_error":false,"result":"answered"}' })
-    const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn)
-    clearVerifiedVersion('claude')
-    const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
-    expect(res.status).toBe(200)
-    clearVerifiedVersion('claude')
-  })
+  posixTest(
+    'the same address, off the launch-scoped prefix, is an ordinary request -- refused only on the scoped URL',
+    async () => {
+      const cfg = config({
+        engines: [claudeEngine()],
+        routes: [route({ engine: 'claude', model: 'sonnet-5', upstream: null })],
+      })
+      const spawn: AgenticSpawn = () =>
+        Promise.resolve({ ...KIMI_ANSWER, stdout: '{"is_error":false,"result":"answered"}' })
+      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn)
+      clearVerifiedVersion('claude')
+      const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
+      expect(res.status).toBe(200)
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 /** claude routed to moonshot beside a local llama, so a launched child has a non-agentic engine to call back to. */
@@ -616,81 +653,87 @@ function kimiBesideLlamaConfig(root: string): Config {
 }
 
 describe('the launch-scoped door: what a child may call back to', () => {
-  test("a non-agentic engine's request is served on the launch-scoped URL, and still recorded", async () => {
-    const root = redirectDoorRoot()
-    const cfg = kimiBesideLlamaConfig(root)
-    const recorded: { body: string }[] = []
-    const { lines, write } = collectLines()
-    // The nonce lives only until `runAgentic` returns, so the recursive,
-    // non-agentic request has to be made FROM INSIDE the fake spawn, while
-    // the launch it belongs to is still in flight.
-    let innerStatus: number | undefined
-    const spawn: AgenticSpawn = async (_argv, opts) => {
-      const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
-      const inner = await door.fetch(
-        scopedChatRequest(doorUrl, {
-          model: '@/local-llama/ornith',
-          messages: [{ role: 'user', content: 'from the sandbox' }],
-        }),
+  posixTest(
+    "a non-agentic engine's request is served on the launch-scoped URL, and still recorded",
+    async () => {
+      const root = redirectDoorRoot()
+      const cfg = kimiBesideLlamaConfig(root)
+      const recorded: { body: string }[] = []
+      const { lines, write } = collectLines()
+      // The nonce lives only until `runAgentic` returns, so the recursive,
+      // non-agentic request has to be made FROM INSIDE the fake spawn, while
+      // the launch it belongs to is still in flight.
+      let innerStatus: number | undefined
+      const spawn: AgenticSpawn = async (_argv, opts) => {
+        const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
+        const inner = await door.fetch(
+          scopedChatRequest(doorUrl, {
+            model: '@/local-llama/ornith',
+            messages: [{ role: 'user', content: 'from the sandbox' }],
+          }),
+        )
+        innerStatus = inner.status
+        // The response body is a stream even for a buffered JSON reply
+        // (readHopBody), and its provenance line is not emitted until the
+        // stream is actually drained -- consume it or the line never lands.
+        await inner.text()
+        return KIMI_ANSWER
+      }
+      const door = createDoor(
+        cfg,
+        {
+          enginesRoot: root,
+          bunx: BUNX,
+          exec: llamaExec(),
+          probe: READY_200,
+          agenticProbeRunner: PASSING_PROBE,
+        },
+        {
+          agenticSpawn: spawn,
+          secretExec: fakeExec('kimi-secret-value'),
+          llamaHttpClient: makeLlamaHttpClient(recorded),
+          llamaPresetHostPath: tempPresetPath(TEST_ROOT),
+          write,
+        },
       )
-      innerStatus = inner.status
-      // The response body is a stream even for a buffered JSON reply
-      // (readHopBody), and its provenance line is not emitted until the
-      // stream is actually drained -- consume it or the line never lands.
-      await inner.text()
-      return KIMI_ANSWER
-    }
-    const door = createDoor(
-      cfg,
-      {
-        enginesRoot: root,
-        bunx: BUNX,
-        exec: llamaExec(),
-        probe: READY_200,
-        agenticProbeRunner: PASSING_PROBE,
-      },
-      {
-        agenticSpawn: spawn,
-        secretExec: fakeExec('kimi-secret-value'),
-        llamaHttpClient: makeLlamaHttpClient(recorded),
-        llamaPresetHostPath: tempPresetPath(TEST_ROOT),
-        write,
-      },
-    )
-    clearVerifiedVersion('claude')
-    const outer = await door.fetch(kimiChatRequest())
-    expect(outer.status).toBe(200)
-    // The inner, non-agentic request succeeded (200) from inside the launch.
-    expect(innerStatus).toBe(200)
-    // Still recorded: the launch-scoped local-llama call left its own
-    // provenance line, egress-checked and accounted for like any other.
-    expect(lines.some((l) => JSON.parse(l).attempts?.[0]?.engine === 'local-llama')).toBe(true)
-    clearVerifiedVersion('claude')
-  })
+      clearVerifiedVersion('claude')
+      const outer = await door.fetch(kimiChatRequest())
+      expect(outer.status).toBe(200)
+      // The inner, non-agentic request succeeded (200) from inside the launch.
+      expect(innerStatus).toBe(200)
+      // Still recorded: the launch-scoped local-llama call left its own
+      // provenance line, egress-checked and accounted for like any other.
+      expect(lines.some((l) => JSON.parse(l).attempts?.[0]?.engine === 'local-llama')).toBe(true)
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 describe('the launch-scoped door: a nonce outlives nothing', () => {
-  test('a request on a retired nonce is refused, regardless of which engine it names', async () => {
-    let capturedDoorUrl = ''
-    const spawn: AgenticSpawn = (_argv, opts) => {
-      capturedDoorUrl = opts.env.ENGINED_DOOR_URL ?? ''
-      return Promise.resolve(KIMI_ANSWER)
-    }
-    const door = createClaudeDoor(
-      kimiRoutedConfig(),
-      redirectDoorRoot(),
-      spawn,
-      'kimi-secret-value',
-    )
-    clearVerifiedVersion('claude')
-    const res = await door.fetch(kimiChatRequest())
-    expect(res.status).toBe(200)
+  posixTest(
+    'a request on a retired nonce is refused, regardless of which engine it names',
+    async () => {
+      let capturedDoorUrl = ''
+      const spawn: AgenticSpawn = (_argv, opts) => {
+        capturedDoorUrl = opts.env.ENGINED_DOOR_URL ?? ''
+        return Promise.resolve(KIMI_ANSWER)
+      }
+      const door = createClaudeDoor(
+        kimiRoutedConfig(),
+        redirectDoorRoot(),
+        spawn,
+        'kimi-secret-value',
+      )
+      clearVerifiedVersion('claude')
+      const res = await door.fetch(kimiChatRequest())
+      expect(res.status).toBe(200)
 
-    // The launch this nonce belonged to has already finished by the time
-    // door.fetch() above resolved -- so it is retired here, before this
-    // second, unrelated request ever names an engine at all.
-    await expectExpiredScopedChat(door, capturedDoorUrl, '@/claude/kimi-k3', 'claude')
-  })
+      // The launch this nonce belonged to has already finished by the time
+      // door.fetch() above resolved -- so it is retired here, before this
+      // second, unrelated request ever names an engine at all.
+      await expectExpiredScopedChat(door, capturedDoorUrl, '@/claude/kimi-k3', 'claude')
+    },
+  )
 })
 
 describe('the launch-scoped door: the round-trip probe is a launch too', () => {
@@ -700,41 +743,44 @@ describe('the launch-scoped door: the round-trip probe is a launch too', () => {
    * address over it that resolves to an agentic-cli engine is refused, and
    * the nonce dies when the probe returns rather than standing open.
    */
-  test('its dial-back URL is nonce-scoped, refuses an agentic hop, and expires with the probe', async () => {
-    const { cfg, root } = opencodeDoorConfig()
-    let doorUrl = ''
-    let recursive: { status: number; body: string } | undefined
-    const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
-      doorUrl = roundTrip?.baseUrl ?? ''
-      const res = await door.fetch(
-        scopedChatRequest(doorUrl, {
-          model: '@/opencode/code',
-          messages: [{ role: 'user', content: 'escape' }],
-          workdir: '/tmp/scratch',
-        }),
+  posixTest(
+    'its dial-back URL is nonce-scoped, refuses an agentic hop, and expires with the probe',
+    async () => {
+      const { cfg, root } = opencodeDoorConfig()
+      let doorUrl = ''
+      let recursive: { status: number; body: string } | undefined
+      const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
+        doorUrl = roundTrip?.baseUrl ?? ''
+        const res = await door.fetch(
+          scopedChatRequest(doorUrl, {
+            model: '@/opencode/code',
+            messages: [{ role: 'user', content: 'escape' }],
+            workdir: '/tmp/scratch',
+          }),
+        )
+        recursive = { status: res.status, body: await res.text() }
+        // Failing the pin stops the launch this probe was called for, so the
+        // recursive call above is the only agent traffic the test produces.
+        return { ok: false, failedProbe: 'answers-a-real-prompt' }
+      }
+      const door = createDoor(
+        cfg,
+        { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
+        { write: () => undefined },
       )
-      recursive = { status: res.status, body: await res.text() }
-      // Failing the pin stops the launch this probe was called for, so the
-      // recursive call above is the only agent traffic the test produces.
-      return { ok: false, failedProbe: 'answers-a-real-prompt' }
-    }
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
-      { write: () => undefined },
-    )
-    clearVerifiedVersion('opencode')
-    const res = await door.fetch(scratchChatRequest('@/opencode/code'))
-    expect(res.status).toBe(503)
+      clearVerifiedVersion('opencode')
+      const res = await door.fetch(scratchChatRequest('@/opencode/code'))
+      expect(res.status).toBe(503)
 
-    expect(doorUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-    expect(recursive?.status).toBe(403)
-    expect(recursive?.body).toContain('agentic')
+      expect(doorUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
+      expect(recursive?.status).toBe(403)
+      expect(recursive?.body).toContain('agentic')
 
-    // Released when the probe returned: the same URL is unknown now, not a
-    // standing key a leaked probe environment could keep using.
-    await expectExpiredScopedChat(door, doorUrl, '@/opencode/code', 'opencode')
-  })
+      // Released when the probe returned: the same URL is unknown now, not a
+      // standing key a leaked probe environment could keep using.
+      await expectExpiredScopedChat(door, doorUrl, '@/opencode/code', 'opencode')
+    },
+  )
 })
 
 describe("an agentic launch's args", () => {
@@ -744,44 +790,47 @@ describe("an agentic launch's args", () => {
    * silently doing nothing -- and it beats the engine key it names, the
    * precedence every other args table on this box follows.
    */
-  test("a route's args reach the spawned argv and beat the engine's own key, floor still ahead of both", async () => {
-    const cfg = config({
-      engines: [
-        engine({
-          id: 'claude',
-          agent_version: '1.2.3',
-          args: { model: 'engine-pin', verbose: true },
-        }),
-      ],
-      routes: [
-        route({
-          engine: 'claude',
-          model: 'sonnet-5',
-          upstream: null,
-          args: { model: 'route-pin' },
-        }),
-      ],
-    })
-    let argv: string[] = []
-    const spawn: AgenticSpawn = (spawnArgv) => {
-      argv = spawnArgv
-      return Promise.resolve({ ...KIMI_ANSWER, stdout: '{"is_error":false,"result":"answered"}' })
-    }
-    const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn)
-    clearVerifiedVersion('claude')
-    const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
-    expect(res.status).toBe(200)
+  posixTest(
+    "a route's args reach the spawned argv and beat the engine's own key, floor still ahead of both",
+    async () => {
+      const cfg = config({
+        engines: [
+          engine({
+            id: 'claude',
+            agent_version: '1.2.3',
+            args: { model: 'engine-pin', verbose: true },
+          }),
+        ],
+        routes: [
+          route({
+            engine: 'claude',
+            model: 'sonnet-5',
+            upstream: null,
+            args: { model: 'route-pin' },
+          }),
+        ],
+      })
+      let argv: string[] = []
+      const spawn: AgenticSpawn = (spawnArgv) => {
+        argv = spawnArgv
+        return Promise.resolve({ ...KIMI_ANSWER, stdout: '{"is_error":false,"result":"answered"}' })
+      }
+      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn)
+      clearVerifiedVersion('claude')
+      const res = await door.fetch(scratchChatRequest('@/claude/sonnet-5'))
+      expect(res.status).toBe(200)
 
-    // The engine key the route did not name still applies.
-    expect(argv).toContain('--verbose')
-    // One `--model`, carrying the route's value: a merge, not two copies
-    // left to last-wins argument parsing.
-    expect(argv.filter((a) => a === '--model')).toHaveLength(1)
-    expect(argv[argv.indexOf('--model') + 1]).toBe('route-pin')
-    // Neither table can get ahead of the read-only floor.
-    expect(argv.indexOf('--safe-mode')).toBeLessThan(argv.indexOf('--model'))
-    clearVerifiedVersion('claude')
-  })
+      // The engine key the route did not name still applies.
+      expect(argv).toContain('--verbose')
+      // One `--model`, carrying the route's value: a merge, not two copies
+      // left to last-wins argument parsing.
+      expect(argv.filter((a) => a === '--model')).toHaveLength(1)
+      expect(argv[argv.indexOf('--model') + 1]).toBe('route-pin')
+      // Neither table can get ahead of the read-only floor.
+      expect(argv.indexOf('--safe-mode')).toBeLessThan(argv.indexOf('--model'))
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 describe("the launch-scoped door: opencode's rendered config", () => {
@@ -793,27 +842,30 @@ describe("the launch-scoped door: opencode's rendered config", () => {
    * `runAgentic`'s `finally` deletes it -- that deletion is asserted
    * separately, once `door.fetch` has returned.
    */
-  test("renderOpencodeConfig's own rendered file carries the launch-scoped door URL, and is gone once the call ends", () =>
-    withOpencodeLaunchEnv(async () => {
-      const { cfg, root } = opencodeDoorConfig()
-      let renderedPath = ''
-      let capturedBaseUrl = ''
-      const spawn: AgenticSpawn = (_argv, opts) => {
-        renderedPath = opts.env.OPENCODE_CONFIG ?? ''
-        capturedBaseUrl = renderedOpencodeBaseUrl(renderedPath)
-        return Promise.resolve(OPENCODE_ANSWER)
-      }
-      const door = createClaudeDoor(cfg, root, spawn)
-      clearVerifiedVersion('opencode')
-      const res = await door.fetch(scratchChatRequest('@/opencode/code'))
-      expect(res.status).toBe(200)
-      expect(capturedBaseUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-      // `runAgentic`'s `finally` already ran by the time `door.fetch` above
-      // resolved: neither the file nor its `mkdtemp` directory survive it.
-      expect(existsSync(renderedPath)).toBe(false)
-      expect(existsSync(dirname(renderedPath))).toBe(false)
-      clearVerifiedVersion('opencode')
-    }))
+  posixTest(
+    "renderOpencodeConfig's own rendered file carries the launch-scoped door URL, and is gone once the call ends",
+    () =>
+      withOpencodeLaunchEnv(async () => {
+        const { cfg, root } = opencodeDoorConfig()
+        let renderedPath = ''
+        let capturedBaseUrl = ''
+        const spawn: AgenticSpawn = (_argv, opts) => {
+          renderedPath = opts.env.OPENCODE_CONFIG ?? ''
+          capturedBaseUrl = renderedOpencodeBaseUrl(renderedPath)
+          return Promise.resolve(OPENCODE_ANSWER)
+        }
+        const door = createClaudeDoor(cfg, root, spawn)
+        clearVerifiedVersion('opencode')
+        const res = await door.fetch(scratchChatRequest('@/opencode/code'))
+        expect(res.status).toBe(200)
+        expect(capturedBaseUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
+        // `runAgentic`'s `finally` already ran by the time `door.fetch` above
+        // resolved: neither the file nor its `mkdtemp` directory survive it.
+        expect(existsSync(renderedPath)).toBe(false)
+        expect(existsSync(dirname(renderedPath))).toBe(false)
+        clearVerifiedVersion('opencode')
+      }),
+  )
 
   /**
    * Two opencode calls in flight together sharing one fixed `stateDir()`
@@ -823,7 +875,7 @@ describe("the launch-scoped door: opencode's rendered config", () => {
    * reading its file) so that race window is actually exercised, not just
    * assumed closed.
    */
-  test("two concurrent opencode launches never read each other's rendered config", () =>
+  posixTest("two concurrent opencode launches never read each other's rendered config", () =>
     withOpencodeLaunchEnv(async () => {
       const { cfg, root } = opencodeDoorConfig()
       const paths: string[] = []
@@ -852,46 +904,50 @@ describe("the launch-scoped door: opencode's rendered config", () => {
       expect(existsSync(paths[0] as string)).toBe(false)
       expect(existsSync(paths[1] as string)).toBe(false)
       clearVerifiedVersion('opencode')
-    }))
+    }),
+  )
 })
 
 describe("GET /openai/v1/models: an agentic engine's per-route state factors in that route's own upstream secret", () => {
-  test('the ambient route reports installed; the route keyed to an upstream with no configured secret reports unavailable', async () => {
-    clearVerifiedVersion('claude')
-    const root = redirectDoorRoot()
-    const cfg = config({
-      engines: [claudeEngine()],
-      upstreams: [moonshotUpstream()],
-      routes: [
-        route({ engine: 'claude', model: 'sonnet-5', upstream: null }),
-        route({ engine: 'claude', model: 'k3', upstream: 'moonshot' }),
-      ],
-    })
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
-      { secretExec: fakeExec(undefined), write: () => undefined },
-    )
-    const res = await door.fetch(new Request('http://engined/openai/v1/models'))
-    const body = (await res.json()) as { data: { id: string; state: string }[] }
-    const ambient = body.data.find((r) => r.id === '@/claude/sonnet-5')
-    // Different models on the one engine (not sibling routes on the SAME
-    // model), so each keeps the plain two-segment id -- modelRowId only
-    // reaches for the three-segment form when two routes share a model.
-    const keyed = body.data.find((r) => r.id === '@/claude/k3')
+  posixTest(
+    'the ambient route reports installed; the route keyed to an upstream with no configured secret reports unavailable',
+    async () => {
+      clearVerifiedVersion('claude')
+      const root = redirectDoorRoot()
+      const cfg = config({
+        engines: [claudeEngine()],
+        upstreams: [moonshotUpstream()],
+        routes: [
+          route({ engine: 'claude', model: 'sonnet-5', upstream: null }),
+          route({ engine: 'claude', model: 'k3', upstream: 'moonshot' }),
+        ],
+      })
+      const door = createDoor(
+        cfg,
+        { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
+        { secretExec: fakeExec(undefined), write: () => undefined },
+      )
+      const res = await door.fetch(new Request('http://engined/openai/v1/models'))
+      const body = (await res.json()) as { data: { id: string; state: string }[] }
+      const ambient = body.data.find((r) => r.id === '@/claude/sonnet-5')
+      // Different models on the one engine (not sibling routes on the SAME
+      // model), so each keeps the plain two-segment id -- modelRowId only
+      // reaches for the three-segment form when two routes share a model.
+      const keyed = body.data.find((r) => r.id === '@/claude/k3')
 
-    // The one proof this engine's pin carries -- the read-only floor -- is
-    // upstream-independent, so both routes start from the same base state.
-    // Only the keyed route's OWN secret resolution can pull it down from
-    // there; the ambient probe passing does not vouch for it.
-    expect(ambient?.state).toBe('installed')
-    expect(keyed?.state).toBe('unavailable')
-    clearVerifiedVersion('claude')
-  })
+      // The one proof this engine's pin carries -- the read-only floor -- is
+      // upstream-independent, so both routes start from the same base state.
+      // Only the keyed route's OWN secret resolution can pull it down from
+      // there; the ambient probe passing does not vouch for it.
+      expect(ambient?.state).toBe('installed')
+      expect(keyed?.state).toBe('unavailable')
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 describe('agentic concurrency cap', () => {
-  test('a fifth concurrent dispatch-path launch is 429 with Retry-After', async () => {
+  posixTest('a fifth concurrent dispatch-path launch is 429 with Retry-After', async () => {
     clearVerifiedVersion('claude')
     let release!: () => void
     const held = new Promise<void>((resolve) => {
@@ -922,32 +978,35 @@ describe('agentic concurrency cap', () => {
     clearVerifiedVersion('claude')
   })
 
-  test('a streamed launch holds its slot until the child exits, not until its first delta', async () => {
-    clearVerifiedVersion('claude')
-    const { promise: held, resolve: release } = Promise.withResolvers<void>()
-    const spawn: AgenticSpawn = (_argv, opts) => {
-      opts.onStdout?.(`${STREAMED_PONG_LINES[1]}\n`)
-      return held.then(() => KIMI_ANSWER)
-    }
-    const door = createClaudeDoor(kimiRoutedConfig(), redirectDoorRoot(), spawn, 'k')
-    const streamed = () =>
-      door.fetch(
-        chatRequest({
-          model: '@/claude/kimi-k3',
-          messages: [{ role: 'user', content: 'hi' }],
-          workdir: TEST_ROOT,
-          stream: true,
-        }),
-      )
-    const inflight = [0, 1, 2, 3].map(() => streamed())
-    const handedOff = await Promise.all(inflight)
-    expect(handedOff.every((res) => res.status === 200)).toBe(true)
-    const over = await streamed()
-    expect(over.status).toBe(429)
-    release()
-    await Promise.all(handedOff.map((res) => res.text()))
-    clearVerifiedVersion('claude')
-  })
+  posixTest(
+    'a streamed launch holds its slot until the child exits, not until its first delta',
+    async () => {
+      clearVerifiedVersion('claude')
+      const { promise: held, resolve: release } = Promise.withResolvers<void>()
+      const spawn: AgenticSpawn = (_argv, opts) => {
+        opts.onStdout?.(`${STREAMED_PONG_LINES[1]}\n`)
+        return held.then(() => KIMI_ANSWER)
+      }
+      const door = createClaudeDoor(kimiRoutedConfig(), redirectDoorRoot(), spawn, 'k')
+      const streamed = () =>
+        door.fetch(
+          chatRequest({
+            model: '@/claude/kimi-k3',
+            messages: [{ role: 'user', content: 'hi' }],
+            workdir: TEST_ROOT,
+            stream: true,
+          }),
+        )
+      const inflight = [0, 1, 2, 3].map(() => streamed())
+      const handedOff = await Promise.all(inflight)
+      expect(handedOff.every((res) => res.status === 200)).toBe(true)
+      const over = await streamed()
+      expect(over.status).toBe(429)
+      release()
+      await Promise.all(handedOff.map((res) => res.text()))
+      clearVerifiedVersion('claude')
+    },
+  )
 })
 
 /** What the fake Anthropic upstream saw of the one request it served. */
@@ -1040,86 +1099,92 @@ describe('the keyless upstream route', () => {
       absent: 'x-api-key',
     },
   ]) {
-    test(`${shape.name}: the child's call reaches the upstream with the real key in the configured header, the placeholder nowhere, and the SSE streamed back unbuffered`, async () => {
-      clearVerifiedVersion('claude')
-      const fake = fakeAnthropicUpstream()
-      const cfg = config({
-        engines: [claudeEngine()],
-        upstreams: [{ ...shape.upstream, base_url: fake.baseUrl }],
-        routes: [route({ engine: 'claude', upstream: shape.upstream.id, model: 'kimi-k3' })],
-      })
-      let streamed = ''
-      let firstEvent = ''
-      let status = 0
-      let contentType: string | null = null
-      let childBaseUrl = ''
-      const spawn: AgenticSpawn = async (_argv, opts) => {
-        expectKeylessEnv(opts.env, shape.secret)
-        childBaseUrl = opts.env.ANTHROPIC_BASE_URL ?? ''
-        const res = await door.fetch(messagesRequest(childBaseUrl))
-        status = res.status
-        contentType = res.headers.get('content-type')
-        const reader = res.body?.getReader()
-        if (reader === undefined) {
-          throw new Error('expected a streamed body')
+    posixTest(
+      `${shape.name}: the child's call reaches the upstream with the real key in the configured header, the placeholder nowhere, and the SSE streamed back unbuffered`,
+      async () => {
+        clearVerifiedVersion('claude')
+        const fake = fakeAnthropicUpstream()
+        const cfg = config({
+          engines: [claudeEngine()],
+          upstreams: [{ ...shape.upstream, base_url: fake.baseUrl }],
+          routes: [route({ engine: 'claude', upstream: shape.upstream.id, model: 'kimi-k3' })],
+        })
+        let streamed = ''
+        let firstEvent = ''
+        let status = 0
+        let contentType: string | null = null
+        let childBaseUrl = ''
+        const spawn: AgenticSpawn = async (_argv, opts) => {
+          expectKeylessEnv(opts.env, shape.secret)
+          childBaseUrl = opts.env.ANTHROPIC_BASE_URL ?? ''
+          const res = await door.fetch(messagesRequest(childBaseUrl))
+          status = res.status
+          contentType = res.headers.get('content-type')
+          const reader = res.body?.getReader()
+          if (reader === undefined) {
+            throw new Error('expected a streamed body')
+          }
+          firstEvent = await readAtLeast(reader, ANTHROPIC_SSE_EVENTS[0]?.length ?? 0)
+          fake.release()
+          streamed = firstEvent + (await readAtLeast(reader, Number.POSITIVE_INFINITY))
+          return KIMI_ANSWER
         }
-        firstEvent = await readAtLeast(reader, ANTHROPIC_SSE_EVENTS[0]?.length ?? 0)
-        fake.release()
-        streamed = firstEvent + (await readAtLeast(reader, Number.POSITIVE_INFINITY))
-        return KIMI_ANSWER
-      }
-      const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, shape.secret)
-      try {
-        const res = await door.fetch(kimiChatRequest())
-        expect(res.status).toBe(200)
-      } finally {
-        fake.release()
-        fake.server.stop(true)
-      }
+        const door = createClaudeDoor(cfg, redirectDoorRoot(), spawn, shape.secret)
+        try {
+          const res = await door.fetch(kimiChatRequest())
+          expect(res.status).toBe(200)
+        } finally {
+          fake.release()
+          fake.server.stop(true)
+        }
 
-      expect(status).toBe(200)
-      expect(contentType ?? '').toContain('text/event-stream')
-      expect(firstEvent).toBe(ANTHROPIC_SSE_EVENTS[0] ?? '')
-      expect(streamed).toBe(ANTHROPIC_SSE_EVENTS.join(''))
+        expect(status).toBe(200)
+        expect(contentType ?? '').toContain('text/event-stream')
+        expect(firstEvent).toBe(ANTHROPIC_SSE_EVENTS[0] ?? '')
+        expect(streamed).toBe(ANTHROPIC_SSE_EVENTS.join(''))
 
-      expect(fake.seen).toHaveLength(1)
-      const [seen] = fake.seen
-      expect(seen?.pathAndQuery).toBe('/coding/v1/messages?beta=true')
-      expect(seen?.body).toBe(ANTHROPIC_SSE_REQUEST)
-      const headers = seen?.headers ?? {}
-      const [header = '', value] = shape.sent
-      expect(headers[header]).toBe(value)
-      expect(shape.absent in headers).toBe(false)
-      expect(Object.values(headers).some((v) => v.includes(KEYLESS_PLACEHOLDER))).toBe(false)
+        expect(fake.seen).toHaveLength(1)
+        const [seen] = fake.seen
+        expect(seen?.pathAndQuery).toBe('/coding/v1/messages?beta=true')
+        expect(seen?.body).toBe(ANTHROPIC_SSE_REQUEST)
+        const headers = seen?.headers ?? {}
+        const [header = '', value] = shape.sent
+        expect(headers[header]).toBe(value)
+        expect(shape.absent in headers).toBe(false)
+        expect(Object.values(headers).some((v) => v.includes(KEYLESS_PLACEHOLDER))).toBe(false)
 
-      // The launch has returned, so its route is gone with its nonce.
-      const stale = await door.fetch(messagesRequest(childBaseUrl))
-      expect(stale.status).toBe(403)
-      expect(JSON.stringify(await stale.json())).toContain('expired')
-      clearVerifiedVersion('claude')
-    })
+        // The launch has returned, so its route is gone with its nonce.
+        const stale = await door.fetch(messagesRequest(childBaseUrl))
+        expect(stale.status).toBe(403)
+        expect(JSON.stringify(await stale.json())).toContain('expired')
+        clearVerifiedVersion('claude')
+      },
+    )
   }
 
-  test("the round-trip probe's live nonce, which maps to no upstream, is refused on the upstream route", async () => {
-    const { cfg, root } = opencodeDoorConfig()
-    let refused: { status: number; body: string } | undefined
-    const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
-      const nonce = (roundTrip?.baseUrl ?? '').split('/').at(-1) ?? ''
-      const res = await door.fetch(
-        messagesRequest(`http://127.0.0.1:1/engined/v1/upstream/${nonce}`),
+  posixTest(
+    "the round-trip probe's live nonce, which maps to no upstream, is refused on the upstream route",
+    async () => {
+      const { cfg, root } = opencodeDoorConfig()
+      let refused: { status: number; body: string } | undefined
+      const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
+        const nonce = (roundTrip?.baseUrl ?? '').split('/').at(-1) ?? ''
+        const res = await door.fetch(
+          messagesRequest(`http://127.0.0.1:1/engined/v1/upstream/${nonce}`),
+        )
+        refused = { status: res.status, body: await res.text() }
+        return { ok: false, failedProbe: 'answers-a-real-prompt' }
+      }
+      const door = createDoor(
+        cfg,
+        { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
+        { write: () => undefined },
       )
-      refused = { status: res.status, body: await res.text() }
-      return { ok: false, failedProbe: 'answers-a-real-prompt' }
-    }
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
-      { write: () => undefined },
-    )
-    clearVerifiedVersion('opencode')
-    await door.fetch(scratchChatRequest('@/opencode/code'))
-    expect(refused?.status).toBe(403)
-    expect(refused?.body).toContain('expired')
-    clearVerifiedVersion('opencode')
-  })
+      clearVerifiedVersion('opencode')
+      await door.fetch(scratchChatRequest('@/opencode/code'))
+      expect(refused?.status).toBe(403)
+      expect(refused?.body).toContain('expired')
+      clearVerifiedVersion('opencode')
+    },
+  )
 })

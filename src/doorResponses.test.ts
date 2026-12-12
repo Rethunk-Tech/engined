@@ -36,6 +36,9 @@ import {
 } from './test-support.ts'
 import type { Config } from './types.ts'
 
+// agentic CLI hops need bwrap or an AppContainer, which Windows leaves off by default (503).
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const TEST_ROOT = makeTestRoot('engined-door-test-')
 
 /**
@@ -114,38 +117,41 @@ describe('the door: answering-route headers', () => {
     expect(res.headers.get('x-engined-chain')).toBeNull()
   })
 
-  test('a buffered claude reply carries x-engined-cost-usd from its own total_cost_usd', async () => {
-    const id = 'claude-cost'
-    clearVerifiedVersion(id)
-    const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
-    writeEngineSpec(root, id, CLAUDE_SPEC)
-    const cfg = config({
-      routes: [route({ engine: id, model: 'assistant', upstream: null })],
-      engines: [engine({ id, agent_version: '1.2.3' })],
-    })
-    const spawn: AgenticSpawn = () =>
-      Promise.resolve({
-        stdout: '{"is_error":false,"result":"hi","total_cost_usd":0.2236745}',
-        stderr: '',
-        exitCode: 0,
+  posixTest(
+    'a buffered claude reply carries x-engined-cost-usd from its own total_cost_usd',
+    async () => {
+      const id = 'claude-cost'
+      clearVerifiedVersion(id)
+      const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
+      writeEngineSpec(root, id, CLAUDE_SPEC)
+      const cfg = config({
+        routes: [route({ engine: id, model: 'assistant', upstream: null })],
+        engines: [engine({ id, agent_version: '1.2.3' })],
       })
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
-      { agenticSpawn: spawn, write: () => undefined },
-    )
-    const res = await door.fetch(
-      chatRequest({
-        model: `@/${id}/assistant`,
-        messages: [{ role: 'user', content: 'hi' }],
-        workdir: TEST_ROOT,
-      }),
-    )
-    await res.json()
-    expect(res.status).toBe(200)
-    expect(res.headers.get('x-engined-cost-usd')).toBe('0.2236745')
-    clearVerifiedVersion(id)
-  })
+      const spawn: AgenticSpawn = () =>
+        Promise.resolve({
+          stdout: '{"is_error":false,"result":"hi","total_cost_usd":0.2236745}',
+          stderr: '',
+          exitCode: 0,
+        })
+      const door = createDoor(
+        cfg,
+        { enginesRoot: root, bunx: BUNX, agenticProbeRunner: PASSING_PROBE },
+        { agenticSpawn: spawn, write: () => undefined },
+      )
+      const res = await door.fetch(
+        chatRequest({
+          model: `@/${id}/assistant`,
+          messages: [{ role: 'user', content: 'hi' }],
+          workdir: TEST_ROOT,
+        }),
+      )
+      await res.json()
+      expect(res.status).toBe(200)
+      expect(res.headers.get('x-engined-cost-usd')).toBe('0.2236745')
+      clearVerifiedVersion(id)
+    },
+  )
 })
 
 /**

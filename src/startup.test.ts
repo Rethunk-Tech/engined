@@ -13,6 +13,9 @@ import process from 'node:process'
 import { FatalError } from './errors/fatal.ts'
 import { deadPort, makeTestRoot } from './test-support.ts'
 
+// it drives SIGHUP and SIGUSR1, which Windows does not have.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const TEST_ROOT = makeTestRoot('engined-startup-test-')
 const RX_RESTART_PREVENT_EXIT_STATUS = /^RestartPreventExitStatus=(\d+)$/m
 
@@ -66,7 +69,7 @@ const modelsStatus = (port: number) =>
 // it binds listen_port and reports the fault as 503 and `config_error`. Then
 // the same process proves the reload signals: SIGHUP loads the fixed config,
 // refuses a moved listen_port naming SIGUSR1, and SIGUSR1 moves it.
-test('a bad config leaves the door up; SIGHUP loads it, SIGUSR1 moves the port', async () => {
+posixTest('a bad config leaves the door up; SIGHUP loads it, SIGUSR1 moves the port', async () => {
   const [first, second, cursor] = [deadPort(), deadPort(), deadPort()]
   const env = scratchHome(
     [

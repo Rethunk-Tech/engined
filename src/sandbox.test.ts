@@ -24,6 +24,9 @@ import { agentCli } from './agents.ts'
 import { copyLogins, sandboxArgv, workdirForbidden, workdirGitDirs } from './sandbox.ts'
 import { makeTestRoot } from './test-support.ts'
 
+// bwrap argv, 0600 modes and symlinks are Linux semantics; the sandbox is not used on Windows.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
 const BWRAP = '/usr/bin/bwrap'
 const TEST_ROOT = makeTestRoot('engined-sandbox-test-')
 
@@ -62,7 +65,7 @@ const bwrapIt =
     ? test
     : test.skip
 
-test('binds the whole filesystem read-only before carving anything back out', () => {
+posixTest('binds the whole filesystem read-only before carving anything back out', () => {
   const argv = sandboxArgv({ bwrap: BWRAP, home: '/h', workdir: '/w', argv: ['/bin/true'] })
   // Order is the mechanism: a later bind wins, so the read-only root has to be
   // first and the workdir's own read-only bind has to come after the home's.
@@ -151,7 +154,7 @@ bwrapIt(
   },
 )
 
-test('tmpfs sandbox_mask paths before the workdir bind', () => {
+posixTest('tmpfs sandbox_mask paths before the workdir bind', () => {
   const argv = sandboxArgv({
     bwrap: BWRAP,
     home: '/h',
@@ -255,48 +258,51 @@ bwrapIt('sandbox_mask hides siblings of the workdir but not the workdir itself',
   expect(code).not.toBe(0)
 })
 
-test('masks the operator home before binding anything back, and binds the workdir last', () => {
-  const home = '/home/op'
-  const argv = sandboxArgv({
-    bwrap: BWRAP,
-    home: `${home}/.local/state/engined/agentic-home/claude/launch-1`,
-    cache: `${home}/.local/state/engined/bun-install`,
-    workdir: `${home}/src/repo`,
-    argv: [`${home}/.bun/bin/bunx`, 'pkg@1'],
-    readOnly: [`${home}/.local/state/engined/agentic-mcp-empty.json`],
-    operatorHome: home,
-  })
-  const mask = argv.indexOf(home)
-  expect(argv[mask - 1]).toBe('--tmpfs')
-  // Every mount naming a path under the home comes after the mask, or the mask would hide it.
-  const underHome = argv.flatMap((token, i) => (token.startsWith(`${home}/`) ? [i] : []))
-  const bwrapAt = argv.indexOf(BWRAP)
-  const launched = argv.indexOf('--', bwrapAt)
-  for (const at of underHome.filter((i) => i > bwrapAt && i < launched)) {
-    expect(at).toBeGreaterThan(mask)
-  }
-  expect(argv).toEqual(expect.arrayContaining([`${home}/.bun/bin`]))
-  expect(argv.slice(argv.lastIndexOf('--ro-bind-fd'), launched)).toEqual([
-    '--ro-bind-fd',
-    '9',
-    `${home}/src/repo`,
-    '--chdir',
-    `${home}/src/repo`,
-    '--die-with-parent',
-  ])
-  // A path outside the home is visible through the root bind already, and
-  // re-binding /bin, a symlink on merged-/usr systems, would fail the launch.
-  const outside = sandboxArgv({
-    bwrap: BWRAP,
-    home: '/h',
-    workdir: '/w',
-    argv: ['/bin/sh'],
-    operatorHome: home,
-  })
-  expect(outside).not.toContain('/bin')
-})
+posixTest(
+  'masks the operator home before binding anything back, and binds the workdir last',
+  () => {
+    const home = '/home/op'
+    const argv = sandboxArgv({
+      bwrap: BWRAP,
+      home: `${home}/.local/state/engined/agentic-home/claude/launch-1`,
+      cache: `${home}/.local/state/engined/bun-install`,
+      workdir: `${home}/src/repo`,
+      argv: [`${home}/.bun/bin/bunx`, 'pkg@1'],
+      readOnly: [`${home}/.local/state/engined/agentic-mcp-empty.json`],
+      operatorHome: home,
+    })
+    const mask = argv.indexOf(home)
+    expect(argv[mask - 1]).toBe('--tmpfs')
+    // Every mount naming a path under the home comes after the mask, or the mask would hide it.
+    const underHome = argv.flatMap((token, i) => (token.startsWith(`${home}/`) ? [i] : []))
+    const bwrapAt = argv.indexOf(BWRAP)
+    const launched = argv.indexOf('--', bwrapAt)
+    for (const at of underHome.filter((i) => i > bwrapAt && i < launched)) {
+      expect(at).toBeGreaterThan(mask)
+    }
+    expect(argv).toEqual(expect.arrayContaining([`${home}/.bun/bin`]))
+    expect(argv.slice(argv.lastIndexOf('--ro-bind-fd'), launched)).toEqual([
+      '--ro-bind-fd',
+      '9',
+      `${home}/src/repo`,
+      '--chdir',
+      `${home}/src/repo`,
+      '--die-with-parent',
+    ])
+    // A path outside the home is visible through the root bind already, and
+    // re-binding /bin, a symlink on merged-/usr systems, would fail the launch.
+    const outside = sandboxArgv({
+      bwrap: BWRAP,
+      home: '/h',
+      workdir: '/w',
+      argv: ['/bin/sh'],
+      operatorHome: home,
+    })
+    expect(outside).not.toContain('/bin')
+  },
+)
 
-test('copies a login into the launch home 0600, and an absent one is no error', () => {
+posixTest('copies a login into the launch home 0600, and an absent one is no error', () => {
   const operator = scratch('engined-sandbox-op-')
   const launch = scratch('engined-sandbox-launch-')
   mkdirSync(join(operator, '.claude'))
@@ -313,7 +319,7 @@ test('copies a login into the launch home 0600, and an absent one is no error', 
   expect(existsSync(join(launch, 'config', 'cursor', 'auth.json'))).toBe(false)
 })
 
-test('copyLogins does not follow a symlink out of the login source directory', () => {
+posixTest('copyLogins does not follow a symlink out of the login source directory', () => {
   const operator = scratch('engined-sandbox-op-')
   const launch = scratch('engined-sandbox-launch-')
   const outside = scratch('engined-sandbox-secret-')
@@ -331,34 +337,37 @@ test('copyLogins does not follow a symlink out of the login source directory', (
   expect(existsSync(join(launch, '.claude', '.credentials.json'))).toBe(false)
 })
 
-test("resolves a linked worktree's git dir and its common dir, both outside the workdir", () => {
-  const repo = scratch('engined-sandbox-repo-')
-  const gitDir = join(repo, '.git', 'worktrees', 'wt')
-  mkdirSync(gitDir, { recursive: true })
-  writeFileSync(join(gitDir, 'commondir'), '../..\n')
-  const worktree = scratch('engined-sandbox-wt-')
-  writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`)
-  // A submodule names its git dir relatively, and has no commondir.
-  const submodule = join(repo, 'sub')
-  mkdirSync(join(repo, '.git', 'modules', 'sub'), { recursive: true })
-  mkdirSync(submodule)
-  writeFileSync(join(submodule, '.git'), 'gitdir: ../.git/modules/sub\n')
+posixTest(
+  "resolves a linked worktree's git dir and its common dir, both outside the workdir",
+  () => {
+    const repo = scratch('engined-sandbox-repo-')
+    const gitDir = join(repo, '.git', 'worktrees', 'wt')
+    mkdirSync(gitDir, { recursive: true })
+    writeFileSync(join(gitDir, 'commondir'), '../..\n')
+    const worktree = scratch('engined-sandbox-wt-')
+    writeFileSync(join(worktree, '.git'), `gitdir: ${gitDir}\n`)
+    // A submodule names its git dir relatively, and has no commondir.
+    const submodule = join(repo, 'sub')
+    mkdirSync(join(repo, '.git', 'modules', 'sub'), { recursive: true })
+    mkdirSync(submodule)
+    writeFileSync(join(submodule, '.git'), 'gitdir: ../.git/modules/sub\n')
 
-  expect(workdirGitDirs(worktree)).toEqual([])
-  writeFileSync(join(gitDir, 'gitdir'), `${join(worktree, '.git')}\n`)
-  expect(workdirGitDirs(worktree)).toEqual([join(repo, '.git'), gitDir])
-  const nested = join(worktree, 'pkg')
-  mkdirSync(nested)
-  expect(workdirGitDirs(nested)).toEqual([join(repo, '.git'), gitDir])
-  // A submodule has no gitdir backlink, so a crafted pointer cannot bind an arbitrary path.
-  expect(workdirGitDirs(submodule)).toEqual([])
-  // A plain checkout's .git is inside the workdir, and a stale pointer binds nothing.
-  expect(workdirGitDirs(repo)).toEqual([])
-  writeFileSync(join(worktree, '.git'), 'gitdir: /nonexistent/engined\n')
-  expect(workdirGitDirs(worktree)).toEqual([])
-})
+    expect(workdirGitDirs(worktree)).toEqual([])
+    writeFileSync(join(gitDir, 'gitdir'), `${join(worktree, '.git')}\n`)
+    expect(workdirGitDirs(worktree)).toEqual([join(repo, '.git'), gitDir])
+    const nested = join(worktree, 'pkg')
+    mkdirSync(nested)
+    expect(workdirGitDirs(nested)).toEqual([join(repo, '.git'), gitDir])
+    // A submodule has no gitdir backlink, so a crafted pointer cannot bind an arbitrary path.
+    expect(workdirGitDirs(submodule)).toEqual([])
+    // A plain checkout's .git is inside the workdir, and a stale pointer binds nothing.
+    expect(workdirGitDirs(repo)).toEqual([])
+    writeFileSync(join(worktree, '.git'), 'gitdir: /nonexistent/engined\n')
+    expect(workdirGitDirs(worktree)).toEqual([])
+  },
+)
 
-test("a workdir in a repo subdirectory names the ancestor's .git", () => {
+posixTest("a workdir in a repo subdirectory names the ancestor's .git", () => {
   const repo = scratch('engined-sandbox-nested-')
   const workdir = join(repo, 'pkg')
   mkdirSync(workdir, { recursive: true })
@@ -374,7 +383,7 @@ test("a workdir in a repo subdirectory names the ancestor's .git", () => {
   expect(argv).toEqual(expect.arrayContaining(['--setenv', 'GIT_DIR', join(repo, '.git')]))
 })
 
-test('a forged commondir cannot bind a hidden home directory', () => {
+posixTest('a forged commondir cannot bind a hidden home directory', () => {
   const home = scratch('engined-sandbox-op-')
   mkdirSync(join(home, '.config', 'gh'), { recursive: true })
   const workdir = scratch('engined-sandbox-forged-')
@@ -386,15 +395,18 @@ test('a forged commondir cannot bind a hidden home directory', () => {
   expect(workdirGitDirs(workdir, home)).toEqual([])
 })
 
-test("a .git pointer at an arbitrary path is not bound without git's worktree backlink", () => {
-  const secret = scratch('engined-sandbox-secret-')
-  writeFileSync(join(secret, 'id_ed25519'), 'key\n')
-  const workdir = scratch('engined-sandbox-forged-')
-  writeFileSync(join(workdir, '.git'), `gitdir: ${secret}\n`)
-  expect(workdirGitDirs(workdir)).toEqual([])
-})
+posixTest(
+  "a .git pointer at an arbitrary path is not bound without git's worktree backlink",
+  () => {
+    const secret = scratch('engined-sandbox-secret-')
+    writeFileSync(join(secret, 'id_ed25519'), 'key\n')
+    const workdir = scratch('engined-sandbox-forged-')
+    writeFileSync(join(workdir, '.git'), `gitdir: ${secret}\n`)
+    expect(workdirGitDirs(workdir)).toEqual([])
+  },
+)
 
-test('refuses a workdir that is, contains, or sits inside a sensitive path', () => {
+posixTest('refuses a workdir that is, contains, or sits inside a sensitive path', () => {
   const home = scratch('engined-sandbox-op-')
   mkdirSync(join(home, '.ssh'), { recursive: true })
   mkdirSync(join(home, 'src', 'repo'), { recursive: true })
@@ -539,7 +551,7 @@ bwrapIt('git reads a worktree whose git dir sits under the masked home', () => {
   expect(stdout).toBe('seeded\n')
 })
 
-test("a worktree's git dir under a sandbox_mask path is bound back after the mask", () => {
+posixTest("a worktree's git dir under a sandbox_mask path is bound back after the mask", () => {
   const masked = scratch('engined-sandbox-masked-')
   const gitDir = join(masked, 'repo', '.git', 'worktrees', 'wt')
   mkdirSync(gitDir, { recursive: true })
@@ -560,7 +572,7 @@ test("a worktree's git dir under a sandbox_mask path is bound back after the mas
   expect(argv.lastIndexOf(gitDir)).toBeGreaterThan(argv.indexOf(masked))
 })
 
-test.each([
+posixTest.each([
   '/proc',
   '/proc/self',
   '/sys',
@@ -574,7 +586,7 @@ test.each([
   expect(workdirForbidden(path)).toContain('runtime directory')
 })
 
-test('the pin prelude opens a directory whose name is shell syntax without running it', () => {
+posixTest('the pin prelude opens a directory whose name is shell syntax without running it', () => {
   const canary = join(TEST_ROOT, 'pin-canary')
   rmSync(canary, { force: true })
   const odd = join(TEST_ROOT, `pin $(touch ${canary}) \`touch ${canary}\` ; ' " *`)
@@ -591,48 +603,57 @@ test('the pin prelude opens a directory whose name is shell syntax without runni
   expect(existsSync(canary)).toBe(false)
 })
 
-test('the pin prelude runs the command when each directory is what it was validated as, and refuses with 125 when it is not', () => {
-  const real = mkdtempSync(join(TEST_ROOT, 'pin-real-'))
-  const link = join(TEST_ROOT, 'pin-link')
-  rmSync(link, { force: true })
-  symlinkSync(real, link)
-  const argv = sandboxArgv({ bwrap: BWRAP, home: '/h', workdir: real, argv: ['/bin/true'] })
-  const dirsAt = argv.indexOf('_') + 1
-  const end = argv.indexOf('--')
-  const launch = (dirs: string[]) =>
-    Bun.spawnSync([...argv.slice(0, dirsAt), ...dirs, '--', '/bin/echo', 'ran'], {
-      stderr: 'pipe',
-    })
+posixTest(
+  'the pin prelude runs the command when each directory is what it was validated as, and refuses with 125 when it is not',
+  () => {
+    const real = mkdtempSync(join(TEST_ROOT, 'pin-real-'))
+    const link = join(TEST_ROOT, 'pin-link')
+    rmSync(link, { force: true })
+    symlinkSync(real, link)
+    const argv = sandboxArgv({ bwrap: BWRAP, home: '/h', workdir: real, argv: ['/bin/true'] })
+    const dirsAt = argv.indexOf('_') + 1
+    const end = argv.indexOf('--')
+    const launch = (dirs: string[]) =>
+      Bun.spawnSync([...argv.slice(0, dirsAt), ...dirs, '--', '/bin/echo', 'ran'], {
+        stderr: 'pipe',
+      })
 
-  expect(argv.slice(dirsAt, end)).toContain(real)
-  const answered = launch([real])
-  expect(answered.exitCode).toBe(0)
-  expect(answered.stdout.toString().trim()).toBe('ran')
+    expect(argv.slice(dirsAt, end)).toContain(real)
+    const answered = launch([real])
+    expect(answered.exitCode).toBe(0)
+    expect(answered.stdout.toString().trim()).toBe('ran')
 
-  // The fd opened through the link resolves to the real directory, so the path
-  // that was validated no longer names what was opened.
-  const swapped = launch([link])
-  expect(swapped.exitCode).toBe(125)
-  expect(swapped.stderr.toString()).toContain('changed while launching')
-  expect(swapped.stdout.toString()).toBe('')
-})
+    // The fd opened through the link resolves to the real directory, so the path
+    // that was validated no longer names what was opened.
+    const swapped = launch([link])
+    expect(swapped.exitCode).toBe(125)
+    expect(swapped.stderr.toString()).toContain('changed while launching')
+    expect(swapped.stdout.toString()).toBe('')
+  },
+)
 
-test('refuses a workdir that is or contains a sandbox_mask root, which would re-expose every masked sibling', () => {
-  const home = scratch('engined-sandbox-mask-')
-  const masks = ['/usr/local/src', '/mnt']
-  expect(workdirForbidden('/usr/local/src', home, masks)).toBeDefined()
-  expect(workdirForbidden('/usr/local', home, masks)).toBeDefined()
-  expect(workdirForbidden('/usr', home, masks)).toBeDefined()
-  expect(workdirForbidden('/mnt', home, masks)).toBeDefined()
-  expect(workdirForbidden('/usr/local/src/com.github/Org/repo', home, masks)).toBeUndefined()
-  expect(workdirForbidden('/usr/local', home, [])).toBeUndefined()
-})
+posixTest(
+  'refuses a workdir that is or contains a sandbox_mask root, which would re-expose every masked sibling',
+  () => {
+    const home = scratch('engined-sandbox-mask-')
+    const masks = ['/usr/local/src', '/mnt']
+    expect(workdirForbidden('/usr/local/src', home, masks)).toBeDefined()
+    expect(workdirForbidden('/usr/local', home, masks)).toBeDefined()
+    expect(workdirForbidden('/usr', home, masks)).toBeDefined()
+    expect(workdirForbidden('/mnt', home, masks)).toBeDefined()
+    expect(workdirForbidden('/usr/local/src/com.github/Org/repo', home, masks)).toBeUndefined()
+    expect(workdirForbidden('/usr/local', home, [])).toBeUndefined()
+  },
+)
 
-test('the probe scratch root is a workdir the sandbox accepts and the unit leaves writable', () => {
-  const dir = mkdtempSync(join(probeScratchRoot(), 'engined-agentic-probe-'))
-  try {
-    expect(workdirForbidden(dir, homedir())).toBeUndefined()
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-})
+posixTest(
+  'the probe scratch root is a workdir the sandbox accepts and the unit leaves writable',
+  () => {
+    const dir = mkdtempSync(join(probeScratchRoot(), 'engined-agentic-probe-'))
+    try {
+      expect(workdirForbidden(dir, homedir())).toBeUndefined()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+)
