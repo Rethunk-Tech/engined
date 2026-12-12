@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path'
 import { binExec, type Exec } from './exec.ts'
 import { stateDir, writeFileAtomic } from './paths.ts'
 import { errMessage } from './records.ts'
+import { windowsSecretExec } from './secretsWindows.ts'
 import type { SecretRef } from './types.ts'
 
 type SecretOutcome =
@@ -17,7 +18,7 @@ type SecretOutcome =
   | { ok: false; reason: 'missing'; fix: string }
   | { ok: false; reason: 'locked'; fix: string }
 
-const secretExec: Exec = binExec('secret-tool')
+const secretExec: Exec = process.platform === 'win32' ? windowsSecretExec : binExec('secret-tool')
 
 type KeyringRef = Pick<SecretRef, 'service' | 'username'>
 
@@ -36,6 +37,9 @@ function attributes(ref: KeyringRef): string[] {
 const label = (ref: KeyringRef): string => `engined ${ref.service}/${ref.username}`
 
 function storeFix(ref: KeyringRef): string {
+  if (process.platform === 'win32') {
+    return `store the key for ${ref.service}/${ref.username} from the config UI (engined --configsvc)`
+  }
   return `secret-tool store --label='${label(ref)}' ${attributes(ref).join(' ')}`
 }
 

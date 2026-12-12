@@ -12,6 +12,8 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { envString } from './env.ts'
 
+const EXE_SUFFIX = /\.exe$/i
+
 /**
  * All three XDG variables are unset on this box, so the empty case is the
  * normal one rather than the edge — and a naive interpolation resolves to
@@ -19,18 +21,22 @@ import { envString } from './env.ts'
  * value is ignored as the XDG spec requires; honoured, every state path
  * (and the recursive preset removal under it) would follow the cwd.
  */
-function xdg(name: string, fallback: string): string {
+function xdg(name: string, fallback: string, windowsBase?: string): string {
   const v = envString(name)
-  return v !== undefined && isAbsolute(v) ? v : join(homedir(), fallback)
+  if (v !== undefined && isAbsolute(v)) {
+    return v
+  }
+  const win = process.platform === 'win32' && windowsBase ? envString(windowsBase) : undefined
+  return win !== undefined && isAbsolute(win) ? win : join(homedir(), fallback)
 }
 
 /** Exported for `scripts/install.sh`, which renders the systemd user unit under it. */
 export function configHome(): string {
-  return xdg('XDG_CONFIG_HOME', '.config')
+  return xdg('XDG_CONFIG_HOME', '.config', 'APPDATA')
 }
 
 export function dataHome(): string {
-  return xdg('XDG_DATA_HOME', '.local/share')
+  return xdg('XDG_DATA_HOME', '.local/share', 'LOCALAPPDATA')
 }
 
 export function configPath(): string {
@@ -50,7 +56,7 @@ export function bundledInstallDir(execPath: string = process.execPath): string |
   } catch {
     return undefined
   }
-  if (basename(real) !== 'engined') {
+  if (basename(real).replace(EXE_SUFFIX, '') !== 'engined') {
     return undefined
   }
   const dir = dirname(real)
@@ -75,6 +81,10 @@ export function installDir(): string {
 
 /** The one writable path under `ProtectSystem=strict`. */
 export function stateDir(): string {
+  const state = envString('XDG_STATE_HOME')
+  if (process.platform === 'win32' && !(state !== undefined && isAbsolute(state))) {
+    return join(dataHome(), 'engined', 'state')
+  }
   return join(xdg('XDG_STATE_HOME', '.local/state'), 'engined')
 }
 

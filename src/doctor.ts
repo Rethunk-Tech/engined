@@ -268,8 +268,26 @@ function modelsDirChecks(deps: DoctorDeps, config: Config): DoctorCheck[] {
     )
 }
 
+/** Windows serves chat engines only: no containers, GPU devices, bwrap sandbox or agent CLIs. */
+async function runWindowsDoctor(deps: DoctorDeps): Promise<DoctorReport> {
+  const checks: DoctorCheck[] = [
+    skip('docker', 'local-model engines are unavailable on Windows'),
+    skip('bwrap', 'agent engines (claude, cursor, opencode) are unavailable on Windows'),
+    pass('keyring', 'Windows Credential Manager'),
+  ]
+  try {
+    checks.push(...(await portChecks(deps, deps.loadConfig())))
+  } catch (err) {
+    checks.push(skip('config', `ports not checked, no valid config: ${errMessage(err)}`))
+  }
+  return { ok: checks.every((check) => check.ok), checks }
+}
+
 export async function runDoctor(overrides: Partial<DoctorDeps> = {}): Promise<DoctorReport> {
   const deps = { ...DEFAULT_DEPS, ...overrides }
+  if (process.platform === 'win32') {
+    return await runWindowsDoctor(deps)
+  }
   const checks: DoctorCheck[] = [
     await dockerCheck(deps),
     ...deviceChecks(deps),

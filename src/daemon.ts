@@ -125,7 +125,7 @@ export function runDaemon(make: {
   resolveBunx: () => string
   createDoor: (config: Config, registryOpts: RegistryOptions, doorOpts?: DoorOptions) => Door
   /** Tests replace this so the handlers are not registered on the shared process. */
-  on?: (event: 'SIGHUP' | 'SIGUSR1' | 'SIGTERM', listener: () => void) => void
+  on?: (event: 'SIGHUP' | 'SIGUSR1' | 'SIGTERM' | 'SIGINT', listener: () => void) => void
 }): { hangup: () => void; hardReload: () => Promise<void>; stop: () => Promise<void> } {
   const { resolveBunx, createDoor } = make
   const path = configPath()
@@ -224,12 +224,20 @@ export function runDaemon(make: {
       })
 
   const listen = make.on ?? ((event, listener) => process.on(event, listener))
-  listen('SIGHUP', hangup)
-  listen('SIGUSR1', () => {
-    requestHardReload().catch(() => undefined)
-  })
+  // Windows has no SIGHUP or SIGUSR1: a config edit there takes effect on restart.
+  if (process.platform !== 'win32') {
+    listen('SIGHUP', hangup)
+    listen('SIGUSR1', () => {
+      requestHardReload().catch(() => undefined)
+    })
+  }
   listen('SIGTERM', () => {
     stop().catch(() => undefined)
   })
+  if (process.platform === 'win32') {
+    listen('SIGINT', () => {
+      stop().catch(() => undefined)
+    })
+  }
   return { hangup, hardReload: requestHardReload, stop }
 }

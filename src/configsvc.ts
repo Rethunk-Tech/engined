@@ -96,6 +96,40 @@ function withHeaders(res: Response): Response {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
+/**
+ * HTMLBundle only works as a route, which skips fetch (and Origin/XFO), so it is
+ * served on a socket nothing else dials and GET / plus the hashed assets are
+ * pulled through `get`. Windows has no reliable unix-socket server in Bun: an
+ * ephemeral loopback port stands in there.
+ */
+function startUiServer(): { get: (pathname: string) => Promise<Response>; stop: () => void } {
+  const sock =
+    process.platform === 'win32'
+      ? undefined
+      : join(tmpdir(), `engined-configsvc-${randomBytes(12).toString('hex')}.sock`)
+  const ui = Bun.serve({
+    ...(sock === undefined ? { hostname: LOOPBACK, port: 0 } : { unix: sock }),
+    development: false,
+    routes: { '/': page },
+  })
+  return {
+    get: (pathname) =>
+      sock === undefined
+        ? fetch(`http://${LOOPBACK}:${ui.port}${pathname}`)
+        : fetch(`http://127.0.0.1${pathname}`, { unix: sock }),
+    stop: () => {
+      ui.stop(true)
+      if (sock !== undefined) {
+        try {
+          unlinkSync(sock)
+        } catch {
+          // Already gone after a clean listen shutdown.
+        }
+      }
+    },
+  }
+}
+
 export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): StartedConfigsvc {
   const auth = createAuth({ passwordHash: opts.passwordHash, now: opts.now })
   const viaBridge = (req: Request): boolean =>
@@ -152,7 +186,7 @@ export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): Sta
       return refusal
     }
     if (req.method === 'GET' && !url.pathname.startsWith('/api/')) {
-      const bundled = await fetch(`http://127.0.0.1${url.pathname}`, { unix: uiSock })
+      const bundled = await ui.get(url.pathname)
       if (bundled.status !== 404) {
         return bundled
       }
@@ -180,14 +214,7 @@ export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): Sta
     return routed ?? jsonError(STATUS_NOT_FOUND, 'not found')
   }
 
-  // HTMLBundle only works as a route, which skips fetch (and Origin/XFO). Serve
-  // it on a unix socket and pull GET / plus hashed assets through handle().
-  const uiSock = join(tmpdir(), `engined-configsvc-${randomBytes(12).toString('hex')}.sock`)
-  const ui = Bun.serve({
-    unix: uiSock,
-    development: false,
-    routes: { '/': page },
-  })
+  const ui = startUiServer()
   const server = Bun.serve({
     hostname: LOOPBACK,
     port: opts.port,
@@ -222,12 +249,7 @@ export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): Sta
     logLine: `${CONFIGSVC_URL_PREFIX}${shown}`,
     stop: () => {
       server.stop(true)
-      ui.stop(true)
-      try {
-        unlinkSync(uiSock)
-      } catch {
-        // Already gone after a clean listen shutdown.
-      }
+      ui.stop()
     },
   }
 }

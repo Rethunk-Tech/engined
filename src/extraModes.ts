@@ -11,6 +11,7 @@ import { configsvcMain } from './configsvcMain.ts'
 import { doctorExit } from './doctor.ts'
 import { FatalError } from './errors/fatal.ts'
 import { writeToStdout } from './provenance.ts'
+import { winTaskExit } from './winTask.ts'
 
 export const HELP = [
   'usage: engined [flags] [command]',
@@ -28,6 +29,7 @@ export const HELP = [
   '  completion <bash|zsh|fish>',
   '                            print a shell completion script',
   '  man                       print the engined(1) man page',
+  '  install | uninstall       Windows only: register or remove the per-user logon task',
   'flags:',
   '  -h, --help                print this help',
   '  --version                 print version',
@@ -158,6 +160,9 @@ export async function extraModeExit(argv: readonly string[]): Promise<number | u
   const [head, ...tail] = userArgs(argv)
   if (head === 'completion') {
     return completionExit(tail, HELP, writeToStdout)
+  }
+  if (head === 'install' || head === 'uninstall') {
+    return await winTaskExit(head, writeToStdout)
   }
   if (head === 'man') {
     return manExit(tail, HELP, writeToStdout)

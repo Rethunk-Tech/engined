@@ -106,7 +106,10 @@ export function promoteSeedCache(seed: string, shared: string): void {
 
 /** What to install or set when the sandbox floor is missing a tool. */
 export const SANDBOX_FIX = {
-  bwrap: 'set ENGINED_BWRAP or install bubblewrap',
+  bwrap:
+    process.platform === 'win32'
+      ? 'agent engines are unavailable on Windows: the sandbox needs Linux'
+      : 'set ENGINED_BWRAP or install bubblewrap',
   pasta: 'install passt',
 } as const
 

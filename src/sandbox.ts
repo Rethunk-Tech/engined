@@ -557,6 +557,10 @@ function pinDirs(dirs: readonly string[]): string[] {
  * an agent loose in someone's repository and the operator's home.
  */
 export function resolveBwrap(): string | null {
+  // bwrap is Linux kernel namespaces; Windows has no equivalent boundary here, so agents are refused.
+  if (process.platform === 'win32') {
+    return null
+  }
   const configured = envString('ENGINED_BWRAP')
   if (configured !== undefined && configured !== '') {
     return configured

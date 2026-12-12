@@ -32,6 +32,10 @@ export function bindDoor(
     maxRequestBodySize: MAX_AUDIO_UPLOAD_BYTES,
     websocket: comfyWebSocketHandlers,
   } as const
+  // A Windows desktop serves its own apps only; binding every interface would also raise the firewall prompt.
+  if (process.platform === 'win32') {
+    return [serve<ComfyWsData>({ hostname: '127.0.0.1', port, ...serveOpts })]
+  }
   let v6: EnginedServer
   try {
     v6 = serve<ComfyWsData>({ hostname: '::', port, ...serveOpts })
