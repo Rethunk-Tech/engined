@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Starter names each blocking host check in plain words with a "To fix:" line, and labels what each weights file's role is used for.
 - The package install messages and HUMANS.md say to enable `engined-tls.service` for a Cursor client pointed at the door, which a package install never enabled.
 - The Claude sign-in fix names the bunx command engined itself runs claude with, since a package install has no `claude` on PATH.
 - `engined --doctor` checks for docker's BuildKit, which kokoro, chatterbox and comfy need to build, and the packages recommend `docker-buildx`.

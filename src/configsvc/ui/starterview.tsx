@@ -99,7 +99,28 @@ function onlyFile(engine: Candidate): Record<string, string> {
   return { [file.path]: engine.kind === 'openai-http' ? 'chat' : '' }
 }
 
-const ROLES = ['chat', 'vision', 'embedding', 'rerank']
+/** What each role does, in words for someone who has never configured a model. */
+const ROLES: [string, string][] = [
+  ['chat', 'chat'],
+  ['vision', 'chat about images'],
+  ['embedding', 'embeddings, for search'],
+  ['rerank', 'reranking, for search'],
+]
+const USED_FOR = 'used for '
+const TO_FIX = ' To fix: '
+
+/** The host checks a blocked engine names, as a person would call them. */
+const CHECK_LABELS: Record<string, string> = {
+  docker: 'Docker',
+  bwrap: 'The agent sandbox (bubblewrap)',
+  pasta: "The agent sandbox's network (passt)",
+  '/dev/kfd': 'AMD GPU compute (/dev/kfd)',
+  '/dev/dri': 'GPU (/dev/dri)',
+  keyring: 'The keyring',
+  'agent claude': 'Claude Code',
+  'agent cursor': 'Cursor CLI',
+  'agent opencode': 'opencode',
+}
 
 function EngineChoice(props: {
   engine: Candidate
@@ -130,10 +151,9 @@ function EngineChoice(props: {
       {engine.kind === 'agentic-cli' ? <p className="muted small-text">{SENDS_PROMPTS}</p> : null}
       {blocked.map((c) => (
         <p className="bad small-text" key={c.id}>
-          {c.id}
+          {CHECK_LABELS[c.id] ?? c.id}
           {SEPARATOR}
-          {c.detail}
-          {c.fix === undefined ? '' : ` (${c.fix})`}
+          {`${c.detail}.${c.fix === undefined ? '' : `${TO_FIX}${c.fix}`}`}
         </p>
       ))}
       {listsFiles && engine.files.length === 0 ? (
@@ -183,18 +203,21 @@ function EngineChoice(props: {
                 {f.gguf?.quantization === undefined ? '' : ` · ${f.gguf.quantization}`}
               </span>
               {rolePerFile && f.path in files ? (
-                <select
-                  value={files[f.path]}
-                  onChange={(e) =>
-                    props.change({ on, files: { ...files, [f.path]: e.currentTarget.value } })
-                  }
-                >
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
+                <label className="muted small-text">
+                  {USED_FOR}
+                  <select
+                    value={files[f.path]}
+                    onChange={(e) =>
+                      props.change({ on, files: { ...files, [f.path]: e.currentTarget.value } })
+                    }
+                  >
+                    {ROLES.map(([role, label]) => (
+                      <option key={role} value={role}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               ) : null}
             </div>
           ))}
