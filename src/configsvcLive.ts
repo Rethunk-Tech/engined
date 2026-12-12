@@ -5,6 +5,7 @@ import { loadConfig } from './config.ts'
 import { type ConfigsvcDeps, readJson } from './configsvcApi.ts'
 import { listModelFiles, type ModelFile, memInfo } from './configsvcModelFile.ts'
 import { shippedEngines } from './configsvcShipped.ts'
+import { detectAgents } from './firstRun.ts'
 import {
   jsonError,
   methodNotAllowed,
@@ -76,11 +77,15 @@ async function models(deps: ConfigsvcDeps): Promise<Response> {
   return Response.json({ engines, mem: memInfo() })
 }
 
-/** Shipped engines with the files already sitting in each one's default weights directory. */
+/** Shipped engines with the files already sitting in each one's default weights directory, and each installed agent's version. */
 async function shipped(deps: ConfigsvcDeps): Promise<Response> {
+  const versions = new Map(
+    (await (deps.agents ?? detectAgents)()).map((a) => [a.id, a.version] as const),
+  )
   const engines = await Promise.all(
     shippedEngines(deps.enginesRoot, deps.modelsHome).map(async (engine) => ({
       ...engine,
+      agent_version: engine.agent === undefined ? undefined : versions.get(engine.agent),
       files: engine.models_path === undefined ? [] : await listModelFiles(engine.models_path),
     })),
   )

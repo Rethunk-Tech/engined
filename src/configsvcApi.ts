@@ -11,6 +11,7 @@ import {
 } from './configsvcStore.ts'
 import { checkConfigText, type ValidateEnv } from './configsvcValidate.ts'
 import type { DoctorReport } from './doctor.ts'
+import type { DetectedAgent } from './firstRun.ts'
 import {
   jsonError,
   methodNotAllowed,
@@ -41,6 +42,8 @@ export interface ConfigsvcDeps extends ValidateEnv {
   doctor: () => Promise<DoctorReport>
   /** Where shipped engines' weights are listed from; absent means each engine's default under `~`. */
   modelsHome?: string
+  /** The agent CLIs installed here and their versions, which the Starter pins; absent probes the real binaries. */
+  agents?: () => Promise<DetectedAgent[]>
 }
 
 export interface RequestInfo {

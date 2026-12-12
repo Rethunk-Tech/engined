@@ -49,7 +49,7 @@ async function cursorVersion(): Promise<string | undefined> {
   return seen.ok ? seen.version : undefined
 }
 
-async function detectAgents(
+export async function detectAgents(
   probes: Record<string, () => Promise<string | undefined>> = {
     claude: claudeVersion,
     cursor: cursorVersion,

@@ -77,6 +77,7 @@ async function harness(
       bunx: BUNX,
       stateRoot: join(dir, 'state'),
       modelsHome: join(dir, 'models'),
+      agents: async () => [{ id: 'claude', version: '2.1.346' }],
       doorUrl: () => `http://127.0.0.1:${doorPort}`,
       reload: async (signal) => {
         reloads.push(signal)
@@ -455,7 +456,10 @@ test('validate names the file, position and config path of a fault; edit, reload
   })
   expect(llama?.models_path).toContain(TEST_ROOT)
   expect(llama?.devices).toContain('/dev/dri')
-  expect(shipped.engines.find((e) => e.id === 'claude')).toMatchObject({ kind: 'agentic-cli' })
+  expect(shipped.engines.find((e) => e.id === 'claude')).toMatchObject({
+    kind: 'agentic-cli',
+    agent_version: '2.1.346',
+  })
   expect((await h.call('/api/logs/nobody?tail=5', { cookie })).status).toBe(404)
   expect((await h.call('/api/resources/nobody', { cookie })).status).toBe(404)
 

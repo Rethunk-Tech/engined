@@ -9,6 +9,8 @@ export interface ShippedEngine {
   kind: string
   upstream: string
   agent?: string
+  /** The installed version of that agent's CLI, which the Starter pins; dispatch refuses an agentic engine without one. */
+  agent_version?: string
   /** What the engine does and where its project lives, for the people choosing it. */
   description?: string
   homepage?: string

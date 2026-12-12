@@ -99,7 +99,9 @@ export function starterOps(picks: readonly Pick[]): EditOp[] {
 
 function engineEntry(engine: ShippedEngine, roles: number): Record<string, unknown> {
   if (engine.models_dir === undefined) {
-    return { id: engine.id }
+    return engine.agent_version === undefined
+      ? { id: engine.id }
+      : { id: engine.id, agent_version: engine.agent_version }
   }
   if (engine.kind === 'openai-http') {
     // The llama spec takes --models-max from config and has no default of its own.

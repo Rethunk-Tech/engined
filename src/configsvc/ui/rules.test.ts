@@ -23,7 +23,7 @@ import { resolveRoute } from './resolved.ts'
 import { ctxWarning, keepResidentHolder, routePlan } from './routeRules.ts'
 import { needsEnableDefault, revertTarget, verdict, waitForApply } from './saveflow.ts'
 import { entryToToml, snippetEntries } from './snippet.ts'
-import { blockers, modelIdFromFile, proposedByDefault, starterOps } from './starter.ts'
+import { blockers, engineOps, modelIdFromFile, proposedByDefault, starterOps } from './starter.ts'
 import { comfyChoices, modelSuggestions, trainedContext } from './suggest.ts'
 
 const TEXT = `# keep me
@@ -373,10 +373,12 @@ test('the starter proposes only what the host can run and writes routes for chos
     kind: 'agentic-cli',
     upstream: 'optional',
     agent: 'claude',
+    agent_version: '2.1.346',
     artifacts: false,
     devices: [],
     files: [],
   }
+  expect(engineOps(claude)[0]).toMatchObject({ entry: { id: 'claude', agent_version: '2.1.346' } })
   const checks = [
     { id: 'docker', ok: false, detail: 'down', fix: 'start docker' },
     { id: '/dev/dri', ok: true, detail: 'present' },
