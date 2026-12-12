@@ -435,6 +435,8 @@ export function loopbackHeld(port: number): Promise<boolean> {
 export interface CursorAgentServer {
   stop: () => void
   port: number
+  /** Resolves once the socket accepts connections; the Windows bind waits on a loopback probe first. */
+  listening: Promise<void>
 }
 
 /**
@@ -517,6 +519,7 @@ export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServ
     process.exit(FatalError.EXIT_CODE)
   }
   server.on('error', failBind)
+  const listening = new Promise<void>((resolve) => server.once('listening', resolve))
   if (process.platform === 'win32') {
     loopbackHeld(port).then((held) => {
       if (held) {
@@ -528,5 +531,5 @@ export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServ
   } else {
     server.listen(port)
   }
-  return { stop: () => server.close(), port }
+  return { stop: () => server.close(), port, listening }
 }

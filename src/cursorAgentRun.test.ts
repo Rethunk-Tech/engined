@@ -55,6 +55,7 @@ interface Seen {
 async function runStream(deps: AgentDeps): Promise<Seen> {
   const port = await freePort()
   const server = serveCursorAgent(port, deps)
+  await server.listening
   const client = http2.connect(`http://127.0.0.1:${port}`)
   try {
     return await new Promise<Seen>((settle, fail) => {
@@ -187,6 +188,7 @@ test('a Run stream carrying an Origin or a cross-site Sec-Fetch-Site is refused 
       })
     },
   })
+  await server.listening
   const client = http2.connect(`http://127.0.0.1:${port}`)
   const statusFor = (extra: Record<string, string>) =>
     new Promise<number>((resolve, fail) => {
