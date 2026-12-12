@@ -1083,12 +1083,22 @@ posixTest(
     )
 
     const countLines = () => readFileSync(heartbeat, 'utf8').split('\n').filter(Boolean).length
-    // Let the worker actually start writing before killing it.
-    for (let i = 0; i < 2000 && countLines() === 0; i++) {
+    // The backgrounded loop can append its first heartbeat before the shell
+    // runs `echo $! > pid`, and that redirect truncates before it writes, so
+    // wait on a complete pid as well as a heartbeat line.
+    const readPid = () => {
+      try {
+        return Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
+      } catch {
+        return 0
+      }
+    }
+    for (let i = 0; i < 2000 && (countLines() === 0 || !readPid()); i++) {
       await Bun.sleep(5)
     }
     expect(countLines()).toBeGreaterThan(0)
-    const workerPid = Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
+    const workerPid = readPid()
+    expect(workerPid).toBeGreaterThan(0)
     /** Gone, or a zombie nobody has reaped yet: either way it runs nothing. */
     const workerDead = () => {
       try {
