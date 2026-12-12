@@ -12,17 +12,8 @@
  * to know which agent it is talking to.
  */
 
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
-import { homedir } from 'node:os'
-import { join, posix, win32 } from 'node:path'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   AGENTIC_FLOOR,
   CLAUDE_EFFORT_FLAG,
@@ -34,7 +25,7 @@ import {
   CURSOR_OUTPUT_FORMAT,
 } from './agenticArgs.ts'
 import { AGENT_WIRES } from './agentWires.ts'
-import { ambientEnv, pathSearchPath } from './env.ts'
+import { resolveCursorBinary } from './cursorBinary.ts'
 import { isUnder, stateDir } from './paths.ts'
 import type { Usage } from './provenance.ts'
 import { finiteNumber, isRecord, parseRecord } from './records.ts'
@@ -477,78 +468,6 @@ export function sweepOrphanOpencodeDirs(root: string = stateDir()): void {
     }
     rmSync(path, { recursive: true, force: true })
   }
-}
-
-/**
- * Where cursor's own installer and self-updater keep every version it has
- * ever unpacked, newest last once sorted by name: `YYYY.MM.DD-hash`.
- *
- * `$HOME` literally, not `dataHome()`. This is cursor's directory, so the
- * base is whatever cursor's installer picked; routing it through engined's
- * own XDG resolution would point the lookup at engined's data root the
- * moment `XDG_DATA_HOME` is set and find nothing there. The opposite rule
- * from `config.ts`'s `~/.local/share/` prefix, which IS engined's own data.
- */
-export function cursorInstallFor(
-  platform: NodeJS.Platform,
-  home: string,
-  localAppData: string | undefined,
-): { versionsDir: string; exe: string } {
-  if (platform === 'win32') {
-    // https://cursor.com/install?win32=true: `%LOCALAPPDATA%\cursor-agent\versions\<version>\cursor-agent.exe`
-    return {
-      versionsDir: win32.join(
-        localAppData ?? win32.join(home, 'AppData', 'Local'),
-        'cursor-agent',
-        'versions',
-      ),
-      exe: 'cursor-agent.exe',
-    }
-  }
-  return {
-    versionsDir: posix.join(home, '.local/share/cursor-agent/versions'),
-    exe: 'cursor-agent',
-  }
-}
-
-const cursorInstall = (): { versionsDir: string; exe: string } =>
-  cursorInstallFor(process.platform, homedir(), ambientEnv.LOCALAPPDATA)
-
-/**
- * The two places cursor's own installer and self-updater ever put its
- * binary -- `cursor-agent` on PATH (`~/.local/bin/cursor-agent`, a symlink
- * into the versions directory below; never the bare `agent` it also links,
- * which xAI's Grok installer claims too), and
- * the versions directory itself is the fallback for a shell whose PATH does
- * not carry that (a `--user` systemd unit, say). Never a third guess: an
- * absent binary throws, naming both places this looked, rather than
- * returning a bare "agent" a spawned child's own PATH might resolve to
- * nothing, or worse, to some other program.
- */
-export function resolveCursorBinary(
-  // `Bun.which` alone searches the PATH the process started with, not the one it has now.
-  which: (cmd: string) => string | null = (cmd) => Bun.which(cmd, { PATH: pathSearchPath() }),
-  { versionsDir, exe }: { versionsDir: string; exe: string } = cursorInstall(),
-): string {
-  const onPath = which('cursor-agent')
-  if (onPath !== null) {
-    return onPath
-  }
-  let versions: string[] = []
-  try {
-    versions = readdirSync(versionsDir).sort()
-  } catch {
-    // No installer directory either -- versions stays empty, and the
-    // throw below reports both lookups failed.
-  }
-  const newest = versions.at(-1)
-  const binary = newest === undefined ? undefined : join(versionsDir, newest, exe)
-  if (binary !== undefined && existsSync(binary)) {
-    return binary
-  }
-  throw new Error(
-    `cursor's "cursor-agent" binary was not found on PATH or under ${versionsDir} -- install it with ${process.platform === 'win32' ? '"irm \'https://cursor.com/install?win32=true\' | iex"' : '"curl https://cursor.com/install | bash"'}`,
-  )
 }
 
 const AGENTS: Record<string, AgentCli> = {

@@ -12,13 +12,12 @@ import {
   AGENT_IDS,
   agentCli,
   agentDelta,
-  cursorInstallFor,
   parseClaudeEnvelope,
   parseCursorEvents,
   parseOpencodeEvents,
-  resolveCursorBinary,
   sweepOrphanOpencodeDirs,
 } from './agents.ts'
+import { cursorInstallFor, grokAgentHost, resolveCursorBinary } from './cursorBinary.ts'
 import { makeTestRoot } from './test-support.ts'
 
 const TEST_ROOT = makeTestRoot('engined-agents-test-')
@@ -278,6 +277,7 @@ test('resolveCursorBinary: cursor-agent on PATH wins outright, the versions dire
   const resolved = resolveCursorBinary(
     (cmd) => (cmd === 'cursor-agent' ? '/home/x/.local/bin/cursor-agent' : null),
     { versionsDir: '/nonexistent/versions/dir/never/read', exe: 'cursor-agent' },
+    undefined,
   )
   expect(resolved).toBe('/home/x/.local/bin/cursor-agent')
 })
@@ -285,10 +285,14 @@ test('resolveCursorBinary: cursor-agent on PATH wins outright, the versions dire
 test('resolveCursorBinary: a bare agent on PATH (Grok installs one too) is never taken for cursor', () => {
   const root = mkdtempSync(join(TEST_ROOT, 'cursor-versions-grok-'))
   expect(() =>
-    resolveCursorBinary((cmd) => (cmd === 'agent' ? '/home/x/.local/bin/agent' : null), {
-      versionsDir: root,
-      exe: 'cursor-agent',
-    }),
+    resolveCursorBinary(
+      (cmd) => (cmd === 'agent' ? '/home/x/.local/bin/agent' : null),
+      {
+        versionsDir: root,
+        exe: 'cursor-agent',
+      },
+      undefined,
+    ),
   ).toThrow(root)
 })
 
@@ -299,21 +303,45 @@ test('resolveCursorBinary: falls back to the newest versions directory by name w
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'cursor-agent'), '')
   }
-  const resolved = resolveCursorBinary(() => null, { versionsDir: root, exe: 'cursor-agent' })
+  const resolved = resolveCursorBinary(
+    () => null,
+    { versionsDir: root, exe: 'cursor-agent' },
+    undefined,
+  )
   expect(resolved).toBe(join(root, '2026.02.15-bbb', 'cursor-agent'))
 })
 
 test('resolveCursorBinary: neither PATH nor a versions directory has it -- throws naming both', () => {
   const root = mkdtempSync(join(TEST_ROOT, 'cursor-versions-empty-'))
-  expect(() => resolveCursorBinary(() => null, { versionsDir: root, exe: 'cursor-agent' })).toThrow(
-    root,
-  )
+  expect(() =>
+    resolveCursorBinary(() => null, { versionsDir: root, exe: 'cursor-agent' }, undefined),
+  ).toThrow(root)
 })
 
 test('resolveCursorBinary: a versions directory that does not exist at all is treated the same as an empty one', () => {
   expect(() =>
-    resolveCursorBinary(() => null, { versionsDir: '/nonexistent/engined-cursor-test', exe: 'x' }),
+    resolveCursorBinary(
+      () => null,
+      { versionsDir: '/nonexistent/engined-cursor-test', exe: 'x' },
+      undefined,
+    ),
   ).toThrow('PATH')
+})
+
+test("resolveCursorBinary: with no cursor-agent on PATH, Grok's agent-host wins over Cursor's versions directory", () => {
+  const grokHome = mkdtempSync(join(TEST_ROOT, 'grok-home-'))
+  const host = grokAgentHost('/unused', grokHome) as string
+  mkdirSync(join(grokHome, 'bin'))
+  writeFileSync(host, '')
+  expect(host).toBe(join(grokHome, 'bin', 'agent-host'))
+  expect(grokAgentHost('/home/a', undefined)).toBe('/home/a/.grok/bin/agent-host')
+  expect(
+    resolveCursorBinary(
+      () => null,
+      { versionsDir: '/nonexistent/versions', exe: 'cursor-agent' },
+      host,
+    ),
+  ).toBe(host)
 })
 
 test('cursorInstallFor: Windows keeps versions under %LOCALAPPDATA%\\cursor-agent and the exe is cursor-agent.exe', () => {

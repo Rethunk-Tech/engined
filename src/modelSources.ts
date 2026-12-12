@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { resolveCursorBinary } from './agents.ts'
+import { resolveCursorBinary } from './cursorBinary.ts'
 import { envString } from './env.ts'
 import { binExec, type Exec } from './exec.ts'
 import type { HttpClient } from './http.ts'

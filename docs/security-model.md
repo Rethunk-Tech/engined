@@ -359,8 +359,9 @@ in the loop to be nondeterministic about.
 `cursor-agent`'s floor is **argv, like claude's**, under the same sandbox — first measured against
 2026.08.28-50f0823 as `--mode plan`, then moved to `--mode ask` against
 2026.10.08-4f5c08d after plan mode stopped holding. It launches: the
-binary is resolved from PATH or `~/.local/share/cursor-agent/versions/`, not
-from npm, and both its directory and its target's are bound back into the
+binary is resolved as `cursor-agent` on PATH, then Grok's
+`~/.grok/bin/agent-host` (Grok is the renamed Cursor CLI), then
+`~/.local/share/cursor-agent/versions/`, never from npm, and both its directory and its target's are bound back into the
 sandbox. A fresh install's first start enables it when that binary is found
 (`src/firstRun.ts`), as it does claude; the recursion control above never
 covers it, since nothing threads a door URL to it.
