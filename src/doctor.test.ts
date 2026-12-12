@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { doctorExit, formatDoctor, runDoctor } from './doctor.ts'
-import { config, ENGINES_ROOT, engine } from './test-support.ts'
+import { config, ENGINES_ROOT, engine, route } from './test-support.ts'
 
 // Windows runs its own doctor (runWindowsDoctor), so the Linux check list is not produced there.
 const posixTest = process.platform === 'win32' ? test.skip : test
@@ -182,6 +182,31 @@ posixTest('a check nothing in the config needs is skipped, not failed', async ()
     ok: false,
     detail: 'not signed in: no Claude login',
   })
+  const keyed = await runDoctor({
+    ...healthy,
+    enginesRoot: ENGINES_ROOT,
+    claudeLogin: () => 'no Claude login',
+    loadConfig: () =>
+      config({
+        engines: [engine({ id: 'claude' })],
+        routes: [route({ engine: 'claude', upstream: 'openrouter-anthropic' })],
+      }),
+  })
+  expect(keyed.checks.find((c) => c.id === 'agent claude')?.ok).toBe(true)
+  const ambient = await runDoctor({
+    ...healthy,
+    enginesRoot: ENGINES_ROOT,
+    claudeLogin: () => 'no Claude login',
+    loadConfig: () =>
+      config({
+        engines: [engine({ id: 'claude' })],
+        routes: [
+          route({ engine: 'claude', upstream: 'openrouter-anthropic' }),
+          route({ engine: 'claude', upstream: null }),
+        ],
+      }),
+  })
+  expect(ambient.checks.find((c) => c.id === 'agent claude')?.ok).toBe(false)
 })
 
 posixTest(

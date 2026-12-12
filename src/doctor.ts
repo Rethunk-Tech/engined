@@ -156,6 +156,8 @@ interface AgentUse {
   containers: boolean
   /** Whether the config names a keyring item, so the Secret Service matters. */
   keyring: boolean
+  /** Every claude route names a remote upstream, whose key the door adds, so no Claude login is needed. */
+  claudeKeyed: boolean
 }
 
 /**
@@ -166,20 +168,32 @@ interface AgentUse {
 function agentUse(deps: DoctorDeps, config: Config): AgentUse {
   let containers = false
   const enabled = new Map<string, boolean>()
+  const claudeEngines = new Set<string>()
   for (const engine of config.engines) {
     let agent: string | undefined
     let trait: string
     try {
       ;({ agent, trait } = specFactsFor(engine, deps.enginesRoot))
     } catch {
-      return { demanded: new Set(AGENT_IDS), retired: new Set(), containers: true, keyring: true }
+      return {
+        demanded: new Set(AGENT_IDS),
+        retired: new Set(),
+        containers: true,
+        keyring: true,
+        claudeKeyed: false,
+      }
     }
     containers ||= trait === 'self' && engine.disabled !== true
     if (agent === undefined) {
       continue
     }
     enabled.set(agent, (enabled.get(agent) ?? false) || engine.disabled !== true)
+    if (agent === 'claude' && engine.disabled !== true) {
+      claudeEngines.add(engine.id)
+    }
   }
+  const claudeRoutes = config.routes.filter((r) => claudeEngines.has(r.engine))
+  const claudeKeyed = claudeRoutes.length > 0 && claudeRoutes.every((r) => r.upstream !== null)
   const demanded = new Set<string>()
   const retired = new Set<string>()
   for (const [agent, on] of enabled) {
@@ -189,7 +203,7 @@ function agentUse(deps: DoctorDeps, config: Config): AgentUse {
     config.upstreams.some((u) => u.secret !== undefined) ||
     config.cursor_secret !== undefined ||
     config.potluck !== undefined
-  return { demanded, retired, containers, keyring }
+  return { demanded, retired, containers, keyring, claudeKeyed }
 }
 
 function agentRetired(use: AgentUse | undefined, id: string): boolean {
@@ -241,7 +255,9 @@ async function agentChecks(
             id,
             cli.pkg,
             bunx,
-            id === 'claude' && !unused ? deps.claudeLogin() : undefined,
+            id === 'claude' && !unused && use?.claudeKeyed !== true
+              ? deps.claudeLogin()
+              : undefined,
           ),
     )
   }

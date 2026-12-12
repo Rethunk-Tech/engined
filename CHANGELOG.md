@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `engined --doctor` no longer asks for a Claude login when every claude route goes through an upstream that holds the key.
 - Over SSH, `engined --configsvc-url` also prints the `ssh -L` line that opens the config UI from your own computer.
 - `engined --doctor` fails cursor when its CLI is installed but not signed in and no `cursor_secret` signs it in, naming both ways to fix it.
 - The Linux release archives ship the systemd --user units, so a Homebrew install can link and start the services; brew prints the steps.
