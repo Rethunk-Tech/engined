@@ -23,6 +23,7 @@ import {
   parseExemptSids,
   wide,
 } from './appcontainer.ts'
+import { envString } from './env.ts'
 import { copyLogins, sandboxLaunchHome } from './sandbox.ts'
 
 // --- Windows only below: everything past here touches the OS. ---
@@ -210,7 +211,7 @@ const TRAILING_SEP = /[\\/]+$/
  * owns it, so an `icacls /grant` there is both redundant and denied.
  */
 function inSystemTree(path: string): boolean {
-  const root = (process.env.SystemRoot ?? 'C:\\Windows').toLowerCase().replace(TRAILING_SEP, '')
+  const root = (envString('SystemRoot') ?? 'C:\\Windows').toLowerCase().replace(TRAILING_SEP, '')
   const lower = path.toLowerCase()
   return lower === root || lower.startsWith(`${root}\\`)
 }
