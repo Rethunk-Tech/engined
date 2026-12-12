@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.4.0 - 2026-12-12
+
 - Windows: `windows_sandbox = "appcontainer"` (off by default, untested on real Windows) runs claude, cursor and opencode in a per-launch AppContainer with only `internetClient`, ACLs on the workdir and launch home, and a kill-on-close Job object; `--doctor` reports whether a profile can be created.
 - Windows: with `windows_sandbox = "appcontainer"`, cursor is found under `%LOCALAPPDATA%\\cursor-agent` (its installer's own layout), and the agent version check, `--doctor` and the agentic probes run in the same AppContainer launch a request uses; they still refuse when the key is off. cursor's Windows credential file is unconfirmed, so set `CURSOR_API_KEY`.
 - Windows: `engined install` takes one elevated (UAC) step that exempts the agent AppContainers from the loopback restriction, so an agent redirected to engined's door on 127.0.0.1 works; `engined uninstall` removes it. Declining the prompt leaves the install working, redirected launches fail naming the fix, and `--doctor` reports the exemption. Containers now use eight fixed slot names per agent (`engined.<agent>.<n>`) instead of a name per launch.
