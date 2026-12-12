@@ -95,7 +95,7 @@ function filenameFor(toml: string, target: string): string | undefined {
   return toml
     .split('\n')
     .map((l) => FILENAME_LINE.exec(l)?.[1])
-    .find((name) => name !== undefined && target.endsWith(`/${name}`))
+    .find((name) => name !== undefined && target.replaceAll('\\', '/').endsWith(`/${name}`))
 }
 
 /**
