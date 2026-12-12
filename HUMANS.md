@@ -49,7 +49,15 @@ paru -S engined-git   # built from main
 ```
 
 The package installs to `/usr/lib/engined` and ships the units in
-`/usr/lib/systemd/user`; enable them per user, as the install message says.
+`/usr/lib/systemd/user`; enable them per user, as the install message says:
+
+```sh
+systemctl --user enable --now engined.service engined-configsvc.service engined-probe.timer
+engined --configsvc-url   # open this address in a browser
+```
+
+User services stop when you log out. On a box nobody stays logged in to, keep
+them running with `sudo loginctl enable-linger $USER`.
 Everything below about `install.sh` is for a clone.
 
 Anywhere else, from a clone:
@@ -133,13 +141,15 @@ the config by hand:
 
 ```sh
 mkdir -p ~/.config/engined
-cp config.example.toml ~/.config/engined/config.toml
+cp /usr/share/engined/config.example.toml ~/.config/engined/config.toml  # from a clone: config.example.toml
 $EDITOR ~/.config/engined/config.toml
 systemctl --user restart engined.service
 ```
 
-Edit the config before the first start: a route naming a model file that is
-not on disk refuses to parse, and the example names models you may not have.
+Edit the config before the first start: the example names model files you do
+not have, and a route naming a file that is not on disk refuses to parse, so a
+verbatim copy does not load. Delete the routes you cannot serve, or start from
+the minimal piper config below, or use the config UI instead.
 Name engines you have images for and GGUFs on disk. A missing file or spec
 fails at parse. Secrets go in the keyring, not the config:
 
@@ -191,13 +201,19 @@ curl -s localhost:29200/engined/v1/engines | jq '.engines[] | {id, state, fix}'
 ```
 
 Every engine should be `installed`, `running`, or `unavailable` **with a `fix`**
-naming the literal command to resolve it. Then one real request:
+naming the literal command to resolve it. Then list what you can call (the
+config UI's Address book shows the same) and send one real request to a name
+from that list:
 
 ```sh
+curl -s localhost:29200/openai/v1/models | jq -r '.data[].id'
 curl -s localhost:29200/openai/v1/chat/completions \
   -H 'content-type: application/json' \
-  -d '{"model":"chain-private","messages":[{"role":"user","content":"say OK"}],"max_tokens":16}'
+  -d '{"model":"@/claude/sonnet-5","workdir":"'"$HOME"'","messages":[{"role":"user","content":"say OK"}]}'
 ```
+
+A claude, cursor or opencode name needs `workdir`: a directory the agent may
+read, under your home (the service cannot see `/tmp`). A local model needs none.
 
 The first call to a stopped engine starts its container and waits for readiness.
 
@@ -263,7 +279,7 @@ the only writer of the file, it never starts or stops an engine, and it reloads 
 in the table below when you ask.
 
 **Open it.** `engined --configsvc-url` prints the URL the unit last logged (the same line is in
-`journalctl --user -u engined-configsvc`). The URL carries a one-time token that is minted at every start;
+`journalctl --user -u engined-configsvc`). The URL carries a token minted at every start, valid until the unit restarts;
 the page trades it for a session cookie and drops it from the address bar. The unit listens on
 `127.0.0.1:29202`.
 

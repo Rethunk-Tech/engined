@@ -445,7 +445,8 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     return {
       status: STATUS_BAD_REQUEST,
       ok: false,
-      failure: 'workdir is required for an agentic attempt',
+      failure:
+        'workdir is required for an agentic attempt: add "workdir": "<a directory under your home>" to the request body, beside "model"',
       envelopeFailure: false,
     }
   }
