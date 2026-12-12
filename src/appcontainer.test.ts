@@ -4,12 +4,18 @@ import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { agentCli } from './agents.ts'
 import {
+  APPCONTAINER_SLOTS,
   appContainerEnabled,
   appContainerEnv,
   appContainerName,
   appContainerPlan,
+  appContainerSlotNames,
   commandLine,
   envBlock,
+  freeSlot,
+  isLoopbackUrl,
+  loopbackArgs,
+  parseExemptSids,
   quoteArg,
 } from './appcontainer.ts'
 import { applyAppContainerFloor } from './appcontainerWin.ts'
@@ -46,6 +52,21 @@ test('plan: cursor installed under %LOCALAPPDATA%\\cursor-agent gets its whole t
   })
 })
 
+test('loopback exemption: fixed slot names, one -p command per SID, SIDs parsed from the listing', () => {
+  const names = appContainerSlotNames('claude')
+  expect(names).toHaveLength(APPCONTAINER_SLOTS)
+  expect(new Set(names).size).toBe(APPCONTAINER_SLOTS)
+  expect(loopbackArgs('add', 'S-1-15-2-1-2')).toEqual(['LoopbackExempt', '-a', '-p=S-1-15-2-1-2'])
+  expect(loopbackArgs('remove', 'S-1-15-2-1-2')[1]).toBe('-d')
+  const listing = 'List of loopback-enabled apps\n  [1] Name: x\n      SID: s-1-15-2-10-20-30\n'
+  expect(parseExemptSids(listing)).toEqual(new Set(['S-1-15-2-10-20-30']))
+  expect(freeSlot(new Set([0, 1]))).toBe(2)
+  expect(freeSlot(new Set(names.map((_, i) => i)))).toBeUndefined()
+  expect(isLoopbackUrl('http://127.0.0.1:29200/x')).toBe(true)
+  expect(isLoopbackUrl('https://api.anthropic.com')).toBe(false)
+  expect(isLoopbackUrl(undefined)).toBe(false)
+})
+
 test('command line quoting round-trips the MSVCRT rules', () => {
   expect(quoteArg('plain')).toBe('plain')
   expect(quoteArg('')).toBe('""')
@@ -62,7 +83,7 @@ test('env block is sorted, NUL-separated and doubly terminated; the home moves u
   expect(env.USERPROFILE).toBe('C:\\h')
   expect(env.APPDATA).toBe(win32.join('C:\\h', 'AppData', 'Roaming'))
   expect(env.BUN_INSTALL).toBe('C:\\c')
-  expect(appContainerName('claude', 'ab')).toBe('engined.claude.ab')
+  expect(appContainerName('claude', 2)).toBe('engined.claude.2')
 })
 
 test('the AppContainer floor is used only on Windows with the key on', () => {

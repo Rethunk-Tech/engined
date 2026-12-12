@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 /**
  * Windows agent sandbox: the agent CLI runs in an AppContainer (a low-box token
  * whose SID is on no ACL but the ones engined adds) inside a kill-on-close Job
@@ -59,12 +58,50 @@ export function appContainerPlan(input: {
   return { capabilities: ['internetClient'], grants: [...grants.values()] }
 }
 
-/** Per-launch profile: its own SID, so one launch's ACL cleanup never strips a concurrent launch. */
-export function appContainerName(
-  agentId: string,
-  nonce: string = randomBytes(6).toString('hex'),
-): string {
-  return `engined.${agentId}.${nonce}`
+/**
+ * Concurrent launches of one agent each hold a distinct slot, so one launch's ACL cleanup never strips another's.
+ * The names are fixed because a loopback exemption belongs to a container SID, which
+ * DeriveAppContainerSidFromAppContainerName derives from the name alone: exempting every slot once at install covers every later launch.
+ */
+export const APPCONTAINER_SLOTS = 8
+
+export function appContainerName(agentId: string, slot: number): string {
+  return `engined.${agentId}.${slot}`
+}
+
+export const appContainerSlotNames = (agentId: string): string[] =>
+  Array.from({ length: APPCONTAINER_SLOTS }, (_, slot) => appContainerName(agentId, slot))
+
+/** The lowest slot not in `busy`, or undefined when all are taken. */
+export function freeSlot(busy: ReadonlySet<number>): number | undefined {
+  return Array.from({ length: APPCONTAINER_SLOTS }, (_, slot) => slot).find((s) => !busy.has(s))
+}
+
+/** `CheckNetIsolation` arguments that add or remove a loopback exemption for a container SID. */
+export const loopbackArgs = (verb: 'add' | 'remove', sid: string): string[] => [
+  'LoopbackExempt',
+  verb === 'add' ? '-a' : '-d',
+  `-p=${sid}`,
+]
+
+export const LOOPBACK_LIST_ARGS = ['LoopbackExempt', '-s'] as const
+
+/** The AppContainer SIDs a `LoopbackExempt -s` listing names, upper-cased. */
+export function parseExemptSids(listing: string): Set<string> {
+  return new Set((listing.match(/S-1-15-2(?:-\d+)+/gi) ?? []).map((s) => s.toUpperCase()))
+}
+
+/** Host of an upstream URL that an AppContainer reaches only through the loopback exemption. */
+export function isLoopbackUrl(url: string | undefined): boolean {
+  if (url === undefined) {
+    return false
+  }
+  try {
+    const host = new URL(url).hostname
+    return host === 'localhost' || host === '[::1]' || host.startsWith('127.')
+  } catch {
+    return false
+  }
 }
 
 const NEEDS_QUOTES = /[\s"]/

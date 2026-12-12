@@ -8,13 +8,19 @@ import type { AgenticSpawn } from './agentic.ts'
 import { sharedInstallCache } from './agenticSandbox.ts'
 import type { AgentCli } from './agents.ts'
 import {
+  APPCONTAINER_SLOTS,
   type AppContainerPlan,
   appContainerEnv,
   appContainerName,
   appContainerPlan,
+  appContainerSlotNames,
   CAPABILITY_SIDS,
   commandLine,
   envBlock,
+  freeSlot,
+  LOOPBACK_LIST_ARGS,
+  loopbackArgs,
+  parseExemptSids,
   wide,
 } from './appcontainer.ts'
 import { copyLogins, sandboxLaunchHome } from './sandbox.ts'
@@ -137,13 +143,51 @@ function createProfile(name: string): Profile {
   }
 }
 
+/** The container's SID, derived from its name alone: no profile need exist. */
+function containerSid(name: string): string {
+  const { u } = win()
+  const out = new BigUint64Array(1)
+  const rc = u.DeriveAppContainerSidFromAppContainerName(wide(name), out) >>> 0
+  if (rc !== 0) {
+    throw new Error(`DeriveAppContainerSidFromAppContainerName failed: 0x${rc.toString(16)}`)
+  }
+  return sidString(out[0] as bigint)
+}
+
+const checkNetIsolation = (args: readonly string[]): { ok: boolean; out: string } => {
+  const r = Bun.spawnSync(['CheckNetIsolation', ...args], { stdout: 'pipe', stderr: 'pipe' })
+  return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}` }
+}
+
+/** Slot names of `agentIds` whose containers are not exempt from the loopback restriction. */
+export function loopbackMissing(agentIds: readonly string[]): string[] {
+  const listing = checkNetIsolation(LOOPBACK_LIST_ARGS)
+  const exempt = parseExemptSids(listing.out)
+  return agentIds
+    .flatMap(appContainerSlotNames)
+    .filter((name) => !exempt.has(containerSid(name).toUpperCase()))
+}
+
+/** Elevated: adds or removes the exemption for every slot of every agent. Returns the failures. */
+export function setLoopbackExemptions(
+  verb: 'add' | 'remove',
+  agentIds: readonly string[],
+): string[] {
+  return agentIds.flatMap(appContainerSlotNames).flatMap((name) => {
+    const r = checkNetIsolation(loopbackArgs(verb, containerSid(name)))
+    return r.ok ? [] : [`${name}: ${r.out.trim()}`]
+  })
+}
+
+const busySlots = new Map<string, Set<number>>()
+
 /** `--doctor`: whether a profile can be created on this machine. */
 export function probeAppContainer(): { ok: boolean; detail: string } {
   if (process.platform !== 'win32') {
     return { ok: false, detail: 'not Windows' }
   }
   try {
-    const profile = createProfile(appContainerName('doctor'))
+    const profile = createProfile(appContainerName('doctor', 0))
     profile.delete()
     return { ok: true, detail: 'AppContainer profile created and removed' }
   } catch (err) {
@@ -377,7 +421,20 @@ export function applyAppContainerFloor(
   },
 ): { spawn: AgenticSpawn; home: string; cleanup: () => void } {
   const home = sandboxLaunchHome(agent.id)
-  const profile = createProfile(appContainerName(agent.id))
+  const busy = busySlots.get(agent.id) ?? new Set<number>()
+  busySlots.set(agent.id, busy)
+  const slot = freeSlot(busy)
+  if (slot === undefined) {
+    throw new Error(`all ${APPCONTAINER_SLOTS} AppContainer slots for "${agent.id}" are in use`)
+  }
+  busy.add(slot)
+  let profile: Profile
+  try {
+    profile = createProfile(appContainerName(agent.id, slot))
+  } catch (err) {
+    busy.delete(slot)
+    throw err
+  }
   let plan: AppContainerPlan | undefined
   const cleanup = (): void => {
     if (plan !== undefined) {
@@ -386,6 +443,8 @@ export function applyAppContainerFloor(
     profile.delete()
     // The home is engined's own tree; the container's ACE dies with the profile.
     rmSync(home, { recursive: true, force: true })
+    // Released last: a concurrent launch taking this slot earlier would have its ACEs stripped by the revoke above.
+    busy.delete(slot)
   }
   try {
     copyLogins(home, agent.logins ?? [])

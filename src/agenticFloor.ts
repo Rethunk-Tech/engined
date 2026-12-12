@@ -4,12 +4,12 @@ import type { AgenticSpawn } from './agentic.ts'
 import { applySandboxFloor, type SandboxFloorInput } from './agenticSandbox.ts'
 import type { AgentCli } from './agents.ts'
 import type { WindowsSandboxMode } from './appcontainer.ts'
-import { appContainerEnabled } from './appcontainer.ts'
-import { applyAppContainerFloor } from './appcontainerWin.ts'
+import { appContainerEnabled, isLoopbackUrl } from './appcontainer.ts'
+import { applyAppContainerFloor, loopbackMissing } from './appcontainerWin.ts'
 
 type Floor =
   | { argv: string[]; home: string; cleanup: () => void; spawn?: AgenticSpawn }
-  | { missing: 'bwrap' | 'pasta' }
+  | { missing: 'bwrap' | 'pasta' | 'loopback-exemption' }
 
 /** The launch's isolation: the AppContainer on Windows when configured (argv unchanged, its own spawn), otherwise bwrap under pasta. */
 export function applyFloor(
@@ -19,6 +19,10 @@ export function applyFloor(
 ): Floor {
   if (!appContainerEnabled(windowsSandbox)) {
     return applySandboxFloor(agent, input)
+  }
+  // An AppContainer reaches 127.0.0.1 only through an exemption an elevated `engined install` adds.
+  if (isLoopbackUrl(input.upstreamUrl) && loopbackMissing([agent.id]).length > 0) {
+    return { missing: 'loopback-exemption' }
   }
   return {
     argv: input.argv,

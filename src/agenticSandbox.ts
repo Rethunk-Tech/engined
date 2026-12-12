@@ -111,6 +111,8 @@ export const SANDBOX_FIX = {
       ? 'agent engines are unavailable on Windows unless windows_sandbox = "appcontainer" is set in config.toml'
       : 'set ENGINED_BWRAP or install bubblewrap',
   pasta: 'install passt',
+  'loopback-exemption':
+    'run "engined install" and accept the administrator prompt (it exempts the agent containers from the loopback restriction), or "engined --loopback add" from an elevated shell',
 } as const
 
 /** `argv` wrapped under bwrap in pasta's network namespace, the launch home's env merged into `env` in place -- or the tool this box lacks to build that floor. */

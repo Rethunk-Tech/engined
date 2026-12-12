@@ -10,6 +10,7 @@ import { configsvcUrlExit, hashPasswordExit } from './configsvcCli.ts'
 import { configsvcMain } from './configsvcMain.ts'
 import { doctorExit } from './doctor.ts'
 import { FatalError } from './errors/fatal.ts'
+import { loopbackExit } from './loopbackCli.ts'
 import { writeToStdout } from './provenance.ts'
 import { winTaskExit } from './winTask.ts'
 
@@ -17,6 +18,7 @@ export const HELP = [
   'usage: engined [flags] [command]',
   '  with no command, bind the door and serve every interface until SIGTERM.',
   'commands:',
+  '  --loopback add|remove     Windows, elevated: (un)exempt the agent containers from the loopback restriction.',
   '  --probe [--json]          call the already-serving door; never bind a second one',
   '  --engines --json          print GET /engined/v1/engines; --json is required (no text listing)',
   '  --doctor [--json]         host checks, one line each with its fix; exit 1 when any check fails',
@@ -163,6 +165,9 @@ export async function extraModeExit(argv: readonly string[]): Promise<number | u
   }
   if (head === 'install' || head === 'uninstall') {
     return await winTaskExit(head, writeToStdout)
+  }
+  if (head === '--loopback') {
+    return loopbackExit(tail[0], writeToStdout)
   }
   if (head === 'man') {
     return manExit(tail, HELP, writeToStdout)

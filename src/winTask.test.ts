@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { installScript, uninstallScript, winTaskExit } from './winTask.ts'
+import { elevateScript, installScript, uninstallScript, winTaskExit } from './winTask.ts'
 
 describe('winTask', () => {
   test('install registers a logon task for the exe, quoting a path with an apostrophe', () => {
@@ -9,6 +9,14 @@ describe('winTask', () => {
     expect(script).toContain("O''Neil")
     expect(script).toContain("Register-ScheduledTask -TaskName 'engined'")
     expect(uninstallScript()).toContain("Unregister-ScheduledTask -TaskName 'engined'")
+  })
+
+  test('the loopback step runs the exe elevated with --loopback and passes its exit code on', () => {
+    const script = elevateScript("C:\\O'Neil\\engined.exe", 'add')
+    expect(script).toContain('-Verb RunAs')
+    expect(script).toContain("'--loopback','add'")
+    expect(script).toContain("O''Neil")
+    expect(script).toContain('exit $p.ExitCode')
   })
 
   test.skipIf(process.platform === 'win32')(

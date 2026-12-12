@@ -27,6 +27,19 @@ export const uninstallScript = (): string =>
     `Unregister-ScheduledTask -TaskName ${quote(TASK_NAME)} -Confirm:$false`,
   ].join('; ')
 
+/** Runs `exe --loopback VERB` elevated and returns its exit code; declining the UAC prompt makes Start-Process throw. */
+export function elevateScript(exe: string, verb: 'add' | 'remove'): string {
+  return [
+    `$p = Start-Process -FilePath ${quote(exe)} -ArgumentList '--loopback','${verb}' -Verb RunAs -Wait -PassThru`,
+    'exit $p.ExitCode',
+  ].join('; ')
+}
+
+export const LOOPBACK_DECLINED = (verb: 'add' | 'remove'): string =>
+  verb === 'add'
+    ? 'the loopback exemption was not added (administrator prompt declined or failed): agents redirected to engined on 127.0.0.1 will fail until "engined install" is run again and accepted'
+    : 'the loopback exemption was not removed (administrator prompt declined or failed): run "engined uninstall" again, or "CheckNetIsolation LoopbackExempt -d" for the engined.* containers'
+
 export async function winTaskExit(
   verb: 'install' | 'uninstall',
   write: (line: string) => void,
@@ -47,6 +60,19 @@ export async function winTaskExit(
     verb === 'install'
       ? `engined starts at logon (task "${TASK_NAME}") and is running now`
       : `task "${TASK_NAME}" removed`,
+  )
+  // The task is already in place, so a declined prompt never fails the command.
+  const loopback = verb === 'install' ? 'add' : 'remove'
+  const elevated = await run([
+    '-NoProfile',
+    '-NonInteractive',
+    '-Command',
+    elevateScript(exe, loopback),
+  ])
+  write(
+    elevated.exitCode === 0
+      ? `loopback exemption ${loopback === 'add' ? 'added' : 'removed'}`
+      : LOOPBACK_DECLINED(loopback),
   )
   return 0
 }

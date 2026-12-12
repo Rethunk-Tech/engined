@@ -8,7 +8,8 @@ import { accessSync, constants, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_IDS, agentCli } from './agents.ts'
 import { type ObservedVersion, observeAgentVersion } from './agentVersion.ts'
-import { probeAppContainer } from './appcontainerWin.ts'
+import type { WindowsSandboxMode } from './appcontainer.ts'
+import { loopbackMissing, probeAppContainer } from './appcontainerWin.ts'
 import { loadConfig } from './config.ts'
 import { specFactsFor } from './configRoutes.ts'
 import { ambientEnv } from './env.ts'
@@ -37,12 +38,14 @@ export interface DoctorDeps {
   run: (cmd: string, args: readonly string[]) => Promise<ExecResult>
   exists: (path: string) => boolean
   which: (cmd: string) => string | null
-  agentVersion: (agent: string) => Promise<ObservedVersion>
+  agentVersion: (agent: string, windowsSandbox?: WindowsSandboxMode) => Promise<ObservedVersion>
   portFree: (port: number) => Promise<boolean>
   /** Whether an engined answers the engines list on `port`. */
   enginedOn: (port: number) => Promise<boolean>
   readable: (path: string) => boolean
   loadConfig: () => Config
+  /** Windows: container names lacking the loopback exemption. */
+  loopbackMissing: () => string[]
   /** Windows: whether an AppContainer profile can be created. */
   appContainer: () => { ok: boolean; detail: string }
   /** Where `engines/<id>/spec.toml` lives, so a disabled agentic engine can be told from one that is absent. */
@@ -54,7 +57,9 @@ const DEFAULT_DEPS: DoctorDeps = {
   run: (cmd, args) => binExec(cmd, DOCTOR_TIMEOUT_MS)(args),
   exists: existsSync,
   which: (cmd) => Bun.which(cmd),
-  agentVersion: (agent) => observeAgentVersion(agent, 'unpinned'),
+  agentVersion: (agent, windowsSandbox) =>
+    observeAgentVersion(agent, 'unpinned', undefined, windowsSandbox),
+  loopbackMissing: () => loopbackMissing(AGENT_IDS),
   portFree: (port) => {
     try {
       Bun.listen({
@@ -300,8 +305,17 @@ async function runWindowsDoctor(deps: DoctorDeps): Promise<DoctorReport> {
       )
     }
     if (config.windows_sandbox === 'appcontainer') {
+      const missing = deps.loopbackMissing()
+      checks.push(
+        missing.length === 0
+          ? pass('loopback', 'agent containers may reach engined on 127.0.0.1')
+          : skip(
+              'loopback',
+              `${missing.length} agent containers lack the loopback exemption, so an agent redirected to engined's door fails; run "engined install" and accept the administrator prompt`,
+            ),
+      )
       for (const id of AGENT_IDS.filter((a) => agentCli(a)?.resolveBinary !== undefined)) {
-        const seen = await deps.agentVersion(id)
+        const seen = await deps.agentVersion(id, config.windows_sandbox)
         checks.push(
           seen.ok
             ? pass(`agent ${id}`, `binary reports ${seen.version}`)
