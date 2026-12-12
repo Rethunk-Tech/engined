@@ -15,6 +15,7 @@ import { formatBytes } from './suggest.ts'
 import { About, DiffView, KindPill } from './widgets.tsx'
 
 const USE_THIS_PROPOSAL = 'Use this proposal'
+const CHECKING = 'Checking what this computer can run…'
 const PROPOSAL = 'Proposal'
 const THERE_IS_NO_CONFIG =
   'There is no config yet. Pick what to run; the proposal below becomes the pending text, which you review and save.'
@@ -123,7 +124,7 @@ function EngineChoice(props: {
 }
 
 export function StarterView() {
-  const [engines, setEngines] = useState<Candidate[]>([])
+  const [engines, setEngines] = useState<Candidate[]>()
   const [chosen, setChosen] = useState<Chosen>({})
   const [preview, setPreview] = useState<{ text: string; diff: string }>()
   const [error, setError] = useState<string>()
@@ -133,7 +134,7 @@ export function StarterView() {
   }, [])
   const checks = report.value?.checks
   useEffect(() => {
-    if (checks === undefined) {
+    if (checks === undefined || engines === undefined) {
       return
     }
     setChosen((prev) => {
@@ -145,7 +146,7 @@ export function StarterView() {
     })
   }, [engines, checks])
   useEffect(() => {
-    const picks: Pick[] = engines.flatMap((engine) => {
+    const picks: Pick[] = (engines ?? []).flatMap((engine) => {
       const c = chosen[engine.id]
       return c?.on
         ? [
@@ -169,6 +170,15 @@ export function StarterView() {
         .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))),
     )
   }, [engines, chosen])
+  // Until both answer, the proposal holds nothing but the local upstream; saving that is a config that serves nothing.
+  const loaded = engines !== undefined && checks !== undefined
+  if (!loaded) {
+    return (
+      <section>
+        <p className="muted">{CHECKING}</p>
+      </section>
+    )
+  }
   return (
     <section>
       <p className="muted">{THERE_IS_NO_CONFIG}</p>
