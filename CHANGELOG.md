@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- On Windows the Starter offers to run the agent CLIs in the experimental AppContainer sandbox, and writes `windows_sandbox = "appcontainer"` when ticked; without it Windows refuses them.
+- Windows has a per-user installer, `engined-windows-amd64-setup.exe`: it starts engined at logon, adds an "engined settings" Start menu entry that opens the config UI, and uninstalls from Settings → Apps.
 - A second config UI started while one runs fails with "already in use" instead of silently sharing its port.
 - `engined --configsvc --open` shows the config UI in a browser, or the one already running; it runs even when `[configsvc] enable` is off.
 - On Windows, first start no longer enables claude and cursor (Windows refuses them without the AppContainer sandbox), the UI's Reload no longer calls `systemctl`, and `engined --configsvc-url` prints the running UI's address.

@@ -116,8 +116,14 @@ export const agentMissing = (engine: ShippedEngine): boolean =>
   engine.kind === 'agentic-cli' && engine.agent_version === undefined
 
 /** Edits that turn an empty config into the proposal: the config UI kept on, the local upstream, the chosen engines and their routes. */
-export function starterOps(picks: readonly Pick[]): EditOp[] {
+export function starterOps(picks: readonly Pick[], windowsSandbox = false): EditOp[] {
   const ops: EditOp[] = [CONFIGSVC_ON_OP, LOCAL_UPSTREAM_OP]
+  if (
+    windowsSandbox &&
+    picks.some((p) => p.engine.kind === 'agentic-cli' && !agentMissing(p.engine))
+  ) {
+    ops.push({ op: 'setKey', path: ['windows_sandbox'], value: 'appcontainer' })
+  }
   for (const { engine, files } of picks) {
     if ((needsWeights(engine) && files.length === 0) || agentMissing(engine)) {
       continue

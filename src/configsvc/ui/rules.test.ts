@@ -440,6 +440,15 @@ test('the starter proposes only what the host can run and writes routes for chos
   ).toEqual([false, 'upstream'])
   // Dispatch refuses an agent CLI with no version, so one not found on this account is never written.
   expect(starterOps([{ engine: undetected, files: [] }])).toHaveLength(2)
+  // Windows refuses agent CLIs without its sandbox, so ticking it writes the switch, and only beside an agent.
+  const onWindows = applyOps('', starterOps([{ engine: claude, files: [] }], true))
+  // A top-level key written below a table would belong to that table instead.
+  expect((Bun.TOML.parse(onWindows) as Record<string, unknown>).windows_sandbox).toBe(
+    'appcontainer',
+  )
+  expect(starterOps([{ engine: llama, files: [{ path: 'q/m.gguf' }] }], true)).not.toContainEqual(
+    expect.objectContaining({ path: ['windows_sandbox'] }),
+  )
 })
 
 test("the Starter's proposal loads, keeps the config UI on, and gives a voice one route", () => {

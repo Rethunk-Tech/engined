@@ -448,6 +448,7 @@ test('validate names the file, position and config path of a fault; edit, reload
   expect(refresh.status).toBe(404)
 
   const shipped = (await (await h.call('/api/shipped', { cookie })).json()) as {
+    windows: boolean
     engines: {
       id: string
       kind: string
@@ -462,6 +463,7 @@ test('validate names the file, position and config path of a fault; edit, reload
     models_dir: '~/.local/share/engined-models/llm',
   })
   expect(llama?.models_path).toContain(TEST_ROOT)
+  expect(shipped.windows).toBe(process.platform === 'win32')
   expect(llama?.devices).toContain('/dev/dri')
   expect(shipped.engines.find((e) => e.id === 'claude')).toMatchObject({
     kind: 'agentic-cli',

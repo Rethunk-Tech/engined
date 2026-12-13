@@ -44,6 +44,8 @@ export interface ConfigsvcDeps extends ValidateEnv {
   modelsHome?: string
   /** The agent CLIs installed here and their versions, which the Starter pins; absent probes the real binaries. */
   agents?: () => Promise<DetectedAgent[]>
+  /** The host OS, which decides whether agent CLIs need the Windows sandbox; absent reads process.platform. */
+  platform?: NodeJS.Platform
 }
 
 export interface RequestInfo {

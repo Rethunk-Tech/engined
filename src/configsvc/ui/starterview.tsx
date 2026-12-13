@@ -24,6 +24,8 @@ const NOTHING_PICKED =
   'Nothing picked yet can run, so saving this would serve nothing. Pick an engine above: an agent CLI (claude, cursor) needs its CLI installed and signed in on this account; a local model needs its weights file in the folder named above.'
 const PROPOSAL = 'Proposal'
 const KEEP_LOCAL = 'Keep everything on this computer: leave out the agent CLIs'
+const WINDOWS_SANDBOX =
+  'Run the agent CLIs in the Windows sandbox (experimental: an AppContainer per call, not yet tested on real Windows). Without it, Windows refuses them.'
 const SENDS_PROMPTS = "Sends every prompt to its vendor's cloud, off this computer."
 const FIRST_RUN_CONFIG =
   'engined started with the agent CLIs it found on this account, and those send prompts to their vendors. Pick what to run instead; saving this proposal replaces that starting config.'
@@ -43,7 +45,7 @@ const DOWNLOAD_ONE = 'Download one of the models this engine ships with: '
 const GGUF_HINT =
   ' Put a GGUF language model there (huggingface.co lists them under the gguf library), then reload this page.'
 
-const shippedEngines = () => call<{ engines: Candidate[] }>('/api/shipped').then((r) => r.engines)
+const shippedEngines = () => call<{ engines: Candidate[]; windows: boolean }>('/api/shipped')
 
 function Download(props: { engine: Candidate; done: (file: string) => void }) {
   const { engine, done } = props
@@ -234,15 +236,30 @@ function EngineChoice(props: {
   )
 }
 
+function loadShipped(
+  setEngines: (engines: Candidate[]) => void,
+  setWindows: (windows: boolean) => void,
+): void {
+  fork(
+    shippedEngines().then((r) => {
+      setEngines(r.engines)
+      setWindows(r.windows)
+    }),
+  )
+}
+
 export function StarterView() {
   const [engines, setEngines] = useState<Candidate[]>()
   const [chosen, setChosen] = useState<Chosen>({})
   const [preview, setPreview] = useState<{ text: string; diff: string }>()
   const [error, setError] = useState<string>()
   const [localOnly, setLocalOnly] = useState(false)
+  const [windows, setWindows] = useState(false)
+  const [winSandbox, setWinSandbox] = useState(false)
+  const agentsOff = localOnly || (windows && !winSandbox)
   useEffect(() => {
     fork(runDoctor())
-    fork(shippedEngines().then(setEngines))
+    loadShipped(setEngines, setWindows)
   }, [])
   const checks = report.value?.checks
   const previewSeq = useRef(0)
@@ -261,7 +278,7 @@ export function StarterView() {
   useEffect(() => {
     const picks: Pick[] = (engines ?? []).flatMap((engine) => {
       const c = chosen[engine.id]
-      return c?.on && !(localOnly && engine.kind === 'agentic-cli')
+      return c?.on && !(agentsOff && engine.kind === 'agentic-cli')
         ? [
             {
               engine,
@@ -279,7 +296,10 @@ export function StarterView() {
     previewSeq.current += 1
     const mine = previewSeq.current
     fork(
-      call<{ text: string; diff: string }>('/api/edit', { text: base, ops: starterOps(picks) })
+      call<{ text: string; diff: string }>('/api/edit', {
+        text: base,
+        ops: starterOps(picks, windows && winSandbox),
+      })
         .then((r) => {
           if (mine === previewSeq.current) {
             setPreview(r)
@@ -292,7 +312,7 @@ export function StarterView() {
           }
         }),
     )
-  }, [engines, chosen, localOnly])
+  }, [engines, chosen, agentsOff, windows, winSandbox])
   // Until both answer, the proposal holds nothing but the local upstream; saving that is a config that serves nothing.
   const loaded = engines !== undefined && checks !== undefined
   const empty = preview !== undefined && !preview.text.includes('[[engine]]')
@@ -317,16 +337,27 @@ export function StarterView() {
         />
         {KEEP_LOCAL}
       </label>
+      {windows ? (
+        <label className="rowhead">
+          <input
+            type="checkbox"
+            checked={winSandbox}
+            disabled={localOnly}
+            onChange={(e) => setWinSandbox(e.currentTarget.checked)}
+          />
+          {WINDOWS_SANDBOX}
+        </label>
+      ) : null}
       {localFirst(engines).map((e) => (
         <EngineChoice
           key={e.id}
           engine={e}
           chosen={chosen[e.id]}
-          locked={localOnly && e.kind === 'agentic-cli'}
+          locked={agentsOff && e.kind === 'agentic-cli'}
           change={(next) => setChosen({ ...chosen, [e.id]: next })}
           downloaded={(file) => {
             setChosen((prev) => ({ ...prev, [e.id]: { on: true, files: { [file]: '' } } }))
-            fork(shippedEngines().then(setEngines))
+            loadShipped(setEngines, setWindows)
           }}
         />
       ))}

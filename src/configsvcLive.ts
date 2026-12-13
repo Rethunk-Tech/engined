@@ -98,7 +98,8 @@ async function shipped(deps: ConfigsvcDeps): Promise<Response> {
             ),
     })),
   )
-  return Response.json({ engines })
+  // Windows refuses agent CLIs unless windows_sandbox = "appcontainer", so the Starter has to offer that switch there.
+  return Response.json({ engines, windows: (deps.platform ?? process.platform) === 'win32' })
 }
 
 function readJsonFile(path: string): unknown {
