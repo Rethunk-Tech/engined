@@ -267,8 +267,8 @@ describe('the door: agentic and chain routing', () => {
         workdir: WORKDIR,
       }),
     )
-    // A lone-hop dispatch that fails now advances like any other unavailable
-    // engine (finding 1), so it lands in runChain's own generic "every
+    // A lone-hop dispatch that fails advances like any other unavailable
+    // engine, so it lands in runChain's own generic "every
     // engine in this chain failed" exhaustion body -- the same wrapping the
     // secret-resolution path's equivalent 503 already goes through. The
     // per-engine fix text (naming `id` and "9.9.9") still exists, just on
@@ -337,7 +337,7 @@ describe("the door: an agentic hop's own timeout actually aborts it", () => {
    * timeout, and then reached a spawn that never listened for it -- so a
    * hung `claude -p` held its chain slot forever regardless of the budget.
    * This spawn double never resolves on its own, only on `opts.signal`
-   * firing -- exactly what the real `defaultAgenticSpawn` now does, and
+   * firing -- exactly what the real `defaultAgenticSpawn` does, and
    * exactly what exposes whether the signal actually reaches it: with the
    * old, unwired `execAgentic`/`buildHopExec`, `opts.signal` is undefined
    * here and this promise never settles, so the request hangs until bun's

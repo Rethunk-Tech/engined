@@ -42,11 +42,8 @@ const CACHE_VERSION = 1
 /**
  * The capabilities of a Claude family, for a declared route the provider has
  * not described (offline, nothing cached yet). Source: Anthropic's models
- * overview, read 2026-10-11 -- "All current models support text and image
- * input, text output" -- and `GET /v1/models`, which reported
- * `image_input.supported = true` for all 14 models of these four lines. The
- * overview names Claude Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5 as the
- * current lineup. A new line is absent here until its capabilities are read.
+ * overview ("All current models support text and image input, text output")
+ * and `GET /v1/models`'s `image_input.supported`. A new line is absent here until its capabilities are read.
  */
 const CLAUDE_FAMILY_CAPABILITIES: Record<string, ModelCapabilities> = {
   opus: { input: ['text', 'image'], output: ['text'] },

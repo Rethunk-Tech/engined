@@ -155,10 +155,10 @@ export const KIND_TRAITS: Record<
   },
 }
 
-/** The phrase a missing [[artifact]] puts in an engine's `last_error`; the config UI keys its Obtain link on it. */
 /** The fixes a missing image names that a command can supply: the spec's own build or pull. */
 export const IMAGE_FIX_RE = /^docker (build|pull) /
 
+/** The phrase a missing [[artifact]] puts in an engine's `last_error`; the config UI keys its Obtain link on it. */
 export const ARTIFACT_MISSING = 'artifact missing at'
 
 /** What each kind does, in words for someone choosing an engine. */
@@ -259,13 +259,13 @@ export interface Upstream {
   monthly_cap_usd?: number
 }
 
-/** Where engined posts what normal use of a fingerprinted upstream already showed. */
 /** A keyring item by name: `secret-tool` attributes under engined's own service. */
 export interface KeyringItemRef {
   service: string
   username: string
 }
 
+/** Where engined posts what normal use of a fingerprinted upstream already showed. */
 export interface PotluckCallback {
   url: string
   secret: { service: string; username: string }

@@ -108,7 +108,7 @@ export class LlamaRouter {
   private readonly upstream: LlamaUpstream
   private readonly presetHostPath: string
   private totalActive = 0
-  /** De-dupes concurrent first-requests the same way `DockerLifecycle.start`'s own `startPromise` does -- `ensureStarted` now has a second mutating step (a recreate) that isn't safe to double-fire. */
+  /** De-dupes concurrent first-requests the same way `DockerLifecycle.start`'s own `startPromise` does: `ensureStarted` has a recreate step that isn't safe to double-fire. */
   private ensureStartedPromise: Promise<void> | null = null
   /** See `pinContainer`: at most one, held for the life of the router. */
   private containerLease: 'none' | 'held' = 'none'

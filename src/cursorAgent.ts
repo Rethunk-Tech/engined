@@ -106,13 +106,13 @@ export interface AgentDeps {
    * resolved reply carries the tool calls and the usage.
    */
   complete: (messages: ChatMessage[], on: StreamSink) => Promise<ChatReply>
+  /** Extra `Host` names accepted, read per stream so a config reload applies. */
+  allowedHosts?: () => readonly string[]
   /**
    * Bind failures (EADDRINUSE) are fatal: the door already exits 78, and a
    * Cursor listener that printed and kept running would leave the daemon up
    * with no Run stream.
    */
-  /** Extra `Host` names accepted, read per stream so a config reload applies. */
-  allowedHosts?: () => readonly string[]
   onBindError?: (detail: string) => void
 }
 

@@ -178,8 +178,8 @@ export class DockerLifecycle {
   /**
    * A `docker stop` that fails leaves the container running with no traffic
    * to trigger another attempt, so this re-arms itself on the same cadence
-   * up to `MAX_IDLE_STOP_RETRIES` -- a single hiccup no longer pins the
-   * engine's resources until a fresh request happens to arrive.
+   * up to `MAX_IDLE_STOP_RETRIES` so a single hiccup does not pin the
+   * engine's resources until a fresh request arrives.
    */
   private armIdleStop(rt: Runtime, idleStopSeconds: number): void {
     rt.idleUntil = Date.now() + idleStopSeconds * MS_PER_SECOND

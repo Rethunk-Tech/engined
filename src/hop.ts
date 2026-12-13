@@ -35,13 +35,13 @@ import { forgetUpstreamSecret, resolveUpstream, upstreamPath, upstreamUrl } from
  * a local llama router, a remote HTTP provider, or an agentic CLI.
  */
 
+/** Anthropic refuses a call without this header; an operator's own `headers` still win. */
+const ANTHROPIC_VERSION = '2023-06-01'
 /**
  * The door's OpenAI surface is prefixed; llama-server and every remote provider
  * serve those same paths unprefixed. Strip ours before forwarding, or the
  * upstream is asked for a path only this door knows about.
  */
-/** Anthropic refuses a call without this header; an operator's own `headers` still win. */
-const ANTHROPIC_VERSION = '2023-06-01'
 const DOOR_PREFIX = /^\/(?:openai|anthropic)(?=\/)/
 function enginePath(doorPath: string): string {
   return doorPath.replace(DOOR_PREFIX, '')

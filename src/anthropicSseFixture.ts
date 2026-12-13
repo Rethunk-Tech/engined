@@ -1,5 +1,5 @@
 /**
- * One streamed Anthropic-wire reply, captured 2026-11-11 with `curl -N` from
+ * One streamed Anthropic-wire reply, captured with `curl -N` from
  * OpenRouter's Anthropic gateway (`openrouter-anthropic`, `/api/v1/messages?beta=true`).
  * Real bytes, not invented: the keyless forwarder has to pass them through
  * unbuffered and unchanged. Each entry is one SSE event, blank-line terminator

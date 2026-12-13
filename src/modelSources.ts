@@ -95,12 +95,6 @@ function parseClaudePage(body: unknown): { models: DiscoveredModel[]; next?: str
   return { models, next: body.has_more === true ? last?.wire : undefined }
 }
 
-/**
- * The credential the Models API accepts: `ANTHROPIC_API_KEY`, else the access
- * token the Claude CLI keeps for its own login. The CLI refreshes that token
- * whenever it runs, so an expired one is a failed refresh (the cache serves),
- * not something engined renews.
- */
 /** Why claude has no credential at all, or undefined when it has a key or a login; an expired login counts, since the CLI refreshes it on use. */
 export function claudeLoginMissing(opts: DiscoveryOptions = {}): string | undefined {
   try {
@@ -111,6 +105,12 @@ export function claudeLoginMissing(opts: DiscoveryOptions = {}): string | undefi
   }
 }
 
+/**
+ * The credential the Models API accepts: `ANTHROPIC_API_KEY`, else the access
+ * token the Claude CLI keeps for its own login. The CLI refreshes that token
+ * whenever it runs, so an expired one is a failed refresh (the cache serves),
+ * not something engined renews.
+ */
 function claudeAuthHeaders(opts: DiscoveryOptions, now: number): Record<string, string> {
   const apiKey = opts.env?.ANTHROPIC_API_KEY ?? envString('ANTHROPIC_API_KEY')
   const base = { 'anthropic-version': '2023-06-01' }
