@@ -1,9 +1,4 @@
-/**
- * The version-proof gate an agentic-cli engine's status passes through: an
- * engine whose binary has never been proved reports `unavailable` rather than
- * serving on faith. Holds the per-engine probe and version-observation caches
- * that keep a status poll from spawning an agent every time it is asked.
- */
+/** The version-proof gate an agentic-cli engine's status passes through: a never-proved binary reports `unavailable`, not served on faith. Holds the probe and version-observation caches that keep a status poll from spawning an agent each time. */
 
 import { realpathSync, statSync } from 'node:fs'
 import { pruneAgentInstallCaches } from './agentCaches.ts'
@@ -89,21 +84,10 @@ export class AgenticGate {
   }
 
   /**
-   * The floor is version-scoped, so what has to match the last-proved version
-   * is what the binary reports RIGHT NOW (`observeAgentVersion`), never the
-   * configured pin on its own -- for an npm-pinned agent those are always
-   * the same value (`bunx` fetches and pins in one step), but a self-updating
-   * agent with no pin mechanism of its own (cursor) can drift away from its
-   * configured pin between one status poll and the next, and a proof for a
-   * binary that no longer exists is not a proof of anything running now.
-   *
-   * Re-verification only runs when the observed version differs from the one
-   * last proved — keyed off what is actually installed rather than what
-   * config says it should be. A pin that
-   * FAILS is cached the same way: the failed outcome for that exact version
-   * is remembered so every later poll reports it for free until the version
-   * changes again, and two polls racing on the same unproved version share
-   * one in-flight probe instead of each billing their own — see `runProbe`.
+   * The floor is version-scoped, so what must match the last-proved version is what the binary reports NOW (`observeAgentVersion`), not the configured pin:
+   * a self-updating agent with no pin mechanism (cursor) drifts between polls, and a proof for a binary that no longer exists proves nothing.
+   * Re-verification runs only when the observed version differs from the last proved; a FAILED pin is cached per version too, and polls racing on
+   * one unproved version share one in-flight probe (`runProbe`).
    */
   async status(
     engine: EngineEntry,
@@ -151,11 +135,7 @@ export class AgenticGate {
     return { ...base, state: 'installed' }
   }
 
-  /**
-   * The version the agent's binary reports right now, or the `fix` naming
-   * why nothing can be proved for it at all. Three ways to have no version
-   * and one to have one, which is the whole reason this is not inline.
-   */
+  /** The version the agent's binary reports right now, or the `fix` naming why nothing can be proved; three ways to have none and one to have one, hence not inline. */
   private async provableVersion(
     engine: EngineEntry,
     agent: string,
@@ -174,25 +154,11 @@ export class AgenticGate {
   }
 
   /**
-   * An agent that resolves its own binary observes its version by running
-   * that binary, and cursor's reaches the network on `--version` -- so the
-   * worst case is a stall nothing here bounds, and it lands inside whatever
-   * asked for the status.
-   *
-   * A launch pays it regardless: `proveAgenticPin` starts the engine before
-   * every agentic call, and a version read that is anything but current
-   * would let a self-updated binary run on a proof of the one it replaced.
-   * A listing does not -- it reports state rather than acting on it, and
-   * every consumer polls it -- so it answers from the last observation for
-   * the current binary key. One observation per key is in flight at a time,
-   * which is what keeps a stalled binary from accumulating a spawn per poll.
-   *
-   * Keyed by the binary's realpath and mtime when the agent resolves its own
-   * file (cursor lives under versions/<ver>/), else by the configured pin.
-   * A successful observation of a binary key is final for it, so neither a
-   * listing nor a launch spawns again until the binary changes; a failed one
-   * is retried. A pin-keyed observation spawns nothing, so it is refreshed
-   * on every call.
+   * An agent resolving its own binary observes its version by running it, and cursor reaches the network on `--version`: a stall nothing here bounds.
+   * A launch pays it regardless (`proveAgenticPin` runs before every call; a stale read would let a self-updated binary run on the old proof).
+   * A listing answers from the last observation for the current binary key, one observation in flight per key, so a stalled binary cannot accumulate a spawn per poll.
+   * Keyed by the binary's realpath and mtime when the agent resolves its own file (cursor: versions/<ver>/), else by the configured pin. A successful
+   * observation of a binary key is final until the binary changes; a failed one is retried; a pin key spawns nothing, so it refreshes every call.
    */
   private observedVersion(
     engineId: string,
@@ -218,16 +184,9 @@ export class AgenticGate {
   }
 
   /**
-   * One real probe per (engine, pin) in flight at a time. A pin already
-   * being probed hands every caller the same promise; a pin that already
-   * failed hands every caller the cached outcome with no runner call at
-   * all. Keyed by version, so a pin bump — the only sanctioned way to
-   * re-arm this gate — misses the cache on its own, with no separate
-   * invalidation needed.
-   *
-   * A probe that dials a round trip spawns a real agent, so it mints a launch
-   * nonce and holds it live for exactly the runner's own window, the same
-   * bracket the door's dispatch keeps around a caller's launch.
+   * One real probe per (engine, pin) in flight: a pin being probed hands every caller the same promise, a failed pin the cached outcome with no runner call.
+   * Keyed by version, so a pin bump (the only way to re-arm this gate) misses the cache. A probe dialing a round trip spawns a real agent, so it mints a launch
+   * nonce held for exactly the runner's window, the bracket dispatch keeps around a caller's launch.
    */
   private runProbe(
     engine: EngineEntry,

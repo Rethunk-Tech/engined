@@ -1,8 +1,4 @@
-/**
- * Resolves an OpenAI `model` string to a route for one door endpoint. Pure
- * over `Config` and the registry's `get`/`serves`/`entry` so it is testable
- * without `Bun.serve` or docker.
- */
+/** Resolves an OpenAI `model` string to a route for one door endpoint; pure over `Config` and the registry's `get`/`serves`/`entry`, testable without `Bun.serve` or docker. */
 
 import { chainHopRoutes } from './chain.ts'
 import { groupCursorModels, resolveCursorVariant } from './cursorModels.ts'
@@ -44,21 +40,10 @@ interface ResolveCtx {
 }
 
 /**
- * `@/cursor/<base>` collapses Cursor's own flat, per-reasoning-level model
- * ids onto one address per base (`modelsMenu.ts` builds the menu row this
- * mirrors). `reasoning_effort` and `service_tier` pick which of the base's
- * real, still-literal routes actually answers -- so this runs ahead of the
- * plain exact-model-string lookup below, which would otherwise hand every
- * request for a base the same bare/default variant regardless of what the
- * caller asked for. `thinking` (this door's own request extension, absent
- * by default) breaks the tie on a base where a plain and a `-thinking`
- * sibling share the same effort word -- `cursorModels.ts`'s own
- * `resolveCursorVariant` is where that selection actually happens.
- *
- * Gated on every one of this engine's routes being ambient (`upstream ===
- * null`, cursor's own shape): a config that instead points an engine literally
- * named "cursor" at a real upstream is a different engine in every way that
- * matters here, and must not have its own model ids swallowed by this.
+ * `@/cursor/<base>` collapses Cursor's flat per-reasoning-level ids onto one address per base (mirrors the `modelsMenu.ts` row). `reasoning_effort`
+ * and `service_tier` pick the real route, so this runs ahead of the exact-string lookup, which would hand every request the default variant.
+ * `thinking` breaks the tie where a plain and a `-thinking` sibling share an effort word (`resolveCursorVariant`).
+ * Gated on every route of the engine being ambient (`upstream === null`): an engine named "cursor" pointed at a real upstream must not have its ids swallowed.
  */
 function resolveCursorBase(
   engineRoutes: readonly ResolvedRoute[],
@@ -110,12 +95,7 @@ export function routeEgress(route: ResolvedRoute, config: Config): Egress {
   return config.upstreams.find((u) => u.id === route.upstream)?.egress ?? 'remote'
 }
 
-/**
- * `@/<model>`: the highest-preference route naming this model, across every
- * engine. Ordered local -> `lan` -> `remote` -> declaration, and resolved to
- * exactly ONE route -- it does not walk on failure. A caller wanting
- * fallback across candidates writes a chain instead.
- */
+/** `@/<model>`: the highest-preference route naming it across every engine (local, `lan`, `remote`, declaration order), resolved to exactly ONE route with no walk on failure; fallback is a chain. */
 function resolveOneSegment(model: string, ctx: ResolveCtx): ModelDispatch {
   const candidates = ctx.config.routes.filter((r) => !r.disabled && r.model === model)
   if (candidates.length === 0) {
@@ -127,19 +107,12 @@ function resolveOneSegment(model: string, ctx: ResolveCtx): ModelDispatch {
   return withEndpointCheck(winner as ResolvedRoute, ctx)
 }
 
-/**
- * `@/<engine>/<seg>`: engine+model normally, or engine+upstream when this
- * engine's own routes declare no model at all -- read from the engine's
- * declaration, never from whether `seg` happens to match an upstream id.
- * That stays single-valued only because config parse refuses an engine that
- * mixes modelless and model-bearing routes.
- */
+/** `@/<engine>/<seg>`: engine+model, or engine+upstream when the engine's routes declare no model (read from the declaration, not from whether `seg` matches an upstream id). Single-valued only because config parse refuses an engine mixing modelless and model-bearing routes. */
 function resolveTwoSegments(engineSeg: string, seg: string, ctx: ResolveCtx): ModelDispatch {
   if (!ctx.config.engines.some((e) => e.id === engineSeg)) {
     return fail(`"@/${engineSeg}/${seg}": engine "${engineSeg}" does not exist`)
   }
-  // Ahead of the route lookup, which would otherwise report a disabled
-  // engine's dropped routes as routes that never existed.
+  // Ahead of the route lookup, which would report a disabled engine's dropped routes as never existing.
   if (ctx.registry.entry(engineSeg)?.disabled) {
     return fail(`engine "${engineSeg}" is disabled in config`)
   }
@@ -194,11 +167,7 @@ function wildcardTemplate(
   return wild.length === 1 ? wild[0] : undefined
 }
 
-/**
- * Declared routes win. A miss against a catalog wildcard becomes a
- * synthesized route only when the cache already lists that wire id -- empty
- * inventory is a 400, not a parse failure.
- */
+/** Declared routes win. A miss against a catalog wildcard becomes a synthesized route only when the cache already lists that wire id; an empty inventory is a 400, not a parse failure. */
 export function resolveServedRoute({
   config,
   engineId,
@@ -290,22 +259,9 @@ export function resolveQualified(segments: readonly string[], ctx: ResolveCtx): 
 }
 
 /**
- * The endpoints a fallback list means anything on. Embeddings are absent
- * deliberately: a vector from a second engine is not interchangeable with the
- * first's, so falling back would answer with something the caller cannot
- * compare against what it already stored.
- *
- * Rerank is absent for a weaker reason and a stronger one. The weak reason is
- * that a second reranker's scores are on its own scale, which matters only to
- * a caller comparing them across calls -- an ordering over the caller's own
- * documents survives the fallback intact. The strong one is that nothing has
- * asked: no consumer sends rerank through a chain, so admitting it here would
- * ship an untested path. One line adds it when one does.
- *
- * Whether each individual hop serves the endpoint is not checked here. A chain
- * advances past a hop it cannot use, so a hop that does not serve this endpoint
- * fails as itself and the next one is tried -- and if none serves it, the
- * caller gets every hop's own reason rather than one sentence about the chain.
+ * The endpoints a fallback list means anything on. Embeddings are absent deliberately: a second engine's vector is not comparable with the first's.
+ * Rerank is absent because no consumer sends it through a chain, so admitting it would ship an untested path (one line adds it when one does).
+ * Per-hop `serves` is not checked here: a hop that cannot serve fails as itself and the next is tried, and the caller gets every hop's own reason.
  */
 export const CHAIN_ENDPOINTS: ReadonlySet<string> = new Set([
   CONTENT_ENDPOINT_CHAT,
@@ -332,14 +288,9 @@ function resolveChain(model: string, endpoint: string, config: Config): Dispatch
 }
 
 /**
- * `model` resolution for one door endpoint. A caller that has not said where
- * its prompt should run has not said whether it may leave the machine, so
- * absent or empty is fatal to the request rather than defaulted. A bare
- * (unqualified, no `@/`) string resolves only as a chain name. A one-segment
- * `@/<chain-id>` is that same chain, and the chain wins when the segment is
- * also a route model id; any other one-segment address stays the
- * highest-preference route. A bare model or engine id is 400, same as any
- * other unrecognised string.
+ * `model` resolution for one endpoint. A caller that has not said where its prompt runs has not said whether it may leave the machine, so absent or
+ * empty is fatal, not defaulted. A bare string resolves only as a chain name; one-segment `@/<chain-id>` is that chain and wins over a route model id;
+ * any other one-segment address is the highest-preference route; a bare model or engine id is 400.
  */
 export function resolveModel(
   model: string | undefined,
@@ -402,11 +353,7 @@ function claimedIds(config: Config, template: ResolvedRoute): Set<string> {
   return claimed
 }
 
-/**
- * Catalog rows synthesized from each wildcard template. A discovered id
- * whose wire id (or address segment) is already claimed by a declared
- * non-wildcard route on that engine+upstream is omitted -- the alias stays.
- */
+/** Catalog rows synthesized from each wildcard template; an id whose wire id or address segment a declared non-wildcard route on that engine+upstream already claims is omitted (the alias stays). */
 export function expandWildcardRoutes(config: Config, inventory: Inventory): ResolvedRoute[] {
   const out: ResolvedRoute[] = []
   for (const template of config.routes) {

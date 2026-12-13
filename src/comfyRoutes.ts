@@ -28,22 +28,10 @@ import { jsonError, STATUS_BAD_REQUEST, STATUS_NOT_FOUND } from './http.ts'
 import { KIBIBYTE, MEBIBYTE } from './records.ts'
 
 /**
- * Everything else the container answers, dispatched by method and
- * sub-path. Every GET is sub-pathed (`/history/{id}`, `/object_info/{type}`);
- * matching the bare GET form would match nothing a real caller ever sends
- * and would only invite one that shouldn't. `POST /history` is the exception:
- * it is the door's own erase verb, scoped to prompt ids this door bound and
- * temp uploads this origin sent, never the container's entire ledger.
- * `GET /queue` bare, `POST /free` and `POST /interrupt` are never forwarded:
- * `/free` evicts loaded weights (`release` is the door's own verb for that,
- * with the lease check that belongs there), `/interrupt` stops whatever the
- * container is CURRENTLY processing with no scoping of its own, and a bare
- * `/queue` is the container's entire global ledger. `POST /cancel` is the
- * door's own verb for the one those two would otherwise be wanted for: it
- * reads that ledger and interrupts on the caller's behalf, but only for a
- * `prompt_id` this door bound to this caller. Anything this door has
- * not explicitly allowlisted is refused the same way: the safe default is
- * to forward nothing at all.
+ * Everything else the container answers, dispatched by method and sub-path. Every GET is sub-pathed (`/history/{id}`, `/object_info/{type}`); a bare GET matches nothing a real caller sends.
+ * `POST /history` is the door's own erase verb, scoped to prompt ids this door bound and temp uploads this origin sent. Never forwarded: bare `GET /queue` (the container's whole global ledger),
+ * `POST /free` (evicts weights; `release` is the door's verb, with the lease check) and `POST /interrupt` (unscoped). `POST /cancel` reads the ledger and interrupts for a `prompt_id` this door bound to this caller.
+ * Anything not allowlisted is refused: forward nothing by default.
  */
 export function handleComfyProxy(
   ctx: DoorContext,
@@ -63,11 +51,7 @@ export function handleComfyProxy(
   }
 
   if (rest === COMFY_WS_SUFFIX) {
-    // A real upgrade never reaches here -- `fetch` intercepts it before
-    // routing, using the live `Bun.serve` server it is handed. This is only
-    // reached by a plain request against the ws path with no real socket
-    // behind it (a unit test's direct `door.fetch` call), which cannot be
-    // proxied at all.
+    // A real upgrade is intercepted by `fetch` before routing; this is reached only by a plain request with no socket (a test's direct `door.fetch`), which cannot be proxied.
     return jsonError(STATUS_BAD_REQUEST, 'this path is a websocket upgrade, not a plain request')
   }
   let forwarded: Promise<Response> | undefined
@@ -99,12 +83,7 @@ function comfyGet(proxy: ComfyProxy, rest: string, url: URL): Promise<Response> 
   return undefined
 }
 
-/**
- * A caller hanging up after `/prompt` has already been forwarded still owns
- * the prompt_id. The same gated cancel a deliberate `POST /cancel` would fire
- * is what stops the GPU job: the submission gate keeps the pending queue
- * empty, so the interrupt cannot stop a successor.
- */
+/** A caller hanging up after `/prompt` was forwarded still owns the prompt_id; the same gated cancel `POST /cancel` fires stops the GPU job, and the submission gate keeps the queue empty so it cannot stop a successor. */
 async function proxyComfyPromptAndCancelOnAbort(
   proxy: ComfyProxy,
   req: Request,
@@ -146,15 +125,8 @@ function comfyPost(proxy: ComfyProxy, rest: string, req: Request): Promise<Respo
 }
 
 /**
- * `GET /ws?clientId=`, upgraded: the door mints its own `clientId` rather
- * than forwarding whatever the caller supplied -- comfy filters progress
- * frames by that id with no ownership check of its own, so a caller free to
- * choose it could subscribe to another caller's job. The assigned id is
- * announced back over the socket itself, as the first text frame
- * (`comfyWebSocketHandlers.open` below), because a websocket upgrade
- * response carries no body to hand it back any other way; a caller's later
- * `POST /prompt` must carry the same id as its own `client_id` for comfy to
- * correlate the two.
+ * `GET /ws?clientId=`, upgraded: the door mints its own `clientId`, since comfy filters progress frames by that id with no ownership check and a caller-chosen one could subscribe to another's job.
+ * It is announced as the first text frame (`comfyWebSocketHandlers.open`), as an upgrade response has no body; a later `POST /prompt` must carry it as `client_id` for comfy to correlate.
  */
 export function handleComfyWsUpgrade(
   ctx: DoorContext,
@@ -182,13 +154,7 @@ const BACKPRESSURE_LIMIT_BYTES = BACKPRESSURE_LIMIT_MEBIBYTES * MEBIBYTE
 const MAX_CALLER_FRAME_KIBIBYTES = 64
 const MAX_CALLER_FRAME_BYTES = MAX_CALLER_FRAME_KIBIBYTES * KIBIBYTE
 
-/**
- * Bridges the caller's own upgraded socket to a fresh outbound connection to
- * the real container, one per caller connection. Comfy's own protocol is
- * server-to-client only (progress and preview frames); nothing a caller
- * could legitimately send back ever reaches comfy through this, so
- * `message` is a deliberate no-op.
- */
+/** Bridges the caller's upgraded socket to a fresh connection to the container, one per caller. Comfy's protocol is server-to-client only, so `message` is a deliberate no-op. */
 export const comfyWebSocketHandlers: Bun.WebSocketHandler<ComfyWsData> = {
   // A caller that stops reading is closed once this much is queued for it;
   // Bun's default would drop frames and leave it waiting on a lost "executed".

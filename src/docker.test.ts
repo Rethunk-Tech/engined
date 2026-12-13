@@ -164,12 +164,7 @@ function startMiss(): ExecResult {
   return { stdout: '', stderr: '', exitCode: 1 }
 }
 
-/**
- * A recording `Exec`: logs every call's argv into `calls`, always reports
- * `docker image inspect` as the redis fixture present, and defers any other
- * verb to `rest` -- returning `undefined` from `rest` falls through to a bare
- * success.
- */
+/** A recording `Exec`: logs every argv into `calls`, reports `docker image inspect` as the redis fixture present, and defers other verbs to `rest` (`undefined` falls through to success). */
 function recordingExec(
   calls: string[][],
   rest: (argv: readonly string[]) => ExecResult | undefined,
@@ -253,14 +248,11 @@ test('start: two concurrent calls against a stopped engine spawn exactly one con
     readyProbe,
   )
 
-  // Neither call is awaited before the other is issued -- both are in
-  // flight together, not sequenced.
+  // Neither call is awaited before the other is issued.
   const first = lifecycle.start('redis', SPEC, START_OPTS)
   const second = lifecycle.start('redis', SPEC, START_OPTS)
 
-  // Checked while the first `run` is still pending (RACE_RUN_DELAY_MS has
-  // not elapsed): a broken lock would have already logged a second `run`
-  // for the second call by now, since it never waits on the first.
+  // Checked while the first `run` is pending: a broken lock would already have logged a second `run`.
   await Bun.sleep(RACE_MIDFLIGHT_CHECK_MS)
   expect(runLog.length).toBe(1)
 
@@ -334,9 +326,7 @@ test('an engine warmed by start and never dispatched to still idle-stops', async
   const timers = manualTimers()
   const lifecycle = timed(buildExec({ stopLog, port: STUB_HOST_PORT_B }), timers)
 
-  // POST /engined/v1/engines/:id/start with no request behind it: nothing will ever
-  // call endLease, so before the countdown was armed here too this container
-  // stayed resident -- holding its GPU -- until the process died.
+  // `POST /engined/v1/engines/:id/start` with no request behind it: nothing calls endLease, so the countdown must be armed here too or the container holds its GPU until the process dies.
   await lifecycle.start('warm-only', SPEC, {
     idleStopSeconds: IDLE_STOP_SECONDS,
     readyTimeoutS: 1,
@@ -484,12 +474,7 @@ test('probe: a container docker still reports as up is left alone, not re-checke
   expect(runLog.length).toBe(1)
 })
 
-/**
- * A container that crashed, was OOM-killed or was removed behind engined's
- * back presents identically to this map: `running`, with a `private_url`
- * nothing answers on. Both reads that hand that record to a caller ask
- * docker first, so recovery never needs the daemon restarted.
- */
+/** A crashed, OOM-killed or removed container looks `running` with a `private_url` nothing answers on; both reads that hand it to a caller ask docker first, so recovery needs no daemon restart. */
 describe('a container that vanished underneath engined', () => {
   /** Live until `gone` flips, then absent exactly as docker reports it: `inspect` fails, and a re-`run` succeeds. */
   function vanishingExec(gone: { yet: boolean }, runLog: string[][]): Exec {
@@ -528,12 +513,7 @@ describe('a container that vanished underneath engined', () => {
   })
 })
 
-/**
- * An unclean exit -- a crash, a kill -9, a host reboot with the daemon dead --
- * leaves `shutdown` unrun and its containers up, against a map that starts
- * empty. Destroying one is worst exactly then, because whatever it was
- * serving is still being served.
- */
+/** An unclean exit leaves `shutdown` unrun and containers up against an empty map; destroying one is worst then, since it is still serving. */
 const ADOPTED_HOST_PORT = 41_000
 
 interface Orphan {
@@ -556,11 +536,7 @@ function orphanPs(orphan: Orphan): ExecResult {
   }
 }
 
-/**
- * The orphan `docker ps` reports under this engine's name, plus the ordinary
- * stub for everything else -- so a declined adoption really does fall
- * through to a fresh `run` on the stub's own port.
- */
+/** The orphan `docker ps` reports under this engine's name plus the ordinary stub, so a declined adoption falls through to a fresh `run`. */
 function orphanExec(orphan: Orphan, runLog: string[][]): Exec {
   const live = buildExec({ runLog, port: STUB_HOST_PORT_A })
   return (args) => (args[0] === 'ps' ? Promise.resolve(orphanPs(orphan)) : live(args))
@@ -580,8 +556,7 @@ test('an inconclusive inspect leaves a live container running rather than markin
   const lifecycle = new DockerLifecycle(wedged, readyProbe)
   await lifecycle.start('wedged', SPEC, START_OPTS)
 
-  // A timeout is not docker's answer that the container is gone; treating it
-  // as one hands the next start a `stopped` record it will `docker rm -f`.
+  // A timeout is not docker saying the container is gone; treating it so hands the next start a `stopped` record it will `docker rm -f`.
   const probed = await lifecycle.probe('wedged', SPEC)
   expect(probed.state).toBe('running')
   expect(probed.private_url).toBe(`127.0.0.1:${STUB_HOST_PORT_A}`)
@@ -721,9 +696,7 @@ test('probe: the image check is cached across repeated polls, not re-shelled on 
 })
 
 test('probe: a missing image is not cached -- a pull between polls is picked up without a restart', async () => {
-  // An annotated holder, not a bare `let`: the exec closure below reads this
-  // on every call, and a boolean captured before its first flip is narrowed
-  // to `false` for good at the point the closure is written.
+  // An annotated holder, not a bare `let`: a boolean captured before its first flip is narrowed to `false` inside the closure.
   const image: { present: boolean } = { present: false }
   const inspectCalls = { count: 0 }
   const lifecycle = new DockerLifecycle(
@@ -771,9 +744,7 @@ test('idle-stop failure is recorded as last_error, not thrown, the container sta
       }
     })
   }
-  // `docker stop` returns a resolved promise, so one microtask finishes
-  // stopContainer (last_error, restore running) and the next runs the
-  // idle-stop .then that re-arms or gives up.
+  // `docker stop` resolves at once, so one microtask finishes stopContainer and the next runs the idle-stop .then that re-arms or gives up.
   const settleIdleStop = (): Promise<void> => Promise.resolve().then(() => Promise.resolve())
 
   const lifecycle = new DockerLifecycle(exec, readyProbe)
@@ -793,10 +764,7 @@ test('idle-stop failure is recorded as last_error, not thrown, the container sta
   // The failed stop re-armed, so the reported instant is the new one.
   expect(Date.parse(status.idle_until ?? '')).toBeGreaterThan(Date.parse(firstUntil ?? ''))
 
-  // No new traffic arrives: the idle timer alone retries on the same
-  // cadence -- this is the fix. One initial attempt plus 3 retries, then it
-  // stops re-arming itself rather than retrying forever against a wedged
-  // daemon.
+  // No new traffic: the idle timer alone retries on the same cadence, one attempt plus 3 retries, then stops rather than retrying forever against a wedged daemon.
   const TotalAttemptsWithRetries = 4
   await waitForStops(TotalAttemptsWithRetries)
   await settleIdleStop()
@@ -809,9 +777,7 @@ test('idle-stop failure is recorded as last_error, not thrown, the container sta
 })
 
 test('readiness honours a POST probe and an accept range, not just an exact GET status', async () => {
-  // whisper answers only its inference path, only to POST, and a 4xx there still
-  // proves the route exists. A probe that degraded to `GET` and `=== status`
-  // would never report ready, and the engine would stall until its timeout.
+  // whisper answers only its inference path, only to POST; a 4xx there still proves the route exists. A GET-and-`=== status` probe would never report ready.
   const BadRequest = 400
   const AcceptMin = 200
   const AcceptMax = 499
@@ -867,10 +833,7 @@ test('start: a stale container by this name is removed and recreated from the cu
 })
 
 test('start: a container already running under this name is force-removed and recreated, not left name-conflicted', async () => {
-  // Real docker: `docker rm` without `-f` refuses a running container, and the
-  // `docker run` that follows then fails 125 "Conflict ... name already in
-  // use". This models both commands' real exit behaviour so the test fails
-  // against code that either omits `-f` or ignores rm's result.
+  // Real docker: `docker rm` without `-f` refuses a running container and the following `docker run` fails 125 "name already in use"; modelled so the test fails on code that omits `-f` or ignores rm's result.
   const calls: string[][] = []
   const hostPort = 40_022
   let removed = false
@@ -966,11 +929,7 @@ test('init = true reaches the run argv as --init, and is absent by default', () 
   expect(buildRunArgs('engined-x', { ...SPEC, init: false })).not.toContain('--init')
 })
 
-/**
- * `docker stop` is not instantaneous: it sends SIGTERM and waits out the
- * grace period before killing. Everything below forces that window open and
- * runs a request through it.
- */
+/** `docker stop` sends SIGTERM and waits out the grace before killing; everything below holds that window open and runs a request through it. */
 const STOP_GRACE_MS = 120
 const GRACE_IDLE_STOP_SECONDS = 0.02
 /** Comfortably after the countdown fires and comfortably before the grace ends. */
@@ -998,9 +957,7 @@ test("a request arriving inside docker stop's SIGTERM grace is never handed the 
   await lifecycle.start('grace', SPEC, opts)
   expect(runLog.length).toBe(1)
 
-  // The interleaving: idle-stop has fired and `docker stop` is blocked in its
-  // grace. Everything until PAST_GRACE_WAIT_MS below happens strictly inside
-  // that window, with the stop's own bookkeeping still to come.
+  // Idle-stop has fired and `docker stop` is blocked in its grace; everything until PAST_GRACE_WAIT_MS happens inside that window.
   await Bun.sleep(MID_GRACE_WAIT_MS)
   expect(stopLog.length).toBe(1)
   const dying = lifecycle.getStatus('grace')
@@ -1023,9 +980,7 @@ test("a request arriving inside docker stop's SIGTERM grace is never handed the 
 })
 
 test('a lease held when the container dies underneath engined does not survive the reconcile that notices', async () => {
-  // Comfy's shape: its leases come from a queue poller rather than from a
-  // request, so the poll that reconciles a dead container is the only thing
-  // that will ever release the lease that poller took.
+  // Comfy's leases come from a queue poller, so the poll that reconciles a dead container is the only thing that releases its lease.
   const gone = { yet: false }
   const stopLog: string[][] = []
   const live = buildExec({ stopLog, port: STUB_HOST_PORT_A })
@@ -1051,8 +1006,7 @@ test('a lease held when the container dies underneath engined does not survive t
   expect(restarted.state).toBe('running')
   expect(restarted.active_leases).toBe(0)
 
-  // A lease surviving the death would leave refreshIdle refusing to arm, and
-  // the restarted container would hold its GPU until the daemon restarts.
+  // A surviving lease would leave refreshIdle refusing to arm, and the restarted container would hold its GPU.
   await timers.fire(() => stopLog.length === 2)
   expect(stopLog.length).toBe(2)
   expect(lifecycle.getStatus('queue-lease').state).toBe('installed')
@@ -1098,9 +1052,7 @@ test('removeEngine keeps a container it could not stop, so shutdown still reache
   await expect(lifecycle.removeEngine('stuck')).rejects.toThrow(STOP_REFUSED)
   expect(stopLog.length).toBe(1)
 
-  // The interleaving: a reload's teardown asked for this engine and docker
-  // refused. Dropping the record here is what puts the container beyond every
-  // later stop -- it is still running, so the record must still say so.
+  // A reload's teardown asked for this engine and docker refused: the record must still say it runs, or it is beyond every later stop.
   const after = lifecycle.getStatus('stuck')
   expect(after.state).toBe('running')
   expect(after.private_url).toBe(`127.0.0.1:${STUB_HOST_PORT_A}`)
@@ -1142,9 +1094,7 @@ describe("a spec dir's declared build flags", () => {
       writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
       writeFileSync(join(dir, 'build-contexts'), 'shared=../shared\n')
 
-      // The path is relative to the spec dir in the file and absolute in the
-      // command: docker resolves a relative one against its own cwd, which is
-      // wherever the operator happens to be standing.
+      // Relative in the file, absolute in the command: docker resolves a relative path against its own cwd.
       expect(await buildFix(dir)).toBe(
         `docker build -t ${BuildSpec.image} --build-context shared=${resolve(dir, '../shared')} -f ${join(dir, 'Dockerfile')} ${dir}`,
       )
@@ -1158,15 +1108,11 @@ describe("a spec dir's declared build flags", () => {
     try {
       writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
       writeFileSync(join(dir, 'build-contexts'), 'shared=../shared\n')
-      // One entry per line, the way a real `build-args` is written -- the two
-      // values mirror `engines/chatterbox-en/build-args` rather than inventing
-      // a shape the loader never sees.
+      // One entry per line as a real `build-args` is written, mirroring `engines/chatterbox-en/build-args`.
       const buildArgs = ['PORT=8005', 'CHECKPOINT_MODULE=chatterbox.tts_turbo']
       writeFileSync(join(dir, 'build-args'), `${buildArgs.join('\n')}\n`)
 
-      // Values are taken literally -- unlike a context's path, which is a
-      // location this has to resolve; a build arg is whatever the Dockerfile
-      // means by it.
+      // Values are taken literally; unlike a context path, a build arg is whatever the Dockerfile means by it.
       expect(await buildFix(dir)).toBe(
         `docker build -t ${BuildSpec.image} --build-context shared=${resolve(dir, '../shared')}` +
           ' --build-arg PORT=8005 --build-arg CHECKPOINT_MODULE=chatterbox.tts_turbo' +
@@ -1184,8 +1130,7 @@ describe("a spec dir's declared build flags", () => {
       mkdirSync(resolve(dir, '../shared'), { recursive: true })
       writeFileSync(resolve(dir, '../shared/Dockerfile'), 'FROM scratch\n')
 
-      // A symlink in the spec dir would not do: buildkit reads `-f` off the
-      // filesystem but refuses to follow one out of the context.
+      // A symlink would not do: buildkit reads `-f` off the filesystem but refuses to follow one out of the context.
       expect(await buildFix(dir)).toBe(
         `docker build -t ${BuildSpec.image} -f ${resolve(dir, '../shared/Dockerfile')} ${dir}`,
       )
@@ -1200,9 +1145,7 @@ describe("a spec dir's declared build flags", () => {
     try {
       writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
 
-      // Every spec without the file -- which is nearly all of them -- must get
-      // the command it would get if the mechanism did not exist: not a stray
-      // space, not an empty flag.
+      // A spec without the file must get the command it would get if the mechanism did not exist: no stray space or empty flag.
       expect(await buildFix(dir)).toBe(
         `docker build -t ${BuildSpec.image} -f ${join(dir, 'Dockerfile')} ${dir}`,
       )

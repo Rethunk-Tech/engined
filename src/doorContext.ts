@@ -1,10 +1,4 @@
-/**
- * The shapes every door handler is written against: what an installer or a
- * test may inject, the live state a handler reads, and the comfy mediation
- * table that state carries. They live here rather than in `src/main.ts`
- * because the door's verb modules are imported BY main -- a type declared
- * there could only reach them as an import cycle.
- */
+/** The shapes every door handler is written against: injectables, live state, and the comfy mediation table. Here, not in `src/main.ts`, because main imports the verb modules and a type there would be an import cycle. */
 
 import process from 'node:process'
 import type { AgenticSpawn } from './agentic.ts'
@@ -34,12 +28,7 @@ export interface Door {
     (req: Request): Response | Promise<Response>
     (req: Request, server: EnginedServer): Response | Promise<Response | undefined> | undefined
   }
-  /**
-   * Re-reads `path`. Invalid TOML keeps the running config and records the
-   * error. A change to `listen_port` or `cursor_port` is refused unless
-   * `rebind` is given (hard reload); it runs before anything is swapped and
-   * moves the listeners, and a throw from it keeps the running config.
-   */
+  /** Re-reads `path`; invalid TOML keeps the running config and records the error. A `listen_port`/`cursor_port` change is refused unless `rebind` is given (hard reload), which runs before anything is swapped and whose throw keeps the running config. */
   reload: (path: string, rebind?: (next: Config) => void) => void
   /** False until a config has loaded: every route but the engines list answers 503. */
   live: () => boolean
@@ -85,12 +74,7 @@ export interface DoorOptions {
   usageStateRoot?: string
 }
 
-/**
- * Everything a content handler needs, bundled so each handler stays a
- * top-level function instead of a deep closure. `getConfig` rather than a
- * captured `Config` because `reload` swaps it out from under an in-flight
- * request's later lookups.
- */
+/** Everything a content handler needs, so handlers stay top-level functions. `getConfig`, not a captured `Config`, because `reload` swaps it under in-flight lookups. */
 export interface DoorContext {
   getConfig: () => Config
   registry: EngineRegistry
@@ -100,43 +84,17 @@ export interface DoorContext {
   registryOpts: RegistryOptions
   doorOpts: DoorOptions
   llamaRouters: Map<string, LlamaRouter>
-  /**
-   * Engine ids whose cached router belongs to a config generation `reload`
-   * has since superseded. Swapped for a fresh one lazily, on the first call
-   * after its own outstanding leases drain to zero -- never mid-flight, so
-   * a request that arrives after a reload but while an earlier one is still
-   * reading from the container joins the SAME occupancy tracker instead of
-   * getting a second one that has no idea what the first still has resident.
-   */
+  /** Engine ids whose cached router predates a `reload`; swapped lazily after its leases drain to zero, never mid-flight, so a later request joins the SAME occupancy tracker as one still reading. */
   staleLlamaRouters: Set<string>
-  /**
-   * Live launch-scoped nonces: minted where an agent is launched -- this
-   * door's own dispatch and the registry's round-trip probe, which shares
-   * this very set -- and deleted the moment that launch returns. A request
-   * naming one that is not in this set -- expired, or never minted -- is
-   * refused outright, whether or not it names an agentic engine: a leaked or
-   * reused URL is not a standing key.
-   */
+  /** Live launch-scoped nonces, minted at dispatch and the registry probe (which shares this set) and deleted when the launch returns. A request naming one not in the set is refused whether or not it names an agentic engine: a leaked URL is not a standing key. */
   launchNonces: Set<string>
-  /**
-   * Nonce to upstream id, for a dispatch-path launch routed to a real
-   * upstream: its child's keyless `/engined/v1/upstream/<nonce>/` route
-   * forwards there. Set and released beside `launchNonces`; an ambient launch
-   * or the probe never adds an entry, so its nonce is refused on that route.
-   */
+  /** Nonce to upstream id for a dispatch launch routed to a real upstream (its child's keyless `/engined/v1/upstream/<nonce>/` route). Set and released beside `launchNonces`; an ambient launch or the probe adds none, so its nonce is refused there. */
   launchUpstreams: Map<string, string>
-  /**
-   * Dispatch-path agentic launches currently running. The round-trip probe
-   * is not counted: it shares `launchNonces` but is not a caller fan-out.
-   */
+  /** Dispatch-path agentic launches running; the round-trip probe shares `launchNonces` but is not a caller fan-out. */
   agenticInFlight: number
   /** Comfy proxy mediation state, reload-durable. */
   comfyBindings: ComfyBindings
-  /**
-   * Names this origin uploaded to this engine with `type=temp`. In memory
-   * only: a tmpfs dies with the container, and a door restart that forgot
-   * the set simply refuses to delete a name it can no longer vouch for.
-   */
+  /** Names this origin uploaded with `type=temp`. In memory only: a tmpfs dies with the container, and a restart that forgot it refuses to delete a name it cannot vouch for. */
   comfyTempUploads: Map<string, Set<string>>
   /** One submission gate per comfy engine -- see `ComfySlots`. */
   comfySlots: ComfySlots
@@ -144,67 +102,35 @@ export interface DoorContext {
   usage: UsageTracker
   /** Latest translation and rerank probe verdicts, reported to `/engined/v1/probes`. */
   probes: ProbeStore
-  /**
-   * Monthly donor ceilings and the potluck liveness posts. Set by the door.
-   * A fixture that never serves a donated upstream leaves it unset.
-   */
+  /** Monthly donor ceilings and the potluck liveness posts; unset in a fixture that serves no donated upstream. */
   donorSpend?: DonorLedger
 }
 
 /**
- * The gate that keeps a comfy container holding at most one prompt at a time,
- * one promise chain per engine id.
- *
- * comfy's `/interrupt` stops whatever is running and carries no id to scope
- * it, so a cancel is only ever safe when nothing can inherit the GPU from the
- * prompt being cancelled. Holding submissions here is what makes that true by
- * construction: `POST /prompt` waits for the container's queue to drain before
- * it forwards, so there is never a successor queued behind the running job.
- *
- * In memory only, and deliberately: every submission re-reads the container's
- * own queue rather than trusting this map, so a door restart mid-render costs
- * one round trip and not a wrong answer. The GPU is one, so the gate is per
- * engine and not per origin.
+ * Keeps a comfy container holding at most one prompt, one promise chain per engine id. `/interrupt` carries no id, so a cancel is safe only when
+ * nothing can inherit the GPU: `POST /prompt` waits for the queue to drain before forwarding. In memory deliberately: each submission re-reads
+ * the container's queue, so a restart mid-render costs a round trip, not a wrong answer. Per engine, not origin: the GPU is one.
  */
 type ComfySlots = Map<string, Promise<unknown>>
 
 /**
- * What this door has actually seen pass through a comfy engine's proxy:
- * every `prompt_id` `POST /prompt` handed back, keyed on the origin that
- * submitted it as well as the engine, and under each one the output
- * filenames a completed `/history` read surfaced for THAT prompt. `GET
- * /view`, `POST /queue` and `POST /history` are mediated against this table rather than
- * against anything the caller merely claims -- comfy's output directory is
- * shared, so a caller-supplied filename must never become a URL on its own
- * say-so, and one engine-wide filename set would hand every origin every
- * other origin's outputs.
+ * What this door has seen pass through a comfy engine's proxy: each `prompt_id` `POST /prompt` returned, keyed on engine and submitting origin,
+ * with the output filenames a completed `/history` surfaced for THAT prompt. `GET /view`, `POST /queue` and `POST /history` are mediated against it:
+ * the output directory is shared, so a caller-supplied filename must not become a URL on its say-so, and an engine-wide set would hand every origin every output.
  */
 export type ComfyBindings = Map<string, ComfyBinding>
 
-/**
- * One bound prompt: when this door bound it, and the output filenames a
- * completed `/history` read has surfaced for it since.
- *
- * `at` is creation time and is never refreshed by a later `/history` read, so
- * age means "how long ago this prompt was submitted" and not "how recently
- * someone polled it" -- a consumer cannot hold a binding open by polling.
- */
+/** One bound prompt: when this door bound it, and the output filenames a completed `/history` read surfaced. `at` is never refreshed by a later read, so polling cannot hold a binding open. */
 export interface ComfyBinding {
   at: number
   /** `(filename, subfolder, type)` as `/history` named them; `/view` rebuilds its query from this, never the caller's params. */
   views: { filename: string; subfolder: string; type: string }[]
 }
 
-/**
- * The one place a verb hands off a finished call record, so writing the
- * provenance line and crediting usage can never drift apart: a handler that
- * did only one would bill a call nobody can see logged, or log one usage
- * never counted.
- */
+/** The one handoff of a finished call record, so the provenance line and usage credit cannot drift apart (one without the other bills an unlogged call or logs an uncounted one). */
 function logModeFor(ctx: DoorContext, record: CallRecord): 'summary' | undefined {
   const routes = ctx.getConfig().routes
-  // Sibling counts need the whole list, but only a route that sets `log` can
-  // answer, so no address is built for the rest.
+  // Sibling counts need the whole list, but only a route that sets `log` can answer, so no address is built for the rest.
   const route = routes.find(
     (r) =>
       r.log !== undefined && addressForRoute(r, siblingRouteCount(r, routes)) === record.requested,
@@ -249,10 +175,7 @@ export function getLlamaRouter(ctx: DoorContext, engine: EngineEntry): LlamaRout
   return router
 }
 
-/**
- * After a reload, every cached router is stale-marked so its next
- * `getLlamaRouter` rebuilds it against the new routes.
- */
+/** After a reload every cached router is stale-marked so its next `getLlamaRouter` rebuilds against the new routes. */
 export function retireLlamaRouters(ctx: DoorContext, next: Config): void {
   const remainingIds = new Set(next.engines.map((e) => e.id))
   for (const [id, router] of ctx.llamaRouters) {
@@ -260,10 +183,7 @@ export function retireLlamaRouters(ctx: DoorContext, next: Config): void {
       ctx.staleLlamaRouters.add(id)
       continue
     }
-    // Dropped from config entirely: nothing will ever call
-    // getLlamaRouter for this id again, so leaving it stale-marked
-    // would leak it forever. An outstanding lease still gets to finish
-    // -- the stale mark is the only trace left for it.
+    // Dropped from config: nothing calls getLlamaRouter for this id again, so a stale mark would leak. An outstanding lease still finishes; the mark is its only trace.
     if (router.hasOutstandingLeases()) {
       ctx.staleLlamaRouters.add(id)
       continue

@@ -1,35 +1,18 @@
-/**
- * One structured line to journald per call, not per attempt. A `systemd
- * --user` service's stdout is journald by default, so writing a JSON line to
- * stdout is the whole mechanism — no log-level framework, no journal binding.
- */
+/** One structured line to journald per call, not per attempt: a `systemd --user` service's stdout is journald, so a JSON line to stdout is the whole mechanism. */
 
 import process from 'node:process'
 import type { Egress } from './types.ts'
 
 /**
- * What one attempt cost, exactly as the engine reported it -- never derived,
- * estimated, or converted. The four paid upstreams on this box all bill on
- * tokens and all report them in the OpenAI `usage` shape, so this is a copy
- * of what came back rather than a second accounting engined would have to
- * keep right.
- *
- * Every field is optional because engines differ in which they send: an
- * embeddings reply has no completion half, and llama-server's rerank reports
- * `prompt_tokens` and `total_tokens` and nothing else. A field engined did
- * not receive is absent, never zero -- zero is a number a sum would trust.
+ * What one attempt cost, exactly as the engine reported it: never derived, estimated or converted (paid upstreams report the OpenAI `usage` shape).
+ * Fields are optional since engines differ (embeddings have no completion half; llama-server rerank sends only prompt and total). A field not
+ * received is absent, never zero, which a sum would trust.
  */
 export interface Usage {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
-  /**
-   * What the run cost in dollars, where the thing that ran worked it out
-   * itself -- the agentic CLIs do, and they are the one kind whose token
-   * counts cannot be summed into a price. Never engined's own multiplication
-   * of tokens by a rate card: no rate card lives in this repo, and one that
-   * did would be wrong the week a provider repriced.
-   */
+  /** Dollars, where the thing that ran worked it out itself (agentic CLIs, whose tokens cannot be summed into a price). Never engined's tokens-times-rate-card: no rate card lives here and it would be wrong the week a provider repriced. */
   cost_usd?: number
 }
 
@@ -59,14 +42,8 @@ export interface Attempt {
   /** What the engine said this attempt cost. Absent whenever it reported nothing -- see `streamed`, and `Usage`. */
   usage?: Usage
   /**
-   * This attempt answered with a stream rather than a body. Its `usage`, when
-   * present, was read out of the frames themselves; when absent, the upstream
-   * stated no cost in them -- for an OpenAI-shaped one that means the caller
-   * did not send `stream_options: {include_usage: true}`, which is the only
-   * thing that puts a usage frame in the reply.
-   *
-   * Recorded either way, so a sum over these lines can tell "cost nothing"
-   * from "cost unknown" instead of reading a month of streamed chat as zero.
+   * This attempt answered with a stream. `usage`, when present, was read from the frames; when absent the upstream stated none (an OpenAI-shaped one
+   * needs `stream_options: {include_usage: true}`). Recorded either way so a sum can tell "cost nothing" from "cost unknown".
    */
   streamed?: true
 }
@@ -78,13 +55,7 @@ export interface CallRecord {
   engine_used: string | null
   /** The upstream of the attempt that actually answered. `null` alongside `engine_used: null` — nothing answered. */
   upstream_used: string | null
-  /**
-   * One entry per image `src/visionBridge.ts` sent to a route's
-   * `vision_bridge` address, in image order. Never the caption text itself
-   * (INVARIANT: no door logs prompt content -- a caption is content too).
-   * Absent when the call carried no image, or dispatched to a route with no
-   * bridge configured.
-   */
+  /** One entry per image `src/visionBridge.ts` sent to a route's `vision_bridge` address, in order; never the caption text (no door logs prompt content). Absent without an image or bridge. */
   vision_bridge?: Attempt[]
 }
 
@@ -93,12 +64,7 @@ export function writeToStdout(line: string): void {
   process.stdout.write(`${line}\n`)
 }
 
-/**
- * Picks only the known fields, so a caller that spreads a headers object onto
- * an attempt never leaks it into the line. Runtime, not compile-time: a cast
- * to `Attempt` defeats excess-property checking, and provenance is written to
- * journald where a leaked bearer token cannot be recalled.
- */
+/** Picks only the known fields so a spread headers object never leaks into the line; runtime, since a cast to `Attempt` defeats excess-property checking and journald cannot recall a leaked bearer token. */
 function serializeAttempt(attempt: Attempt): Attempt {
   return {
     engine: attempt.engine,
@@ -126,31 +92,15 @@ const HEADER_EGRESS = 'x-engined-egress'
 const HEADER_CHAIN = 'x-engined-chain'
 /** Only ever set for an agentic hop that reported its own dollar cost -- see `Usage.cost_usd`. Absent, never a fabricated zero, for every other engine. */
 const HEADER_COST_USD = 'x-engined-cost-usd'
-/**
- * How long this call waited for a llama role/container lease before it ever
- * reached the upstream -- `LlamaHop.queueMs` (`llama.ts`). Set on every
- * llama-routed answer, 0 included: a request that found its role already
- * resident still went through the same lease gate, it just was not held up
- * by it.
- */
+/** Time waited for a llama role/container lease before reaching the upstream (`LlamaHop.queueMs`). Set on every llama-routed answer, 0 included: a resident role still goes through the gate. */
 export const HEADER_QUEUE_MS = 'x-engined-queue-ms'
 /** Set only on the call that launched a downed llama container; carries the launch's milliseconds. */
 export const HEADER_START_MS = 'x-engined-start-ms'
 
 /**
- * The one place that turns an answering attempt into the headers a caller
- * sees -- built from the same fields `recordCall` already writes, so a
- * header can never claim something the provenance line does not. Every
- * answering site (a chain's terminal hop, or a verb with no chain support at
- * all) funnels through this rather than formatting its own strings.
- *
- * `chain` is set only when the request named one: a caller who addressed a
- * single route directly gets no chain header at all, not an empty one.
- *
- * `costUsd` is absent whenever the answering hop is streaming: an agentic
- * CLI's cost is only known once its process exits, which for a streamed
- * reply is after these headers already went out. That figure reaches the
- * caller in the stream's own final chunk instead -- see `agenticSse`.
+ * The one place an answering attempt becomes caller headers, built from the fields `recordCall` writes so a header cannot claim what the line does not.
+ * `chain` is set only when the request named one. `costUsd` is absent for a streaming hop: an agentic CLI's cost is known only at exit, after these headers
+ * went out, and reaches the caller in the stream's final chunk (`agenticSse`).
  */
 export function answeringHeaders(fields: {
   route: string

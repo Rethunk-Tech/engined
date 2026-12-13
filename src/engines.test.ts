@@ -140,8 +140,7 @@ describe('disabled engines', () => {
   })
 
   test('a route shape that would fail the boot is not checked on a disabled engine', () => {
-    // The escape hatch has to reach the check that refuses the boot: an
-    // engine nothing may start or route to cannot be why the daemon is down.
+    // The escape hatch must reach the check that refuses boot: an engine nothing may start or route to cannot be why the daemon is down.
     const root = newEnginesRoot()
     writeEngineSpec(root, 'llama-like', PULLED_CONTAINER)
     const reg = registry(
@@ -157,8 +156,7 @@ describe('disabled engines', () => {
   })
 
   test('a reload that disables an engine tears its container down like a removal', () => {
-    // The entry survives a disabling reload, so the removal that a dropped
-    // engine gets for free has to be asked for -- this is that ask.
+    // The entry survives a disabling reload, so the removal a dropped engine gets for free must be asked for.
     const removed = removedByReload(
       config({ engines: [engine({ id: 'llama' })] }),
       config({ engines: [engine({ id: 'llama', disabled: true })] }),
@@ -268,13 +266,11 @@ test("a reload keeps an unchanged upstream's cached catalog and drops a re-point
     inventory: inv,
   })
 
-  // A reload for an unrelated reason (a bakeoff engine added elsewhere,
-  // say) that leaves every upstream's own entry as it was.
+  // A reload for an unrelated reason that leaves every upstream entry as it was.
   reg.reload(cfgFor())
   expect(inv.peek(catalogUpstream)).toEqual(['model-a'])
 
-  // Re-pointed under the same id: the old provider's list must not survive
-  // on disk to be served when the new provider's first fetch fails.
+  // Re-pointed under the same id: the old provider's list must not survive on disk to be served if the new provider's first fetch fails.
   const repointed = { ...catalogUpstream, base_url: 'https://elsewhere.invalid/v1' }
   reg.reload(cfgFor(repointed))
   expect(inv.peek(repointed)).toEqual([])
@@ -323,11 +319,7 @@ describe("reloading an engine's route binding", () => {
     expect(removed).toEqual([])
   })
 
-  // The bindings-only failure this delivery exists to avoid: an engine with
-  // no routes at all (comfy, sometimes) has no binding either way, so a
-  // rule that merged the id-diff and binding checks into one would stop
-  // managing it silently the moment it had zero routes -- still typechecking,
-  // still constructing, and never torn down or reported missing.
+  // An engine with no routes (comfy) has no binding either way; a rule merging the id-diff and binding checks would silently stop managing it at zero routes.
   test('an engine with no routes at all has no binding to lose, and an unrelated reload does not spuriously tear it down', () => {
     const removed = removedByReload(
       config({ engines: [engine({ id: 'llama' })], routes: [] }),
@@ -383,11 +375,7 @@ describe('unavailable engines', () => {
   })
 })
 
-/**
- * Discovering this by trying costs a 502 on every streamed request, and the
- * alternative -- a hardcoded engine list per consumer -- goes stale the moment
- * engined gains an engine. So it is reported where the engines are defined.
- */
+/** Discovery by trying costs a 502 per streamed request, and a hardcoded per-consumer engine list goes stale, so it is reported where engines are defined. */
 describe('streaming capability', () => {
   function ttsSpec(streaming: boolean): string {
     return `
@@ -421,9 +409,7 @@ status = 200
     const streamingOf = (id: string) => listed.engines.find((e) => e.id === id)?.streaming
     expect(streamingOf('chunker')).toBe(true)
     expect(streamingOf('blocker')).toBe(false)
-    // An openai-http engine has no /openai/v1/audio/speech to stream on,
-    // and now that every kind can answer the question, its truthful answer
-    // is a real `false` rather than an `undefined` that reads as "unknown".
+    // An openai-http engine has no /openai/v1/audio/speech to stream on; its truthful answer is a real `false`, not an `undefined` that reads as unknown.
     expect(streamingOf('llama')).toBe(false)
   })
 })
@@ -492,13 +478,7 @@ describe("a route's capability fields reach GET /engined/v1/engines", () => {
   })
 })
 
-/**
- * A capability is not a served endpoint: `serves` says what the door
- * answers, and a route may declare capability fields on an engine whose
- * spec serves nothing at all to ask them through. Checked at registry
- * construction, the same tier as the wire and self-upstream checks above --
- * `serves` comes from the loaded spec, which is not known until here.
- */
+/** A capability is not a served endpoint: a route may declare capability fields on an engine whose spec serves nothing to ask them through. Checked at registry construction, since `serves` comes from the loaded spec. */
 describe('a declared capability whose endpoint is unserved fails at startup', () => {
   test('a route declaring a capability on a spec-less engine with an empty serves list fails, naming the engine and its kind', () => {
     const cfg = config({
@@ -559,9 +539,7 @@ describe('the kind-dependent filename/role split runs at registry construction, 
     ).toThrow(RX_MISSING_ROLE)
   })
 
-  // Only an stt route can mean anything by it. A llama route carrying the key
-  // would read as a promise the door never consults, since translations is not
-  // a path that engine serves at all.
+  // Only an stt route can mean anything by it; on a llama route the key would be a promise the door never consults.
   test('a llama-shaped route declaring translate fails at construction', () => {
     expect(
       llamaLikeFailsAtConstruction(
@@ -722,9 +700,7 @@ describe('comfy: the lease a busy queue takes', () => {
         busy = true
         await Bun.sleep(90)
 
-        // Every docker call the transition awaits is a window in which the
-        // container holds no lease and no countdown: a model switch landing
-        // there stops a comfy that has just been observed working.
+        // Every docker call the transition awaits is a window with no lease and no countdown: a model switch landing there stops a comfy just seen working.
         expect(execLog.slice(settled)).toEqual([])
         expect(lifecycle.getStatus('comfy').active_leases).toBe(1)
         expect(lifecycle.getStatus('comfy').state).toBe('running')
@@ -797,10 +773,7 @@ describe('spec construction is routed through the per-engine builder', () => {
   })
 
   test('llama started through the registry carries --models-preset and its :ro mounts', async () => {
-    // start() on an openai-http engine with a models_dir renders the preset
-    // to stateDir()/llama/<id>/preset.ini unconditionally (paths.ts's own
-    // llamaPresetPath, not overridable via RegistryOptions) -- the
-    // same path the real running engine has bind-mounted.
+    // start() on an openai-http engine with a models_dir renders the preset to stateDir()/llama/<id>/preset.ini (not overridable via RegistryOptions), the path the real engine bind-mounts.
     const restoreStateHome = redirectStateHome()
     const { reg, runArgvCalls } = capturingRegistry(
       engine({
@@ -870,10 +843,7 @@ describe('spec construction is routed through the per-engine builder', () => {
   })
 })
 
-// Every `toHaveLength(1)` above reads as "exactly one container started".
-// That only holds while the log sees one-shot runs too: an artifact check is
-// a `docker run` no fixture above triggers, and a log blind to it would let
-// an extra container start pass a length assertion unnoticed.
+// `toHaveLength(1)` above means "exactly one container started", which holds only while the log also sees one-shot runs such as an artifact check.
 test('an artifact only a named volume can hold starts its own check container, logged beside the detached start', async () => {
   const root = newEnginesRoot()
   writeEngineSpec(root, 'volume-stt', STT_VOLUME_ARTIFACT)
@@ -896,10 +866,7 @@ test('an artifact only a named volume can hold starts its own check container, l
 
 const RX_KOKORO_LIKE = /kokoro-like/
 
-// [engine.args] reached argv only via buildLlamaSpec and buildComfySpec --
-// every other container kind (tts, stt, any future one) fell through
-// loadEngineSpec's `return loaded;` untouched, so args were parsed,
-// forbidden-flag-checked at config parse, and then silently dropped.
+// [engine.args] must reach argv for every container kind (tts, stt, future ones), not only llama and comfy; otherwise they are parsed, flag-checked at config parse, then silently dropped.
 describe('a container kind with no dedicated builder still gets [engine.args]', () => {
   test("a stt engine's real command carries [engine.args] appended in the run argv", async () => {
     const root = newEnginesRoot()
@@ -929,15 +896,8 @@ describe('a container kind with no dedicated builder still gets [engine.args]', 
     }
   })
 
-  /**
-   * chatterbox/kokoro's real shape: `command = []` because the image's own
-   * CMD is already correct. Appending flags to an EMPTY command array does
-   * not extend anything -- `buildRunArgs` pushes `image, ...command`, so an
-   * empty command means "run the image's own CMD unmodified" and a
-   * non-empty one REPLACES it. Honouring args there would silently corrupt
-   * the container's launch, not merely do nothing; rejecting at spec-load
-   * is the only shape that gives an operator either the effect or an error.
-   */
+  // chatterbox/kokoro: `command = []` because the image CMD is right. `buildRunArgs` pushes `image, ...command`, so appending args to an empty
+  // command would REPLACE the image CMD and corrupt the launch; rejecting at spec-load gives the operator the effect or an error.
   test('a tts engine with an image-defined (empty) command rejects non-empty [engine.args] loudly, at construction', () => {
     const root = newEnginesRoot()
     writeEngineSpec(root, 'kokoro-like', TTS_EMPTY_COMMAND)
@@ -973,11 +933,7 @@ describe('a container kind with no dedicated builder still gets [engine.args]', 
   })
 })
 
-/**
- * Liveness the test can change mid-run: the container under test is up when
- * it starts and dies afterwards, so a fixed answer cannot express it -- a
- * dead-from-the-first-inspect container never reaches `running` at all.
- */
+/** Liveness the test can change mid-run: up at start, dead afterwards (a dead-from-the-first-inspect container never reaches `running`). */
 function comfyExecLiveness(live: { alive: boolean }): Exec {
   const base = comfyExec()
   return (args) => {
@@ -1146,11 +1102,7 @@ describe('model-bearing stt: switching models is a stop-and-restart', () => {
   })
 })
 
-/**
- * Holds the first `docker port` that follows the container's own `run`: a
- * point inside the start, after the container exists and before the caller's
- * lease is taken.
- */
+/** Holds the first `docker port` after the container's own `run`: after the container exists, before the caller's lease is taken. */
 function holdingProbe(reached: () => void, held: Promise<void>): (base: Exec) => Exec {
   let ran = false
   let holding = false
@@ -1209,9 +1161,7 @@ test('a start on a running container asks docker once, not once to reconcile and
 test('a model switch one microtask after a leased start resolves finds the lease already held', async () => {
   const { reg, runLog, stopLog } = sttSwitchRegistry()
   try {
-    // `startsInFlight` does not cover the engine here -- `start` has already
-    // returned -- so the only thing standing between the container and a
-    // competing switch is a lease the start itself took.
+    // `startsInFlight` no longer covers the engine (`start` returned), so only a lease the start itself took stands between the container and a competing switch.
     const started = await reg.start('whisper-like', 'small', { lease: true })
     expect(started.active_leases).toBe(1)
 
@@ -1221,10 +1171,7 @@ test('a model switch one microtask after a leased start resolves finds the lease
   }
 })
 
-// A running container keeps the shape it was started with until it next
-// starts, so an operator who edits config and reloads sees no effect and
-// nothing tells them why. HUMANS.md has a whole troubleshoot row for it. The
-// engine row is where that answer belongs.
+// A running container keeps its start-time shape until it restarts, so a config edit plus reload shows no effect and nothing says why (HUMANS.md has a troubleshoot row); the engine row answers it.
 describe('a running engine whose config generation has been replaced', () => {
   /** The same comfy engine with one launch-affecting value changed. */
   function comfyConfigWith(readyTimeoutS: number): Config {

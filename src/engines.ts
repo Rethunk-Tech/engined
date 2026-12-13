@@ -1,9 +1,4 @@
-/**
- * The one consumer and operator surface: composes config, spec loading and
- * the container lifecycle into `GET /engined/v1/engines`, `GET /openai/v1/models` and
- * `POST /engined/v1/engines/:id/start`. Nothing here talks to docker or parses TOML
- * directly — that is `docker.ts` and `spec.ts`'s job.
- */
+/** The one consumer and operator surface: composes config, spec loading and the container lifecycle into the engines, models and start routes. Docker and TOML stay in `docker.ts` and `spec.ts`. */
 
 import { rmSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -58,12 +53,7 @@ export class EngineRegistry {
   /** False when `opts.presetHostPath` overrode the per-engine default -- a test-only path shared across engines that teardown must never delete out from under a sibling. */
   private readonly usesDefaultPresetPath: boolean
   private readonly inventoryWatch: InventoryWatch
-  /**
-   * The shape each running container was started under, set when this registry
-   * starts or adopts one. A later launch overwrites it and only a running
-   * engine is ever asked, so a leftover entry for something stopped cannot
-   * report a supersession that is not there.
-   */
+  /** The shape each running container was started under, set on start or adopt. Only running engines are asked, so a stale entry cannot report a supersession that is not there. */
   private readonly launchedShape = new Map<string, string>()
   private config: Config
   private entries: Entry[]
@@ -98,9 +88,7 @@ export class EngineRegistry {
     this.config = config
     this.entries = buildEntries(config, this.specOptions, this.presetHostPathFor)
     this.byId = new Map(this.entries.map((e) => [e.engine.id, e]))
-    // Attached here, not passed to the constructor above: `createDoor` builds
-    // its own lifecycle to share with the llama routers and hands it in, and
-    // a constructor argument would never reach that one.
+    // Attached here, not in the constructor: `createDoor` builds its own lifecycle to share with the llama routers, and a constructor argument would not reach it.
     this.lifecycle.onChange((id) => {
       this.announce(id)
     })
@@ -116,27 +104,15 @@ export class EngineRegistry {
     return this.inventoryWatch.count()
   }
 
-  /**
-   * Arm catalog timers and kick a fetch without waiting for it. Listen must
-   * not sit on the provider; the first menu after boot may still be empty.
-   */
+  /** Arm catalog timers and kick a fetch without waiting: listen must not sit on the provider, so the first menu after boot may be empty. */
   startInventoryRefresh(): void {
     this.inventoryWatch.start(this.config)
   }
 
-  /**
-   * Subscribers to engine state changes. A set, so a dropped connection
-   * removes exactly its own listener and a reconnect is a fresh entry rather
-   * than a duplicate of the old one.
-   */
+  /** A set, so a dropped connection removes exactly its own listener and a reconnect is a fresh entry. */
   private readonly watchers = new Set<(status: EngineStatus) => void>()
 
-  /**
-   * Subscribe to state changes; the returned function unsubscribes. Callers
-   * get the changed engine's full status, not just its id -- a consumer
-   * receiving only an id has to turn around and ask, which reintroduces the
-   * polling the stream exists to remove.
-   */
+  /** Subscribe to state changes; returns the unsubscribe. Callers get the full status, since an id alone forces the polling the stream exists to remove. */
   watch(listener: (status: EngineStatus) => void): () => void {
     this.watchers.add(listener)
     return () => this.watchers.delete(listener)
@@ -148,26 +124,18 @@ export class EngineRegistry {
     if (!entry || this.watchers.size === 0) {
       return
     }
-    // syncStatus, not statusFor: the async one runs an installability probe,
-    // which is both a docker round trip on every transition and a path that
-    // can itself transition -- announcing from inside it would recurse.
+    // syncStatus, not statusFor: the async one probes docker on every transition and can itself transition, so announcing from inside it would recurse.
     const status = this.syncStatus(entry)
     for (const listener of this.watchers) {
       try {
         listener(status)
       } catch {
-        // A broken subscriber is its own problem; the lifecycle transition
-        // that triggered this has already happened either way.
+        // A broken subscriber is its own problem; the transition already happened.
       }
     }
   }
 
-  /**
-   * Everything `getStatus`/spec loading already know, with no docker round
-   * trip and no version proof: optimistic `installed`, the same resting
-   * assumption a container gets before its first probe. `statusFor` is the
-   * authoritative, async check.
-   */
+  /** What `getStatus`/spec loading already know, with no docker round trip or version proof: optimistic `installed`. `statusFor` is the authoritative async check. */
   private syncStatus(entry: Entry): EngineStatus {
     const { engine } = entry
     if (engine.disabled) {
@@ -205,14 +173,7 @@ export class EngineRegistry {
     return catalog === undefined ? status : { ...status, ...catalog }
   }
 
-  /**
-   * The literal call that brings a running container up to the config now in
-   * force, or `undefined` when it is already on it.
-   *
-   * Only ever asked of something running: a stopped engine reads its current
-   * config at its next start by construction, and reporting supersession for
-   * one would be reporting a problem that does not exist.
-   */
+  /** The literal call that brings a running container up to the config now in force, or `undefined`. Only asked of running engines: a stopped one reads its config at next start. */
   private supersededBy(entry: Entry, runtime: RuntimeStatus): string | undefined {
     if (runtime.state !== 'running') {
       return undefined
@@ -227,24 +188,14 @@ export class EngineRegistry {
     return `curl -s -X POST localhost:${this.config.listen_port}/engined/v1/engines/${entry.engine.id}/stop`
   }
 
-  /**
-   * `shape` is built from the config in force when the call that proved the
-   * container was made, not when it returns: a reload in between would
-   * otherwise record the new config for a container still running the old.
-   */
+  /** `shape` is built from the config in force when the proving call was made, not when it returns: a reload in between would record the new config for a container running the old. */
   private recordShape(id: string, proved: boolean | undefined, shape: string): void {
     if (proved === true) {
       this.launchedShape.set(id, shape)
     }
   }
 
-  /**
-   * `syncStatus` for a container engine's non-running case is superseded by
-   * `lifecycle.probe`, which checks image *and* artifact presence read-only
-   * (never starts a container) so a never-started engine with either missing
-   * reports `unavailable` on the very first `GET /engined/v1/engines` rather than
-   * waiting for a start attempt to notice.
-   */
+  /** Supersedes `syncStatus` for a container engine's non-running case: `lifecycle.probe` checks image and artifact presence read-only, so a never-started engine with either missing reports `unavailable` on the first listing. */
   private async statusFor(entry: Entry, fresh = true): Promise<EngineStatus> {
     if (entry.engine.disabled) {
       return disabledStatus(entry, this.config.routes)
@@ -254,9 +205,7 @@ export class EngineRegistry {
       if (spec.kind === 'agentic-cli') {
         return this.agentic.status(entry.engine, spec, fresh, this.config)
       }
-      // A spec-less proxy: nothing to probe and nothing resident -- an
-      // address is either configured or it is not, and syncStatus's
-      // optimistic `installed` already says as much.
+      // A spec-less proxy has nothing to probe or hold resident; syncStatus's optimistic `installed` already says so.
       return this.syncStatus(entry)
     }
     const { engine } = entry
@@ -314,18 +263,9 @@ export class EngineRegistry {
   }
 
   /**
-   * `model`, when given, selects which of the engine's own model-bearing
-   * routes should be resident -- meaningful only for a `kind === "stt"`
-   * engine today (whisper), which loads its model at container start rather
-   * than through a router like llama's.
-   *
-   * `opts.lease` hands back a container already held for the caller's own
-   * request. A caller that takes its own lease after this resolves cannot:
-   * the in-flight guard stops covering the engine the moment `start` returns,
-   * and the caller's continuation is a microtask later -- a competing model
-   * switch running in between reads zero leases and no start in flight, and
-   * stops a container under a request already admitted. Taken here, the
-   * in-flight guard and the lease are one continuous interval.
+   * `model` selects which of the engine's routes should be resident; only `kind === "stt"` (whisper) uses it, as it loads its model at container start.
+   * `opts.lease` hands back a container already held for the caller: a lease taken after this resolves races a competing model switch, which
+   * would read zero leases and no start in flight and stop a container under an admitted request.
    */
   async start(
     id: string,
@@ -333,20 +273,16 @@ export class EngineRegistry {
     opts?: { lease?: boolean },
   ): Promise<EngineStatus & { launched: boolean }> {
     const entry = this.entryOrThrow(id)
-    // Listed by `GET /engined/v1/engines` and startable are different things: an
-    // operator can see it is off, and starting it is still the config edit.
+    // Listed by `GET /engined/v1/engines` and startable differ: the operator sees it is off, and starting it is the config edit.
     if (entry.engine.disabled) {
       throw new Error(`engine "${id}" is disabled in config`)
     }
     if (!isContainerSpec(entry.spec.spec)) {
-      // Nothing to warm up: a spec-less proxy or an agentic-cli engine has
-      // no standing container.
+      // No standing container to warm up.
       return { ...(await this.statusFor(entry)), launched: false }
     }
     this.comfy.forget(id)
-    // The preset file is the record of what a running llama was launched
-    // with, which `LlamaRouter` compares against to decide on a recreate;
-    // rewriting it under a live container would make that comparison lie.
+    // The preset file records what a running llama was launched with, which `LlamaRouter` compares to decide on a recreate; rewriting it would make that lie.
     const { state } = this.lifecycle.getStatus(id)
     if (
       isLocalLlama(entry.engine, entry.spec.spec.kind) &&
@@ -360,29 +296,22 @@ export class EngineRegistry {
     await this.residency.stopForSwitch(id, model)
     this.residency.enter(id)
     try {
-      // `launched` is the lifecycle start lock's own answer to "did this call
-      // spawn it", not a pre-read snapshot -- two concurrent calls on one cold
-      // engine resolve to exactly one `true`.
+      // `launched` is the lifecycle start lock's own answer, not a pre-read snapshot: two concurrent calls on one cold engine yield exactly one `true`.
       const { launched, adopted } = await this.lifecycle.start(id, spec, {
         idleStopSeconds: entry.engine.idle_stop_seconds,
         readyTimeoutS: entry.engine.ready_timeout_s,
         specSource: entry.spec.source,
       })
-      // Only the call whose own spec the container runs records it: a joiners'
-      // start resolves off the launcher's promise with this call's model
-      // unapplied, so recording it would name a model the container is not
-      // running and the next start for the real one would recreate it.
+      // Only the launching call records its model: a joiner resolves off the launcher's promise with its own model unapplied, and recording it would make the next start recreate the container.
       if (launched === true || adopted === true) {
         this.residency.started(id, model)
       }
-      // A start that found the container already up did not apply this
-      // shape; recording it would hide the restart the old one still needs.
+      // A start that found the container already up did not apply this shape; recording it would hide the restart the old one still needs.
       this.recordShape(id, launched === true || adopted === true, shape)
       if (opts?.lease === true) {
         this.lifecycle.beginLease(id)
       }
-      // Read after the lease so it reports it; probing again would repeat the
-      // `docker inspect` `lifecycle.start` just made on every request.
+      // Read after the lease so it reports it; probing again would repeat the `docker inspect` `lifecycle.start` just made.
       return {
         ...this.inventoryWatch.withFix(
           statusFrom({
@@ -399,11 +328,7 @@ export class EngineRegistry {
     }
   }
 
-  /**
-   * Why a per-container read cannot answer for this engine, or `undefined` if
-   * it can. A spec-less proxy or an agentic-cli engine has no container, and
-   * says so rather than returning an empty result that reads like a quiet one.
-   */
+  /** Why a per-container read cannot answer for this engine, or `undefined`; a spec-less proxy or agentic-cli engine says so rather than returning an empty result that reads like a quiet one. */
   private containerRefusal(id: string): { error: string } | undefined {
     const entry = this.byId.get(id)
     if (!entry) {
@@ -435,11 +360,7 @@ export class EngineRegistry {
     return res.ok ? res.resources : { error: res.error }
   }
 
-  /**
-   * Explicit stop, for an operator reclaiming the GPU rather than waiting out
-   * the idle countdown. Stopping something already stopped is a no-op that
-   * reports the same state, so a consumer never has to check first.
-   */
+  /** Explicit stop to reclaim the GPU instead of waiting out the idle countdown; stopping a stopped engine is a no-op reporting the same state. */
   async stop(id: string): Promise<EngineStatus> {
     const entry = this.entryOrThrow(id)
     if (isContainerSpec(entry.spec.spec)) {
@@ -449,12 +370,7 @@ export class EngineRegistry {
     return this.statusFor(entry)
   }
 
-  /**
-   * Stops this engine and keeps it stopped, so something outside this process
-   * can load the same weights without racing the door for the pool. Only a
-   * container engine can be held: nothing else occupies memory the holder
-   * could want back.
-   */
+  /** Stops this engine and keeps it stopped so something outside can load the same weights without racing the door. Container engines only. */
   async hold(id: string, seconds: number): Promise<EngineStatus> {
     const entry = this.entryOrThrow(id)
     if (!isContainerSpec(entry.spec.spec)) {
@@ -473,17 +389,9 @@ export class EngineRegistry {
   }
 
   /**
-   * Drops an engine's loaded weights without stopping it -- the operation a
-   * consumer wants between phases, when the GPU is needed for something else
-   * but the container's own startup is not worth paying again. ComfyUI reloads
-   * its custom nodes on boot, which is the cost `stop` would charge here.
-   *
-   * Only comfy has such an endpoint: llama's residency is engined's own to
-   * manage (`models_max` and the router's swap), so an outside release would
-   * fight it, and a TTS or STT container reloads in about a second, which is
-   * cheaper than the endpoint needed to avoid it. Never silently a no-op: a
-   * caller told the memory was released when it was not would go on to
-   * schedule work that cannot fit.
+   * Drops an engine's loaded weights without stopping it, for a consumer between phases (ComfyUI reloads its custom nodes on boot, which `stop` would charge).
+   * Only comfy has such an endpoint: llama residency is engined's own (an outside release would fight it) and TTS/STT reload in about a second.
+   * Never silently a no-op: a caller told memory was released when it was not would schedule work that cannot fit.
    */
   async release(id: string): Promise<{ released: true } | { error: string }> {
     const entry = this.byId.get(id)
@@ -497,51 +405,30 @@ export class EngineRegistry {
     return await releaseComfyMemory(id, this.lifecycle, this.releaseFetch)
   }
 
-  /**
-   * A reload's teardown, in the background because `reload` is synchronous.
-   * A teardown that fails is reported rather than swallowed: `removeEngine`
-   * keeps the runtime when stop fails and rejects, so a later `shutdown` can
-   * still reach the container; this line is the trace that reload did not
-   * finish tearing it down.
-   */
+  /** A reload's teardown, in the background because `reload` is synchronous. A failed stop is reported, not swallowed: `removeEngine` keeps the runtime so `shutdown` can still reach it. */
   private teardown(id: string): void {
     this.launchedShape.delete(id)
     this.lifecycle.removeEngine(id).catch((err: unknown) => {
       process.stderr.write(`${id}: teardown after reload failed: ${errMessage(err)}\n`)
     })
-    // Only under the per-engine default path: a test override shares one
-    // path across engines, and deleting its directory would take a sibling
-    // engine's preset with it.
+    // Only under the per-engine default path: a test override shares one path across engines.
     if (this.usesDefaultPresetPath && this.isLocalLlama(id)) {
       rmSync(dirname(this.presetHostPathFor(id)), { recursive: true, force: true })
     }
   }
 
-  /**
-   * In-flight work keeps using the entries captured at call time; only new
-   * lookups see the rebuilt map. An engine dropped from `config` is stopped
-   * in the background rather than left orphaned; a running container whose
-   * shape changed is left alone until its next start.
-   */
+  /** In-flight work keeps the entries captured at call time. An engine dropped from `config` is stopped in the background; a running container whose shape changed is left until its next start. */
   reload(config: Config): void {
     const newEntries = buildEntries(config, this.specOptions, this.presetHostPathFor)
-    // A newly-disabled engine is torn down like a removed one: it keeps its
-    // entry so the route can report it, but nothing of it may keep running.
+    // A newly-disabled engine keeps its entry so the route can report it, but nothing of it may keep running.
     const newIds = new Set(newEntries.filter((e) => !e.engine.disabled).map((e) => e.engine.id))
     for (const old of this.entries) {
       if (!newIds.has(old.engine.id)) {
         this.teardown(old.engine.id)
       }
     }
-    // A second, independent pass: an engine present in BOTH configs -- the
-    // id diff above only catches an add or a remove -- whose LOCAL binding
-    // changed. Repointing llama's own routes away from "local" changes no
-    // engine id, so nothing else would notice its container is now
-    // orphaned, with nothing routed to it on this box. Never merged with
-    // the id-diff pass: an engine with no routes at all (comfy, sometimes)
-    // has no binding either way, so a bindings-only rule would silently
-    // stop managing it while still typechecking -- exactly the failure
-    // class this delivery removes elsewhere.
+    // Second pass: an engine in BOTH configs whose LOCAL binding changed (llama routes repointed away from "local" change no id, orphaning its container).
+    // Kept apart from the id diff: an engine with no routes (comfy) has no binding either way.
     for (const old of this.entries) {
       if (!newIds.has(old.engine.id)) {
         continue

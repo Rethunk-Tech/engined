@@ -1,9 +1,4 @@
-/**
- * Resolving a declared route to the engine, upstream and model it actually
- * names, and refusing at parse time the ones the engine's own spec cannot
- * serve: a local file where the kind forbids one, a resident model outside the
- * models directory, or a mix of modelled and model-less routes on one engine.
- */
+/** Resolving a declared route to its engine, upstream and model, and refusing at parse what the engine's spec cannot serve: a local file where the kind forbids one, a resident model outside the models directory, or modelled mixed with model-less routes. */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -139,8 +134,7 @@ export function parseRouteRaw(
     )
   }
   if (modelStr === WILDCARD_MODEL) {
-    // A catalog expansion is not one model: local-file keys, a wire alias,
-    // and per-route args would describe a SKU the operator has not named.
+    // A catalog expansion is not one model: local-file keys, a wire alias and per-route args would describe a SKU the operator has not named.
     for (const key of WILDCARD_FORBIDDEN_KEYS) {
       if (raw[key] !== undefined) {
         throw new ParseError(`${site} is a wildcard route and must not declare "${key}"`, {
@@ -156,8 +150,7 @@ export function parseRouteRaw(
       ? undefined
       : requireString(raw.display_name, `${site} "display_name"`, file)
   const rawFilename = optional(raw.filename, 'string', `${site} "filename"`, file)
-  // Escape from models_dir is `validateFilenameUnderModelsDir`'s; a line break
-  // is the one thing that check cannot see, and it would inject a preset line.
+  // Escape from models_dir is `validateFilenameUnderModelsDir`'s; a line break is what it cannot see, and would inject a preset line.
   if (rawFilename !== undefined && LINE_BREAK_RE.test(rawFilename)) {
     throw new ParseError(`${site} has a "filename" containing a line break`, {
       file,
@@ -172,16 +165,11 @@ export function parseRouteRaw(
   if (visionStr !== undefined && !VISION_KINDS.includes(visionStr as VisionKind)) {
     throw new ParseError(`${site} has invalid "vision" "${visionStr}"`, { file, key: 'vision' })
   }
-  // Fatal rather than ignored: a `vision` on a chat route is someone believing
-  // it does something, and a silently dropped key never corrects them.
+  // Fatal: a `vision` on a chat route is a belief it does something, and a silently dropped key never corrects it.
   if (visionStr !== undefined && roleStr !== 'vision') {
     throw new ParseError(`${site} has "vision" but is not role = "vision"`, { file, key: 'vision' })
   }
-  // Required rather than defaulted, because the default was the wrong answer
-  // for half the vision routes on this box. A reader model left undeclared is
-  // sent the describe check and fails it while working correctly, and nothing
-  // about that failure says the config is what is wrong. Refusing at parse is
-  // the only place that can say so.
+  // Required, not defaulted: an undeclared reader model is sent the describe check and fails it while working correctly, and nothing says the config is wrong; parse is the only place that can.
   if (roleStr === 'vision' && visionStr === undefined) {
     throw new ParseError(
       `${site} is role = "vision" and must declare "vision" ("describe" for a model that reads a scene back, "read" for one that recognises the characters in an image)`,
@@ -189,10 +177,7 @@ export function parseRouteRaw(
     )
   }
   const visionBridge = optional(raw.vision_bridge, 'string', `${site} "vision_bridge"`, file)
-  // Fatal rather than ignored, same reasoning as the `vision`-on-a-non-vision-
-  // route check above: a vision route already has its own image input, and a
-  // chat-route-only field silently doing nothing on any other role never
-  // corrects the config that set it.
+  // Fatal, as for `vision` on a non-vision route: a chat-only field silently doing nothing never corrects the config that set it.
   if (visionBridge !== undefined && roleStr !== 'chat') {
     throw new ParseError(`${site} has "vision_bridge" but is not role = "chat"`, {
       file,
@@ -242,14 +227,7 @@ export interface SpecFacts {
   agent?: string
 }
 
-/**
- * A spec-less engine's trait comes from the built-in table keyed by `kind`;
- * a spec-full one declares its own in `engines/<id>/spec.toml`, read directly
- * here rather than through the full `loadSpec` pipeline -- that pipeline also
- * substitutes placeholders and validates the read-only floor, none of which
- * this one flat key needs, and engine parsing must finish before spec loading
- * (`engines.ts`'s `buildEntries`) ever starts.
- */
+/** A spec-less engine's trait comes from the built-in table by `kind`; a spec-full one declares its own in `spec.toml`, read directly rather than through `loadSpec` (which substitutes placeholders and validates the floor), since engine parsing finishes before spec loading starts. */
 export function specFactsFor(engine: EngineEntry, enginesRoot: string): SpecFacts {
   if (engine.kind !== undefined) {
     return { trait: KIND_TRAITS[engine.kind].upstream, kind: engine.kind }
@@ -288,12 +266,7 @@ function distinctDeclaredUpstreams(engineId: string, raws: readonly RawRoute[]):
   )
 }
 
-/**
- * By the engine's trait: `self` -> `"local"`, `optional` -> `null` (ambient),
- * `required` -> the one upstream every other route on this engine already
- * agrees on -- a `ParseError` naming what was found if there is zero or more
- * than one candidate, since there is no single answer to default to.
- */
+/** By trait: `self` -> `"local"`, `optional` -> `null` (ambient), `required` -> the one upstream every other route agrees on, else a `ParseError` naming what was found. */
 function defaultUpstreamFor({
   engineId,
   trait,
@@ -324,13 +297,7 @@ function defaultUpstreamFor({
   return [...distinct][0] as string
 }
 
-/**
- * The parse-tier half of the filename/role/args split: everything decidable
- * without `kind`, which is not known until specs load in `engines.ts`'s
- * `buildEntries`. That is where the kind-dependent half of this same
- * question -- whisper requires `filename` and forbids `role`, llama requires
- * both -- is checked instead.
- */
+/** The parse-tier half of the filename/role/args split: what is decidable without `kind`, which is unknown until specs load in `buildEntries`, where the kind-dependent half (whisper requires `filename` and forbids `role`, llama requires both) is checked. */
 export function resolveRoute({
   raw,
   allRaws,
@@ -378,11 +345,7 @@ export function resolveRoute({
     if (raw.role !== undefined) {
       throw new ParseError(`${raw.site} must not declare "role": ${reason}`, { file, key: 'role' })
     }
-    // A comfy route is the exception, and only for args: it is modelless, so
-    // there is no GGUF for these to describe, but `POST /openai/v1/images/
-    // generations` reads them as the checkpoint names its shipped graph loads.
-    // `filename` and `role` above stay forbidden -- those really are about a
-    // local weights file, and comfy has none.
+    // A comfy route is the exception for args only: modelless, but `POST /openai/v1/images/generations` reads them as the checkpoint names its graph loads. `filename` and `role` stay forbidden (no local weights file).
     if (Object.keys(raw.args).length > 0 && traitFor(engine).kind !== 'comfy') {
       throw new ParseError(`${raw.site} declares "args" that nothing reads: ${reason}`, {
         file,
@@ -391,11 +354,7 @@ export function resolveRoute({
     }
   }
 
-  // A local llama route's model is a `[section]` header in its preset INI,
-  // so these would split or comment out the section rather than name it.
-  // `reason === undefined` already means a local route on a models_dir
-  // engine; the kind is what separates llama from whisper, and is read last
-  // because a spec-full engine's kind costs a spec read.
+  // A local llama route's model is a `[section]` header in its preset INI, so these would split or comment out the section. The kind separates llama from whisper and is read last since a spec-full kind costs a spec read.
   if (
     reason === undefined &&
     INI_SECTION_BREAKER_RE.test(raw.model as string) &&

@@ -1,9 +1,4 @@
-/**
- * Running one hop against an agentic CLI engine: which spec and upstream the
- * hop resolves to, the environment that redirects the CLI at a provider other
- * than its own, the refusals a launch can earn before it starts, and the
- * SSE shape a streaming caller gets back.
- */
+/** Running one hop against an agentic CLI engine: spec and upstream resolution, the env redirecting the CLI at another provider, pre-launch refusals, and the SSE shape returned. */
 
 import { defaultAgenticSpawn, type RunAgenticResult, runAgentic } from './agentic.ts'
 import { claudeModelEnv, resolveRedirect } from './agenticRedirect.ts'
@@ -36,12 +31,7 @@ import type { EngineEntry, ResolvedRoute } from './types.ts'
 
 let agenticCallSeq = 0
 
-/**
- * The minimal OpenAI chat-completion shape a caller expects back. `usage` is
- * absent rather than zeroed: an agentic CLI reports no token counts, and a
- * fabricated zero reads as a real measurement. A consumer that needs usage
- * needs the CLI to report it first.
- */
+/** The minimal OpenAI chat-completion shape. `usage` is absent, not zeroed: an agentic CLI reports no token counts, and a fabricated zero reads as a measurement. */
 function agenticEnvelope(text: string | undefined, research: boolean): Record<string, unknown> {
   agenticCallSeq += 1
   return {
@@ -54,11 +44,7 @@ function agenticEnvelope(text: string | undefined, research: boolean): Record<st
   }
 }
 
-/**
- * An engine has no address of its own -- claude routed at Moonshot is still
- * the engine "claude", loading `engines/claude/spec.toml` exactly like the
- * ambient route does. Only its resolved upstream differs.
- */
+/** An engine has no address of its own: claude routed at Moonshot is still engine "claude", loading `engines/claude/spec.toml` like the ambient route; only the upstream differs. */
 function loadAgenticSpec(ctx: DoorContext, engineEntry: EngineEntry) {
   const { enginesRoot, bunx } = ctx.registryOpts
   return loadSpec(engineEntry, { enginesRoot, bunx })
@@ -77,8 +63,7 @@ function hopResultFromAgenticOutcome(
     return {
       ...hopError(outcome.status, outcome.failure ?? 'agentic call failed'),
       envelopeFailure: outcome.envelopeFailure,
-      // An envelope failure's text is the child's own parsed stdout; every
-      // other agentic failure here is engined's sentence about the launch.
+      // An envelope failure's text is the child's own stdout; other agentic failures are engined's sentence.
       bodyCarriesAgentOutput: outcome.envelopeFailure,
       version: outcome.version,
       usage: outcome.usage,
@@ -100,15 +85,10 @@ async function proveAgenticPin(ctx: DoorContext, engineId: string): Promise<HopR
   if (proof.state === 'installed') {
     return null
   }
-  // A plain 503, matching resolveRedirect's own secret-resolution failure: an
-  // engine that cannot prove its pin is unavailable, not a proven envelope
-  // failure, so a chain skips it (the same rule) rather than treating it as
-  // terminal.
+  // A plain 503 like resolveRedirect's secret failure: an engine that cannot prove its pin is unavailable, not a proven envelope failure, so a chain skips it.
   return {
     ...hopError(STATUS_UNAVAILABLE, proof.fix ?? `engine "${engineId}" is not installed`),
-    // A probe's fix quotes what the child printed -- its parsed stdout and a
-    // tail of its stderr -- so this body answers the caller but stays out of
-    // the recorded failure.
+    // A probe fix quotes the child's stdout and stderr tail, so this body answers the caller but stays out of the recorded failure.
     bodyCarriesAgentOutput: true,
   }
 }
@@ -138,12 +118,7 @@ interface RouteRedirectOptions {
 type RouteRedirect =
   { ok: true; env: Record<string, string> | undefined } | { ok: false; result: HopResult }
 
-/**
- * A route naming a real upstream (not ambient, not this box's own `local`)
- * redirects to it: the launch is identical either way, only its resolved
- * upstream differs. `env: undefined` is the ambient case. A redirect also
- * opens the launch's keyless upstream route, released with its nonce.
- */
+/** A route naming a real upstream (not ambient or `local`) redirects to it; the launch is otherwise identical. `env: undefined` is ambient. A redirect also opens the launch's keyless upstream route, released with its nonce. */
 export async function resolveRouteRedirect(
   ctx: DoorContext,
   { engineId, modelSeg, route, nonce }: RouteRedirectOptions,
@@ -174,11 +149,7 @@ export async function resolveRouteRedirect(
   return redirect
 }
 
-/**
- * Ambient claude has no upstream to redirect to, but the model segment
- * still has to reach the CLI -- otherwise `@/claude/sonnet-5` and
- * `@/claude/opus-4` launch the same process.
- */
+/** Ambient claude has no upstream to redirect to, but the model segment must still reach the CLI, or `@/claude/sonnet-5` and `@/claude/opus-4` launch the same process. */
 function ambientAgentEnv(
   agent: string,
   modelSeg: string,
@@ -194,15 +165,7 @@ interface AgenticLaunch {
   args: Record<string, unknown>
   agentVersion: string
   doorUrl: string
-  /**
-   * The model id this agent is told to dial back through the door -- its
-   * route's `wire_model` when it declared one, else the address segment.
-   * NOT the address a caller used: `@/opencode/code` names the opencode
-   * route, and handing that route's own segment back to the child points it
-   * at itself, so the name has to resolve to a model on its own. A
-   * slash-bearing address cannot be a `model` segment (`config.ts` refuses
-   * one), which is exactly why `wire_model` is where it goes.
-   */
+  /** The model id the agent dials back through the door: the route's `wire_model`, else the address segment. Not the caller's address (it would point the child at itself); a slash-bearing address cannot be a `model` segment (`config.ts` refuses one), hence `wire_model`. */
   dialModel: string
   workdir: string | undefined
   research: boolean
@@ -233,10 +196,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
   const run = runAgentic({
     agent: spec.agent,
     agentVersion,
-    // An agent CLI reaches its model back through engined's own door, so an
-    // opencode turn is dispatched, chained and accounted for like any other
-    // -- always on the launch-scoped URL, never the plain one. An agent with
-    // no `configure` (claude) simply never reads this.
+    // An agent CLI reaches its model back through the door so an opencode turn is dispatched, chained and accounted like any other, always on the launch-scoped URL. An agent with no `configure` (claude) never reads it.
     upstream: { baseUrl: doorUrl, model: dialModel },
     args,
     envAllowlist: spec.env,
@@ -266,9 +226,7 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
     () => first('done'),
     () => first('done'),
   )
-  // Commit to a stream only once the CLI has printed answer text: every
-  // pre-spawn refusal (400 workdir, floor, secret) and an envelope that
-  // fails before its first delta still land as a plain status.
+  // Commit to a stream only once the CLI has printed answer text; pre-spawn refusals and an envelope failing before its first delta land as a plain status.
   if (wantsStream && (await firstSignal) === 'delta') {
     launch.onHandoff(run)
     req.setContentType(SSE_CONTENT_TYPE)
@@ -304,11 +262,7 @@ function agenticEntry(ctx: DoorContext, engineId: string): AgenticEntry {
   return { ok: true, engineEntry, agentVersion }
 }
 
-/**
- * Only reachable if an engine routed here carries a non-agentic spec, which
- * the kind check upstream already rules out -- but `agent` is what decides the
- * floor, so it is never read off a spec that has not proven it has one.
- */
+/** Unreachable past the upstream kind check, but `agent` decides the floor, so it is never read off a spec that has not proven it has one. */
 function agenticSpecOf(ctx: DoorContext, engineEntry: EngineEntry): AgenticSpec | HopResult {
   const { spec } = loadAgenticSpec(ctx, engineEntry)
   if (spec.kind !== 'agentic-cli') {
@@ -317,14 +271,7 @@ function agenticSpecOf(ctx: DoorContext, engineEntry: EngineEntry): AgenticSpec 
   return spec
 }
 
-/**
- * A 502 only while a later hop could still forward these: the refusal is
- * then about this engine's shape rather than the caller's request, the same
- * reason a credential-shaped status advances. With no such hop anywhere in
- * the chain nothing downstream can fix it, so the answer is a terminal 400
- * naming the fields -- which `tools` on the `/openai/v1/models` row also
- * says, discoverable before the first call rather than after it.
- */
+/** A 502 only while a later hop could still forward these (the refusal is about this engine's shape); with none anywhere in the chain it is a terminal 400 naming the fields, which `tools` on the models row also advertises. */
 function unhonourableRefusal(
   engineId: string,
   req: AgenticHop['req'],
@@ -342,19 +289,9 @@ function unhonourableRefusal(
 }
 
 /**
- * `workdir` is meaningful to an agentic hop and to nothing else, so a caller
- * who addressed a chain had no reason to send one and does not own its
- * absence: there it is this hop's own shape that cannot be satisfied, which
- * advances like any other, and a chain nothing can answer still exhausts to
- * its own 503. A caller who named this engine directly does own the
- * omission and gets `runAgentic`'s terminal 400 naming it, the mistake that
- * is actually theirs, before anything this engine cannot do for them.
- *
- * A field this engine cannot honour is settled first for a chain caller,
- * because `unhonourableRefusal` has already decided it either way -- 502
- * while a later hop can still honour it, terminal 400 when none can. Letting
- * the missing workdir advance ahead of that turns the terminal answer into an
- * exhausted 503 blaming the engine for the one mistake the caller can fix.
+ * `workdir` means something only to an agentic hop, so a chain caller does not own its absence: there it advances like any hop-shape failure.
+ * A caller naming this engine directly gets `runAgentic`'s terminal 400. An unhonourable field is settled first for a chain caller (502 while a later
+ * hop can honour it, else terminal 400); letting the missing workdir advance first would turn that into an exhausted 503 blaming the engine.
  */
 async function preLaunchRefusal(
   ctx: DoorContext,
@@ -408,14 +345,7 @@ export async function execAgentic(
     return hopError(STATUS_BAD_REQUEST, requestedResearch.error)
   }
 
-  // Minted once per launch and revoked the instant this call returns --
-  // the only door URL ever handed to this child, and it dies with the
-  // process it was handed to. `runAgentic` (inside `launchAgentic`) is what
-  // actually spawns; everything between here and the `finally` is still
-  // before that, but the nonce is live for the whole window on the same
-  // reasoning `resolveRedirect` never caches a secret: cheaper to mint one
-  // that goes unused than to widen the window where a real launch could be
-  // missing one.
+  // Minted once per launch and revoked when this call returns: the only door URL this child gets. Live for the whole pre-spawn window, since an unused nonce is cheaper than a real launch missing one.
   const nonce = mintLaunchNonce()
   ctx.launchNonces.add(nonce)
   // A streamed launch outlives this call, so its nonce is released when the
@@ -456,10 +386,7 @@ export async function execAgentic(
     }
     return await launchAgentic(ctx, {
       spec,
-      // Route beats engine, the same merge `llama.ts` applies to a
-      // container's process flags. Both tables were checked against the
-      // read-only floor's forbidden flags at parse, so neither can unsay it
-      // here whichever wins a key.
+      // Route beats engine, as `llama.ts` merges container flags; both tables were checked against the read-only floor's forbidden flags at parse, so neither can unsay it.
       args: { ...engineEntry.args, ...route?.args },
       agentVersion,
       doorUrl,
@@ -485,12 +412,7 @@ export async function execAgentic(
   }
 }
 
-/**
- * OpenAI chunk framing for an answer the CLI is still producing: one
- * `chat.completion.chunk` per text delta, a terminal stop chunk, then
- * `[DONE]`. A CLI that fails after its first delta errors the stream, which
- * `chain.ts` records as that attempt's failure rather than a success.
- */
+/** OpenAI chunk framing for an answer still being produced: one `chat.completion.chunk` per delta, a stop chunk, then `[DONE]`. A CLI failing after its first delta errors the stream, which `chain.ts` records as a failure. */
 function agenticSse(
   run: Promise<RunAgenticResult>,
   deltas: string[],
@@ -529,10 +451,7 @@ function agenticSse(
             controller.error(new Error(outcome.failure ?? 'agentic call failed'))
             return
           }
-          // The answering-route headers went out before this process had
-          // even exited, so they could not carry its cost -- this is the
-          // first point it is known, and the last chunk of the reply is the
-          // only place left to say it.
+          // Headers went out before the process exited and could not carry its cost; the last chunk is the only place left to say it.
           const costUsd = outcome.usage?.cost_usd
           controller.enqueue(
             chunk(

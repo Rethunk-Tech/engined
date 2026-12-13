@@ -1,22 +1,11 @@
 /**
- * Cache-aware slot placement for a local llama route running `parallel >= 2`.
+ * Cache-aware slot placement for a local llama route with `parallel >= 2` (figures: docs/tuning.md). A new chat's long prompt, sharing its first tokens
+ * with the previous chat's, is fully re-prefilled because Copilot's small side requests land by llama's cross-request LRU on the slot holding the long
+ * cached prompt and overwrite it. llama-server honours a caller-supplied `"id_slot": N`, and `GET /slots` reports no cache contents, so this door tracks its own placements.
  *
- * Problem (figures: docs/tuning.md): a new chat's long prompt, identical in
- * its first tokens to the previous chat's, is fully re-prefilled because
- * Copilot's small side requests land by llama's own
- * cross-request LRU on the slot holding the long cached prompt and overwrite
- * it. llama-server honours a caller-supplied `"id_slot": N` on the wire
- * (`selected slot by id (N)` in its own log); `GET /slots` reports no cache
- * contents, so this door has to track what it placed itself.
- *
- * The first `ceil(parallel / 2)` slot ids are reserved LONG: a caller whose
- * prompt is at or above the threshold lands there, on the slot whose tracked
- * prefix fingerprint matches when one is idle, else the least-recently-used
- * idle long slot. Every other slot is SHORT, and a short prompt never lands
- * on a long one -- that is the whole point, since it is the small requests
- * landing on the long slot that were overwriting the cached prefix. Neither
- * class touches the other's slots even when its own are all busy: `id_slot`
- * is simply left unset, and llama-server decides on its own.
+ * The first `ceil(parallel / 2)` slots are LONG: a prompt at or above the threshold goes to the idle one whose tracked prefix fingerprint matches, else the
+ * least-recently-used idle long slot. Every other slot is SHORT and a short prompt never lands on a long one. Neither class touches the other's slots even
+ * when its own are busy: `id_slot` is left unset and llama-server decides.
  */
 
 import { createHash } from 'node:crypto'
@@ -60,11 +49,7 @@ export class LlamaSlotTable {
     }))
   }
 
-  /**
-   * Marks a slot busy and returns its id, or `undefined` to leave `id_slot`
-   * unset -- no slot of this size class is idle, so llama-server's own
-   * choice is no worse than a guess this table cannot back up.
-   */
+  /** Marks a slot busy and returns its id, or `undefined` to leave `id_slot` unset when no slot of this class is idle (llama-server's own choice is no worse than an unbacked guess). */
   acquire(sizeClass: SlotSizeClass, fingerprint: string | undefined): number | undefined {
     const idle = this.slots.filter((s) => s.sizeClass === sizeClass && !s.busy)
     if (idle.length === 0) {
@@ -105,11 +90,7 @@ export interface PromptClassification {
 /** ~8 chars/token is a high estimate; a prefix this long is enough to decide long vs short without walking the rest of the prompt. */
 const PREFIX_CHARS_PER_TOKEN = 8
 
-/**
- * Later turns of one conversation, and keystrokes in one file, share their
- * first `step` chars; tokenizing that slice is the hot cost. Only a text
- * longer than the slice is keyed, since then the ids depend on the slice alone.
- */
+/** Later turns and keystrokes share their first `step` chars, so tokenizing that slice is the hot cost; only a text longer than the slice is keyed, since then the ids depend on it alone. */
 const PREFIX_CACHE_MAX = 32
 const prefixIds = new Map<string, number[]>()
 
@@ -158,11 +139,7 @@ function fingerprintOf(ids: readonly number[]): string {
   return createHash('sha256').update(ids.slice(0, FINGERPRINT_TOKEN_COUNT).join(',')).digest('hex')
 }
 
-/**
- * `ggufPath` absent, or its vocab unreadable cold, falls back to chars/3 with
- * no fingerprint: still enough to place the request in the right size class,
- * just never enough to match it back to a specific cached prefix.
- */
+/** `ggufPath` absent or its vocab unreadable cold falls back to chars/3 with no fingerprint: enough to pick a size class, never to match a cached prefix. */
 export async function classifyPrompt(
   ggufPath: string | undefined,
   text: string,
@@ -196,15 +173,7 @@ export function messageText(message: unknown): string {
     .join('')
 }
 
-/**
- * The text a request's own prompt is made of, concatenated -- exact template
- * rendering is not needed, only enough text to size and fingerprint the
- * prompt. Chat's `messages`, or completions/infill's `prompt`/
- * `input_prefix`+`input_suffix`. Empty for a body with none of those
- * (embeddings' `input`, rerank's `documents`), which classifies as `short`
- * with nothing to place -- harmless, since nothing here is chat traffic
- * Copilot's cache-locality problem applies to.
- */
+/** The text a request's prompt is made of (chat `messages`, completions/infill `prompt`/`input_prefix`+`input_suffix`); exact template rendering is not needed to size and fingerprint. Empty for embeddings/rerank, which classify `short`: not the chat traffic this locality problem concerns. */
 export function renderedPromptText(body: Record<string, unknown>): string {
   if (Array.isArray(body.messages)) {
     return body.messages.map(messageText).join('\n')

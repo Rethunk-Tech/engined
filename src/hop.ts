@@ -29,33 +29,19 @@ import { pickUsage } from './streamUsage.ts'
 import type { Config, Egress, EngineEntry, EngineKind, ResolvedRoute } from './types.ts'
 import { forgetUpstreamSecret, resolveUpstream, upstreamPath, upstreamUrl } from './upstream.ts'
 
-/**
- * Executing one hop of a request: which engine and upstream it lands on, the
- * body shaping every wire needs, and the three ways a hop can be answered —
- * a local llama router, a remote HTTP provider, or an agentic CLI.
- */
+/** Executing one hop: engine and upstream, body shaping, and the three ways a hop is answered (local llama router, remote HTTP provider, agentic CLI). */
 
 /** Anthropic refuses a call without this header; an operator's own `headers` still win. */
 const ANTHROPIC_VERSION = '2023-06-01'
-/**
- * The door's OpenAI surface is prefixed; llama-server and every remote provider
- * serve those same paths unprefixed. Strip ours before forwarding, or the
- * upstream is asked for a path only this door knows about.
- */
+/** The door's OpenAI surface is prefixed but llama-server and remote providers serve unprefixed paths; strip ours before forwarding. */
 const DOOR_PREFIX = /^\/(?:openai|anthropic)(?=\/)/
 function enginePath(doorPath: string): string {
   return doorPath.replace(DOOR_PREFIX, '')
 }
 
 /**
- * An explicit `null` from the caller unsets a wire default rather than being
- * forwarded as a null. Without this a caller can override an `[engine.args]`
- * key but never remove one, and a vendor that answers 400 for a parameter is
- * unrecoverable: the caller drops the field from its retry, and engined puts
- * the configured value straight back.
- *
- * Only the caller's own nulls count. A null in `[engine.args]` is the operator
- * saying to send one, which is a different instruction.
+ * A caller's explicit `null` unsets a wire default instead of being forwarded; otherwise a vendor answering 400 for a parameter is
+ * unrecoverable, as engined puts the configured value back on retry. A null in `[engine.args]` is the operator's instruction to send one.
  */
 function withoutCallerNulls(
   merged: Record<string, unknown>,
@@ -76,11 +62,7 @@ function stripField(body: Record<string, unknown>, field: string): Record<string
   return rest
 }
 
-/**
- * Per-route filters, applied after engine-args merge and caller-null unsets:
- * `strip_params` drops keys, then `set_params` forces values over whatever
- * the caller (or the engine default) sent.
- */
+/** Per-route filters after engine-args merge and caller-null unsets: `strip_params` drops keys, then `set_params` forces values. */
 function applyRouteFilters(
   body: Record<string, unknown>,
   route: ResolvedRoute | undefined,
@@ -103,15 +85,8 @@ function maybeSplitMessages(
 }
 
 /**
- * `rawBody.model` is whatever the caller's own request named -- a chain
- * name, an alias, anything -- never necessarily this hop's resolved model
- * id, so it is overwritten rather than forwarded verbatim. `workdir` and
- * `max_egress` are door-only and stripped; every other caller-supplied
- * field passes through.
- *
- * Shared by the local llama proxy and the remote HTTP proxy: both speak the
- * same OpenAI body, and the only thing that differs is where it is posted
- * and what proves the caller may post it.
+ * `rawBody.model` is whatever the caller named (chain, alias), not this hop's resolved id, so it is overwritten. `workdir` and `max_egress` are
+ * door-only and stripped. Shared by the local llama proxy and the remote HTTP proxy, which differ only in destination and credential.
  */
 function openAiRequestInit(
   rawBody: Record<string, unknown>,
@@ -129,14 +104,7 @@ function openAiRequestInit(
   }
 }
 
-/**
- * An engine has no address of its own, so a hop's egress is whichever
- * upstream ITS OWN resolved route names -- never the engine id alone, which
- * a two-upstream engine (`@/claude/anthropic/sonnet-5` and
- * `@/claude/local/ornith`) cannot answer for on its own. Fail-closed
- * `"remote"` when the hop cannot be resolved to a route at all, the same
- * rule every other unresolvable-address case follows.
- */
+/** A hop's egress is the upstream ITS resolved route names, never the engine id (a two-upstream engine cannot answer for itself). Fail-closed `"remote"` when no route resolves. */
 export function egressOf(ctx: DoorContext, hop: string): Egress {
   const config = ctx.getConfig()
   const { engine: engineId, upstream: upstreamSeg, model } = parseHop(hop)
@@ -168,12 +136,7 @@ interface HttpHop {
   req: HopRequest & { signal: AbortSignal }
 }
 
-/**
- * The `openai-http` case: proxy through this engine's `LlamaRouter`, `workdir`
- * stripped. `req.signal` is `runOneHop`'s own per-hop timeout/caller-abort --
- * forwarded into `RequestInit` so a slow upstream is actually cut off at the
- * budget `chatTimeoutMs` picked, not just marked aborted after the fact.
- */
+/** The `openai-http` case: proxy via this engine's `LlamaRouter`, `workdir` stripped. `req.signal` is forwarded into `RequestInit` so a slow upstream is cut off at the `chatTimeoutMs` budget. */
 async function execLlama(
   ctx: DoorContext,
   { engineEntry, modelSeg, route, req }: HttpHop,
@@ -188,17 +151,13 @@ async function execLlama(
     }
   }
   const router = getLlamaRouter(ctx, engineEntry)
-  // Both fetchBuffered and fetchStreamed take this same `init`, so
-  // rewriting `model` once here fixes both proxy paths.
+  // Both fetchBuffered and fetchStreamed take this `init`, so rewriting `model` once fixes both.
   const init = openAiRequestInit(
     maybeSplitMessages(applyRouteFilters(req.rawBody, route), route),
     route.model ?? modelSeg,
     req.signal,
   )
-  // `modelResident` comes back with the hop, read under the same lease: from
-  // the engine's own /v1/models — never the router's cached command
-  // bookkeeping, and never model_reported: the two answer different questions
-  // and one silently standing in for the other defeats provenance.
+  // `modelResident` is read under the same lease from the engine's /v1/models, never the router's command bookkeeping nor model_reported: they answer different questions.
   try {
     const { response, modelResident, queueMs, startMs } = await router.proxy(
       route,
@@ -212,20 +171,14 @@ async function execLlama(
       modelReported,
       usage,
       modelResident,
-      // `finalizeTerminal` (`chain.ts`) merges this onto the answering-route
-      // set, so a chain with several hops carries the queue time of the hop
-      // that actually answered, not the first one tried.
+      // `finalizeTerminal` merges this onto the answering route, so a chain carries the queue time of the hop that answered.
       headers: new Headers({
         [HEADER_QUEUE_MS]: String(queueMs),
         ...(startMs === undefined ? {} : { [HEADER_START_MS]: String(startMs) }),
       }),
     }
   } catch (err) {
-    // Busy and Held are the two registry failures this hop answers directly,
-    // matching every other door site's status; anything else stays a throw,
-    // so `runChain`'s own catch keeps telling a timeout from a client abort
-    // from a plain transport failure -- a distinction this function does not
-    // have enough context to draw on its own.
+    // Busy and Held are answered here; anything else stays a throw so `runChain`'s catch can tell a timeout from a client abort from a transport failure.
     if (err instanceof EngineBusyError || err instanceof HeldError) {
       const status = engineErrorStatus(err)
       return { status, body: jsonErrorBody(status, err.message) }
@@ -235,15 +188,8 @@ async function execLlama(
 }
 
 /**
- * The half of a hop's response handling that has nothing to do with which
- * kind of engine answered: pick the content type, hand the caller its bytes
- * untouched, and learn the model the upstream says it used.
- *
- * A buffered JSON response is parsed from a clone, so the caller's own read
- * stays untouched. An SSE body cannot be buffered the same way — those bytes
- * are already owed to the caller as they arrive — so it is teed instead: one
- * branch goes back to the caller unread, the other is sniffed only far
- * enough to find the first `data:` frame's model id.
+ * The kind-independent half of response handling: pick the content type, hand the caller its bytes untouched, learn the model the upstream used.
+ * A buffered JSON body is parsed from a clone; an SSE body is teed (one branch to the caller, the other sniffed for the first `data:` frame's model).
  */
 async function readHopBody(
   response: Response,
@@ -256,14 +202,12 @@ async function readHopBody(
   const contentType = response.headers.get(CONTENT_TYPE) ?? JSON_CONTENT_TYPE
   setContentType(contentType)
   if (contentType.includes(JSON_CONTENT_TYPE)) {
-    // `.clone()` before `.body` is ever touched: reading the getter first
-    // disturbs the body Bun's clone() then tees from.
+    // `.clone()` before `.body` is touched: reading the getter first disturbs the body Bun's clone() tees from.
     const parsed: unknown = await response
       .clone()
       .json()
       .catch(() => undefined)
-    // Usage comes from the parse already done: the chain's frame scanner
-    // drops a carry past its cap, so a long JSON reply would lose it there.
+    // Usage comes from this parse: the chain's frame scanner drops a carry past its cap, so a long JSON reply would lose it.
     const usage = isRecord(parsed) && isRecord(parsed.usage) ? pickUsage(parsed.usage) : undefined
     return { stream: response.body ?? undefined, modelReported: reportedModelFrom(parsed), usage }
   }
@@ -285,13 +229,7 @@ function reportedModelFromFrame(frame: string): string | undefined {
   return undefined
 }
 
-/**
- * Reads only as far as the first `data:` frame that parses to an object with
- * a `model` field, then cancels its reader — the tee's other branch keeps
- * flowing to the caller regardless of how much of this one was drained. A
- * stream that never carries one, ends first, or errors mid-read resolves
- * `undefined`: an absent field is honest, a guessed one is not.
- */
+/** Reads only to the first `data:` frame with a `model` field, then cancels; the tee's other branch keeps flowing. No such frame resolves `undefined`: absent is honest, guessed is not. */
 async function firstReportedModel(sniff: ReadableStream<Uint8Array>): Promise<string | undefined> {
   try {
     for await (const frame of sseFrames(sniff)) {
@@ -304,22 +242,14 @@ async function firstReportedModel(sniff: ReadableStream<Uint8Array>): Promise<st
       }
     }
   } catch {
-    // A sniff-read failure is not the caller's failure: the tee's other
-    // branch shares the same underlying source and reports it independently.
+    // A sniff-read failure is not the caller's: the tee's other branch reports independently.
   }
   return undefined
 }
 
 /**
- * The remote `openai-http` case: the same OpenAI body posted straight at a
- * configured address with the engine's secret in its one header. No router,
- * no occupancy and no `model_resident` — nothing is loaded here, so there is
- * no resident model to report, and inventing one would put a claim in the
- * provenance line that no read backs.
- *
- * `max_egress` is stripped alongside `workdir`: both are engined's own door
- * fields, and a provider that validates its request body strictly rejects
- * the whole call over one it has never heard of.
+ * The remote `openai-http` case: the OpenAI body posted at a configured address with the engine's secret. No router, occupancy or `model_resident`:
+ * nothing is loaded here, and inventing one would put an unbacked claim in provenance. `max_egress` is stripped with `workdir`, as a strict provider rejects unknown fields.
  */
 async function execRemoteHttp(
   ctx: DoorContext,
@@ -377,9 +307,7 @@ async function execRemoteHttp(
       ),
     }
   }
-  // [engine.args] are engine-level wire defaults (reasoning_effort, and
-  // whatever else this upstream takes) -- the caller's own body wins, the same
-  // way a [model.args] key wins over [engine.args] one layer down.
+  // [engine.args] are engine-level wire defaults; the caller's own body wins, as [model.args] wins over [engine.args].
   const callerBody = stripField(req.rawBody, 'max_egress')
   const body = applyRouteFilters(
     withoutCallerNulls({ ...engineEntry.args, ...callerBody }, callerBody),
@@ -409,11 +337,7 @@ export function buildHopExec(ctx: DoorContext, req: HopRequest, launchScoped: bo
   return async (hop, signal) => {
     const { engine: engineId, upstream: upstreamSeg, model: modelSeg } = parseHop(hop)
     const kind = ctx.registry.get(engineId)?.kind
-    // Which of the two openai-http proxies applies is the resolved route's
-    // question, not the engine's: `upstream === "local"` is this box's own
-    // llama-server, anything else is proxied elsewhere with no local router.
-    // Also this hop's provenance `upstream_used` -- absent for an ambient
-    // route, which named no upstream at all.
+    // Which proxy applies is the resolved route's question: `upstream === "local"` is this box's llama-server, anything else has no local router. Also `upstream_used`; absent for an ambient route.
     const route = resolveServedRoute({
       config: ctx.getConfig(),
       engineId,
@@ -445,14 +369,8 @@ interface HopDispatch {
 
 async function execHop(ctx: DoorContext, req: HopRequest, d: HopDispatch): Promise<HopResult> {
   const { engineId, modelSeg, kind, route, launchScoped, signal } = d
-  // Keyed on the RESOLVED engine, never the caller's literal model string:
-  // a one-segment address that resolves to an agentic route is the same
-  // attack as naming that engine outright, and refusing only the literal
-  // spelling would miss it. `envelopeFailure: true` is what keeps this a
-  // clean terminal refusal rather than advancing: 403 is otherwise one of
-  // the credential-shaped statuses `classifyResult` advances past, and this
-  // is a proven refusal, not a transport hiccup a next hop might route
-  // around.
+  // Keyed on the RESOLVED engine, not the caller's literal model string: a one-segment address resolving to an agentic route is the same attack.
+  // `envelopeFailure: true` keeps it a terminal refusal; 403 is otherwise a credential-shaped status `classifyResult` advances past.
   if (launchScoped && kind === 'agentic-cli') {
     return {
       status: STATUS_FORBIDDEN,
@@ -474,9 +392,7 @@ async function execHop(ctx: DoorContext, req: HopRequest, d: HopDispatch): Promi
       }
     }
     ctx.agenticInFlight += 1
-    // A streamed launch outlives this call: its slot is held until the child
-    // exits, or eight streamed calls would run eight children under a cap of
-    // four while the counter already read zero.
+    // A streamed launch outlives this call: its slot is held until the child exits, or eight streamed calls would run eight children under a cap of four.
     let handedOff = false
     try {
       return await execAgentic(ctx, {
@@ -529,14 +445,7 @@ async function execHop(ctx: DoorContext, req: HopRequest, d: HopDispatch): Promi
   }
 }
 
-/**
- * The budget for one hop, keyed on THAT hop's own engine kind -- never on
- * whether the request happens to be a chain, and never on any other hop
- * sharing it. Both budgets are single top-level values, applied per attempt
- * according to the kind answering it; an all-llama chain must not
- * inherit the long agentic budget just because a chain is, in general,
- * allowed to contain agentic hops.
- */
+/** The budget for one hop, keyed on THAT hop's engine kind, not on whether the request is a chain: an all-llama chain must not inherit the long agentic budget. */
 export function timeoutSecondsForKind(kind: EngineKind | undefined, config: Config): number {
   return kind === 'agentic-cli' ? config.agent_timeout_seconds : config.chat_timeout_seconds
 }

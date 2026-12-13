@@ -9,11 +9,7 @@ export const WILDCARD_MODEL = '*'
 
 const ENCODED_SLASH = '%2F'
 
-/**
- * Address segment for a provider id: only `/` becomes `%2F`. An id that
- * already contains that sequence, or that is the wildcard sentinel, cannot
- * round-trip as a segment and is skipped.
- */
+/** Address segment for a provider id: only `/` becomes `%2F`. An id already containing it, or the wildcard sentinel, cannot round-trip and is skipped. */
 export function encodeAddressSegment(providerId: string): string | undefined {
   if (providerId === WILDCARD_MODEL || providerId.includes(ENCODED_SLASH)) {
     return
@@ -34,15 +30,7 @@ export function localRoutesOf(routes: readonly ResolvedRoute[], engineId: string
   return routes.filter((r) => r.engine === engineId && r.upstream === LOCAL_UPSTREAM)
 }
 
-/**
- * The qualified address form an operator or caller writes: `@/model` (one
- * segment), `@/engine/model` (two -- or `@/engine/upstream` for a modelless
- * engine), or `@/engine/upstream/model` (three, fully explicit). One regex
- * with two nested optional groups, so a three-segment match is only ever
- * reached through a present second segment -- never a shape a second regex
- * has to re-derive. Segment count alone decides the reading; that is
- * `qualifiedSegments`'s job, not this pattern's.
- */
+/** The qualified address an operator or caller writes: `@/model`, `@/engine/model` (or `@/engine/upstream` for a modelless engine), `@/engine/upstream/model`. One regex with nested optional groups, so three segments are reached only via a present second; segment count decides the reading (`qualifiedSegments`). */
 const QUALIFIED_MODEL_RE = /^@\/([^/]+)(?:\/([^/]+)(?:\/([^/]+))?)?$/
 
 /** `QUALIFIED_MODEL_RE`'s match, as the one, two or three non-empty segments it captured. `undefined` when `model` is not a qualified `@/...` address at all. */
@@ -54,12 +42,7 @@ export function qualifiedSegments(model: string): string[] | undefined {
   return [match[1], match[2], match[3]].filter((seg): seg is string => seg !== undefined)
 }
 
-/**
- * A route on one engine, by model id -- and, when `upstream` is given, on
- * that one upstream specifically. A modelless route (`model` absent) never
- * matches: `model` here is always a real string, and `undefined === model`
- * is never true.
- */
+/** A route on one engine by model id, and on one upstream when given. A modelless route never matches: `undefined === model` is never true. */
 function findModelOnEngine<T extends { engine: string; model?: string; upstream: string | null }>(
   routes: readonly T[],
   engineId: string,
@@ -70,13 +53,8 @@ function findModelOnEngine<T extends { engine: string; model?: string; upstream:
 }
 
 /**
- * The one route a resolved `@/engine/[upstream/]model` hop names. Two
- * segments default the upstream the way the dispatcher does -- ambient, then
- * this box's own `local` -- never whichever matching route was declared
- * first, which would run an ambient dispatch on a keyed upstream. A disabled
- * route is configured but not served, so it is never the resolved hop. A
- * lookup this cannot express -- a modelless route has no model segment to
- * match on -- excludes the same set itself rather than serving a wider one.
+ * The one route a resolved `@/engine/[upstream/]model` hop names. Two segments default the upstream as the dispatcher does (ambient, then `local`), never the first declared
+ * match, which would run an ambient dispatch on a keyed upstream. A disabled route is never the hop; a modelless lookup excludes the same set itself.
  */
 export function routeForHop<
   T extends { engine: string; model?: string; upstream: string | null; disabled?: boolean },
@@ -98,11 +76,7 @@ function pickDefaultUpstream<T extends { upstream: string | null }>(
   )
 }
 
-/**
- * Sibling routes claiming this route's `(engine, model)` pair among `routes`
- * -- the ambiguity the three-segment address form exists to break. A disabled
- * route is never listed, so it is never a sibling either.
- */
+/** Sibling routes claiming this route's `(engine, model)` among `routes`, the ambiguity the three-segment form breaks; a disabled route is never listed, so never a sibling. */
 export function siblingRouteCount<T extends { engine: string; model?: string; disabled?: boolean }>(
   route: Pick<T, 'engine' | 'model'>,
   routes: readonly T[],
@@ -115,16 +89,7 @@ export function siblingRouteCount<T extends { engine: string; model?: string; di
   ).length
 }
 
-/**
- * The addressable `@/...` string for this route: the two-segment form when
- * it is the only route claiming this `(engine, model)` pair (`siblingCount`),
- * else the fully explicit three-segment form -- two sibling routes on one
- * engine sharing a model (different upstreams) would otherwise be the same
- * address. The one function `GET /openai/v1/models` (`modelsMenu.ts`) and
- * every answering-route header (`answeringHeaders`) both build their address
- * from, so a caller can always put a header's value straight into `model` and
- * get back the same route the menu named.
- */
+/** The addressable `@/...` string: two-segment when the only route claiming this `(engine, model)`, else three-segment (siblings on different upstreams would collide). The one builder for the models menu and every answering-route header, so a header value pasted into `model` returns the same route. */
 export function addressForRoute<
   T extends { engine: string; model?: string; upstream: string | null },
 >(route: T, siblingCount: number): string {

@@ -37,9 +37,7 @@ import {
 import type { EngineEntry } from './types.ts'
 import { UsageTracker } from './usage.ts'
 
-// The synthesis cache is process-wide, which is the point in a daemon and a
-// hazard in a suite: without this, one test's rendition answers another's
-// request and a chain never reaches the hop it was written to prove.
+// The synthesis cache is process-wide; without this one test's rendition answers another's request and a chain never reaches the hop under test.
 beforeEach(resetSpeechCache)
 
 const TEST_ROOT = makeTestRoot('engined-audio-')
@@ -429,9 +427,7 @@ test('translate reaches the engine as its own field, which is the whole of the t
   expect(asked?.translate).toBe('true')
 })
 
-// Absent, never "false": whisper-server parses this field with its own
-// string-to-bool, and a door that always sent one would be relying on that
-// parse agreeing with ours for a request that never asked to translate.
+// Absent, never "false": whisper-server parses this field with its own string-to-bool, which a request that never asked to translate should not depend on.
 test('a transcription sends no translate field at all', async () => {
   const asked = await transcribeEcho()
 
@@ -478,11 +474,7 @@ test("with no whisper image built, transcriptions returns 503 naming it and GET 
   )
   const lifecycle = makeLifecycle(exec)
 
-  // The real shipped whisper spec dir, so the emitted fix is checked against
-  // the Dockerfile that actually ships there -- see docker.ts's checkImage:
-  // a build-obtain fix without a real spec directory to check can only be
-  // the honest "no Dockerfile" fallback, not the runnable command this test
-  // means to prove.
+  // The real shipped whisper spec dir, so the fix is checked against the Dockerfile that ships there (docker.ts checkImage falls back to "no Dockerfile" otherwise).
   const whisperSpecDir = join(import.meta.dir, '..', 'engines', 'whisper')
   const result = await handleTranscription(
     { engine: 'whisper', file: SAMPLE_AUDIO_BYTES },
@@ -506,12 +498,7 @@ test("with no whisper image built, transcriptions returns 503 naming it and GET 
 })
 
 test("image present but the model artifact absent: unavailable naming the artifact's command, never installed, never a container that starts and dies", async () => {
-  // whisper's real spec.toml volume is a bind mount whose host path is a
-  // literal for the operator's own machine (see spec.toml's own comment on
-  // why), so on a box that already has the real model downloaded, pointing
-  // at the real spec would find the artifact present. Swap in a scratch
-  // volume with nothing in it so "absent" is genuinely absent here, not an
-  // artifact of this box's own state.
+  // whisper's spec volume is a bind to the operator's own path, so a box with the model downloaded would find it present; a scratch volume makes "absent" genuinely absent.
   const base = loadSpecFor('whisper', '/data/whisper-models')
   const scratchDir = mkdtempSync(join(TEST_ROOT, 'whisper-artifact-'))
   const spec = { ...base, volumes: [{ name: scratchDir, path: '/models' }] }
@@ -546,9 +533,7 @@ test('a second audio caller is visible as a lease while the first is still in fl
     },
   )
 
-  // The engine apps serialize synthesis on one process-wide lock, so a second
-  // caller simply waits. Without the lease count nothing outside the container
-  // reports that it is waiting at all.
+  // Engine apps serialize synthesis on one lock, so a second caller waits; only the lease count reports that.
   expect(lifecycle.getStatus('chatterbox-multi').active_leases).toBe(0)
   lifecycle.beginLease('chatterbox-multi')
   lifecycle.beginLease('chatterbox-multi')
@@ -594,9 +579,7 @@ test('a streamed speech request advertises the rate the engine reported, not a c
 })
 
 test('an engine that streams no chunk frames is a 502, not a caller waiting forever', async () => {
-  // Status and headers are committed the moment a stream is returned, so an
-  // engine that never chunks has to be caught before that -- otherwise the
-  // caller holds a 200 whose body never produces a byte and never ends.
+  // Status and headers commit when a stream is returned, so an engine that never chunks must be caught first, or the caller holds a 200 that never produces a byte.
   const res = await streamPiper(
     ttsLines([
       { phase: 'synthesizing' },
@@ -741,10 +724,7 @@ test('stream: "ndjson" forwards a chunk\'s word timings, and only well-formed on
 })
 
 test('stream: "ndjson" keeps the terminal audio when the engine never chunked', async () => {
-  // chatterbox-multi streams step counts and then one whole-utterance WAV: it emits
-  // no chunk frames at all, so dropping `audio` on `done` -- correct for a
-  // chunking engine that already sent the samples -- hands this caller
-  // progress and silence.
+  // chatterbox-multi emits step counts and one whole-utterance WAV, no chunk frames: dropping `audio` on `done` (right for a chunking engine) would give progress and silence.
   const out = await speakNdjson(
     ttsLines([
       { phase: 'synthesizing', step: 7, step_limit: 1000 },
@@ -811,16 +791,7 @@ test("a buffered speech failure reports the engine's own reason, not just missin
 
 const CHATTERBOX_HOST_PORT = 41_100
 
-/**
- * A door context over one real chatterbox-multi spec, started and running:
- * enough for the two audio verbs, and nothing else. `hostPort` is what
- * `docker port` reports, so a caller with a fake engine listening somewhere
- * points the container's mapping at it; the default reaches nothing, which is
- * what every test asserting a refusal wants.
- *
- * `upstreamId` names the `[[upstream]]` the route pairs with, so a suite can
- * tell a local engine from a remote one in what the door records.
- */
+/** A door context over one running chatterbox-multi spec, enough for the two audio verbs. `hostPort` is what `docker port` reports (default reaches nothing, as refusal tests want); `upstreamId` names the paired `[[upstream]]`. */
 function speechDoorContext(opts: { hostPort?: number; upstreamId?: string } = {}): {
   ctx: DoorContext
   lifecycle: DockerLifecycle
@@ -984,11 +955,7 @@ test('a speech call records the upstream its route resolved to, not a bare null'
   fake.stop()
   expect(res.status).toBe(200)
 
-  // Which upstream answered is the whole question an audio provenance line is
-  // asked: one engine id fronts a local container and a metered vendor alike,
-  // so the engine alone cannot say whether the call was billed. The id comes
-  // off the resolved route, so the local answer here and a vendor's travel the
-  // same field -- what this guards is that the field is filled at all.
+  // Which upstream answered is the question an audio provenance line asks: one engine id fronts a local container and a metered vendor, so only the route's upstream id says whether it was billed.
   const record = soleProvenanceRecord(lines)
   expect(record.upstream_used).toBe('local')
   expect(record.attempts[0]?.upstream_used).toBe('local')
@@ -1045,9 +1012,7 @@ test("a speech body refused before the engine is started does not release anothe
   const { ctx, lifecycle } = speechDoorContext()
   await ctx.registry.start('chatterbox-multi')
 
-  // The interleaving: one synthesis is in flight and holds the container
-  // open. A second caller then posts a body that is refused before `start`
-  // is ever reached -- so it takes no lease of its own.
+  // One synthesis is in flight holding the container open; a second caller posts a body refused before `start`, so it takes no lease.
   lifecycle.beginLease('chatterbox-multi')
   expect(lifecycle.getStatus('chatterbox-multi').active_leases).toBe(1)
 
@@ -1059,12 +1024,7 @@ test("a speech body refused before the engine is started does not release anothe
   expect(lifecycle.getStatus('chatterbox-multi').active_leases).toBe(1)
 })
 
-/**
- * A whisper wrapper mid-decode: one segment frame is available now, and the
- * terminal transcript does not exist until `release` is called. Reading the
- * segment before then is the only thing that distinguishes streaming from
- * cutting up a transcript the engine already finished.
- */
+/** A whisper wrapper mid-decode: one segment frame now, the terminal transcript only after `release`; reading the segment first is what distinguishes streaming from slicing a finished transcript. */
 function decodingWhisperBody(): { body: ReadableStream<Uint8Array>; release: () => void } {
   const encoder = new TextEncoder()
   const { promise: stillDecoding, resolve: release } = Promise.withResolvers<void>()
@@ -1225,8 +1185,7 @@ test('a streamed transcription forwards each segment as it lands, ahead of the t
     },
   )
 
-  // The streamed route is the door's own, and takes the recording as a bare
-  // body -- the OpenAI verb's multipart path is left exactly as it was.
+  // The streamed route takes the recording as a bare body; the OpenAI verb's multipart path is unchanged.
   const asJson = new URL(asked?.url ?? '')
   expect(asJson.pathname).toBe('/v1/audio/transcriptions/stream')
   expect(asJson.searchParams.get('language')).toBe('en')
@@ -1289,8 +1248,7 @@ test("a caller who hangs up mid-transcript cancels the engine's own decode", asy
 })
 
 test('a caller who hangs up while the engine is silent still cancels its body', async () => {
-  // whisper's terminal decode writes no frame for as long as it runs, so a
-  // hangup lands while the door is still waiting on the next line.
+  // whisper writes no frame during its terminal decode, so a hangup lands while the door waits on the next line.
   let cancelled = false
   let sent = false
   const line = `${JSON.stringify({ phase: 'segment', text: 'then nothing', start: 0, end: 1 })}\n`

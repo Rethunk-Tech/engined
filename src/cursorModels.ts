@@ -1,19 +1,10 @@
 /**
- * Cursor's own model catalog names every (base, reasoning depth, priority
- * tier) combination as one flat id -- `claude-opus-5-thinking-medium-fast` is
- * base `claude-opus-5`, thinking on, effort `medium`, priority tier. This is
- * the one place that grammar is parsed, so the address book (`modelsMenu.ts`)
- * and the dispatcher (`dispatch.ts`) can never disagree about what an id means.
+ * Cursor's catalog names each (base, reasoning depth, priority tier) as one flat id (`claude-opus-5-thinking-medium-fast`); this is the one place
+ * that grammar is parsed, so `modelsMenu.ts` and `dispatch.ts` cannot disagree.
  *
- * The ladder a caller's `reasoning_effort` walks, lowest to highest. `none`
- * doubles as "thinking off" for a base that has `-thinking` variants at all --
- * Cursor's own non-thinking siblings keep whatever effort word is in their id,
- * but that word is cosmetic there (it does not mean this door can address a
- * `-high` non-thinking sibling next to a `-thinking-high` one by word alone),
- * so every non-thinking sibling collapses onto `none`. Where a base offers
- * several such siblings only the lowest-effort one stays reachable by level;
- * the others still exist in Cursor's catalog but have no address of their own
- * through this door -- a real loss of resolution the flat ladder cannot avoid.
+ * The ladder a caller's `reasoning_effort` walks, lowest to highest. `none` doubles as "thinking off": a non-thinking sibling's effort word is
+ * cosmetic, so all collapse onto `none`, and where a base offers several only the lowest-effort one is reachable by level; the others have no
+ * address through this door, a loss of resolution the flat ladder cannot avoid.
  */
 export const CURSOR_EFFORT_ORDER = [
   'none',
@@ -46,14 +37,7 @@ export interface CursorVariant {
   fast: boolean
 }
 
-/**
- * Strips `-fast`, then up to one effort word and one `-thinking` marker from
- * the right, in whichever order Cursor wrote them (`claude-opus-4-7-thinking-high`
- * and `claude-4.5-opus-high-thinking` both occur in the real catalog). What is
- * left is the base -- including a base that happens to end in a word this
- * grammar also uses for effort (`gpt-5.3-codex`), because that word is only
- * ever stripped once and only from the position a marker actually occupies.
- */
+/** Strips `-fast`, then up to one effort word and one `-thinking` marker from the right in either order (both `-thinking-high` and `-high-thinking` occur). A base ending in an effort-like word (`gpt-5.3-codex`) keeps it: each is stripped once, from its marker position only. */
 export function parseCursorModelId(id: string): CursorVariant {
   let tokens = id.split('-')
   let fast = false
@@ -102,13 +86,7 @@ export interface CursorBaseGroup {
   levelOf: ReadonlyMap<string, CursorEffort>
   /** Every distinct level this base offers, ladder order -- absent when the base has only one variant, i.e. nothing to select. */
   reasoning: CursorEffort[] | undefined
-  /**
-   * `true` when a plain and a `-thinking` sibling of this base share the same
-   * effort word -- the collision `cursorLevel`'s collapse cannot express on
-   * the ladder alone, and the caller's only way to reach both is the
-   * `thinking` request field. `modelsMenu.ts` reports this as
-   * `capabilities.thinking`.
-   */
+  /** `true` when a plain and a `-thinking` sibling share an effort word, which the collapsed ladder cannot express; only the `thinking` request field reaches both (`modelsMenu.ts` reports it as `capabilities.thinking`). */
   hasThinkingAxis: boolean
 }
 
@@ -205,13 +183,7 @@ export function cursorBaseDisplayName(
 export interface CursorRequestHint {
   reasoningEffort?: string
   serviceTier?: string
-  /**
-   * Selects the `-thinking` sibling (`true`) or the plain one (`false`) on a
-   * base where the two share an effort word -- absent (the default) keeps
-   * the collapsed-ladder behaviour below, where only the lowest-effort
-   * plain sibling stays reachable at its shared level. This is engined's
-   * own request extension; Cursor's real API has no such field.
-   */
+  /** Selects the `-thinking` sibling (`true`) or the plain one (`false`) where they share an effort word; absent keeps the collapsed ladder. Engined's own extension, not a Cursor API field. */
   thinking?: boolean
 }
 
@@ -269,19 +241,9 @@ function resolveWithinThinkingAxis(
 }
 
 /**
- * The one variant a `reasoning_effort`/`service_tier`/`thinking` request
- * resolves to. Absent `reasoningEffort` uses the base's own unsuffixed
- * variant when it has one, else `medium`. When several variants share a
- * level (the non-thinking collapse above), the lowest-effort one is
- * canonical -- deterministic, and the same rule `cursorBaseDisplayName` uses
- * to pick a representative.
- *
- * `hint.thinking`, when given, resolves within that one axis by each
- * variant's own effort word instead: this is what reaches a plain sibling
- * whose word a `-thinking` sibling also carries, which the collapsed ladder
- * alone can address only one of. A base with no sibling on the requested
- * axis falls through to the ordinary collapsed-ladder pick, same as
- * `thinking` being absent.
+ * The one variant a `reasoning_effort`/`service_tier`/`thinking` request resolves to. Absent `reasoningEffort` uses the unsuffixed variant, else `medium`;
+ * variants sharing a level pick the lowest-effort one (as `cursorBaseDisplayName` does). `hint.thinking` resolves within that axis by each variant's own
+ * effort word, reaching a plain sibling the collapsed ladder cannot; with no sibling on that axis it falls through to the ladder pick.
  */
 export function resolveCursorVariant(
   group: CursorBaseGroup,

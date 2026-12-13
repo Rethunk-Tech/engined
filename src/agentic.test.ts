@@ -34,11 +34,8 @@ import { buildAgenticProbeRunner } from './agenticProbeHarness.ts'
 import { promptsFromMessages } from './agenticRequest.ts'
 import { applySandboxFloor } from './agenticSandbox.ts'
 import { pipedArgv, scopedArgv } from './agentScope.ts'
-// The envelope parser moved to agents.ts with the rest of what varies per
-// agent; these cases stay here because they are about the launch path.
 import { agentCli, parseClaudeEnvelope as parseEnvelope } from './agents.ts'
-// Read-only import: proves the real reachable path (config parse), not just
-// the shared validator in isolation. This file does not edit config.ts.
+// Read-only import of config.ts: proves the real reachable path (config parse), not just the shared validator.
 import { loadConfig } from './config.ts'
 import type { ExecResult } from './exec.ts'
 import { loopbackPorts, sandboxHome } from './sandbox.ts'
@@ -190,10 +187,7 @@ test('argKeysAsFlags names every key, including a false that argvFromArgs would 
   expect(argKeysAsFlags({ force: false, verbose: true })).toEqual(['--force', '--verbose'])
 })
 
-// buildArgv itself stays a dumb assembler: it does not reject anything.
-// assertNoForbiddenFlags is the choke point, at config parse and again in
-// runAgentic before spawn. These tests exercise both, plus loadConfig end
-// to end, rather than only the shape buildArgv would produce.
+// buildArgv is a dumb assembler; assertNoForbiddenFlags is the choke point (config parse and again in runAgentic before spawn). These exercise both, plus loadConfig end to end.
 
 test('assertNoForbiddenFlags: every floor flag is rejected if a config names it, and the thrown message names it', () => {
   const floorFlagNames = AGENTIC_FLOOR.filter((token) => token.startsWith('--'))
@@ -203,10 +197,7 @@ test('assertNoForbiddenFlags: every floor flag is rejected if a config names it,
     expect(() => assertNoForbiddenFlags([floorFlag], 'config.toml')).toThrow(floorFlag)
   }
 
-  // The real call site (config.ts:158) never sees the floor -- it validates
-  // only what argsToArgv rendered from `[engine.args]` itself, exactly this
-  // shape for `tools = "Bash,Write"`: a value alongside the flag, not the
-  // bare flag the loop above used.
+  // The real call site never sees the floor: it validates only what argsToArgv rendered from `[engine.args]`, e.g. `tools = "Bash,Write"` as flag plus value.
   expect(() => assertNoForbiddenFlags(['--tools', 'Bash,Write'], 'config.toml')).toThrow(
     RX_TOOLS_FLAG,
   )
@@ -226,10 +217,7 @@ test("assertNoForbiddenFlags: cursor's own ways to say yes are all refused by na
   expect(() => assertNoForbiddenFlags(['--mode', 'ask'], 'config.toml')).toThrow('--mode')
 })
 
-// config.ts validates `argKeysAsFlags(args)` -- keys with no values beside
-// them -- so a rule that decided on the following token would be reading the
-// next KEY, or nothing at all. These two are refused on the key alone, in every
-// spelling a config or a spec can reach this with.
+// config.ts validates `argKeysAsFlags(args)` (keys, no values), so a rule deciding on the following token would read the next KEY; these are refused on the key alone.
 test('assertNoForbiddenFlags: --sandbox and --permission-mode are refused by name, value or not', () => {
   for (const argv of [
     ['--sandbox'],
@@ -238,9 +226,7 @@ test('assertNoForbiddenFlags: --sandbox and --permission-mode are refused by nam
     ['--permission-mode'],
     ['--permission-mode', 'plan'],
     ['--permission-mode=bypassPermissions'],
-    // The keys-only shape config.ts actually passes: two forbidden keys in a
-    // row, where a value-reading rule would swallow the second as the first's
-    // argument.
+    // The keys-only shape config.ts passes: two forbidden keys in a row, where a value-reading rule would swallow the second as the first's argument.
     ['--permission-mode', '--sandbox'],
   ]) {
     expect(() => assertNoForbiddenFlags(argv, 'config.toml')).toThrow(RX_DISSOLVES_FLOOR)
@@ -310,10 +296,7 @@ test('buildArgv: an agent with resolveBinary skips bunx and the pin entirely, us
   } catch {
     resolved = undefined
   }
-  // Without a cursor install the failure must still be loud and specific, at
-  // the buildArgv call site a real launch would hit -- never a silent fallback
-  // to a bare "agent". With one, buildArgv must route through it rather than
-  // bunx and the pin must never appear.
+  // Without a cursor install the failure must be loud and specific at the buildArgv call site, never a silent fallback to a bare "agent"; with one, buildArgv routes through it, not bunx, and the pin never appears.
   let built: string[] | undefined
   let buildError: unknown
   try {
@@ -564,8 +547,7 @@ test('a system prompt with a NUL byte is refused before spawn', async () => {
 })
 
 test("runAgentic: the child's stderr reaches neither the result nor the log", async () => {
-  // A child that echoes its stdin is the whole risk: journald keeps whatever
-  // lands there, and only the provenance line may describe an agentic call.
+  // A child echoing its stdin is the risk: journald keeps what lands there, and only the provenance line may describe an agentic call.
   const stderrText = 'hello: prompt echoed back by a noisy diagnostic'
   const { spawn } = fakeSpawn({
     stdout: JSON.stringify({
@@ -884,10 +866,7 @@ posixTest(
 posixTest(
   'buildAgenticProbeRunner: a probe that throws becomes a failed outcome, never a rejection',
   async () => {
-    // `Bun.spawn` throws outright on a missing binary, which is what a
-    // `ENGINED_BWRAP` naming a bwrap this box does not have produces. A
-    // rejection here is memoized by `engines.ts` in place of an outcome and
-    // handed to every later poll, so the throw has to land as an outcome.
+    // `Bun.spawn` throws on a missing binary (an `ENGINED_BWRAP` naming one this box lacks); `engines.ts` would memoize the rejection in place of an outcome, so the throw must land as one.
     const outcome = await runProbe(() => {
       throw new Error("ENOENT: no such file or directory, posix_spawn '/nonexistent/bwrap'")
     })
@@ -976,8 +955,7 @@ function cleanCursorSpawn(onCwd?: (cwd: string) => void): AgenticSpawn {
 }
 
 function runCursorProbe(spawn: AgenticSpawn) {
-  // A fixed path: the fake spawn never execs it, and the real lookup would
-  // fail on any machine without cursor installed.
+  // A fixed path: the fake spawn never execs it, and the real lookup fails without cursor installed.
   const runner = buildAgenticProbeRunner(BUNX, { spawn, resolveBinary: () => '/opt/cursor/agent' })
   return runner(PIN, 'cursor')
 }
@@ -1049,15 +1027,8 @@ posixTest(
 )
 
 /**
- * `defaultAgenticSpawn` against a REAL child process, not a fake -- the one
- * thing a fake can never prove. `/bin/sh -c "... & wait"` gives the wrapper
- * pid (`sh`) a distinct worker pid underneath it, the same shape `bunx`
- * has around `claude` (confirmed live against this box's real `bunx`
- * before writing the fix: it spawns the real binary as its own child, not
- * an exec-replacement, and a single-pid SIGKILL left that child running,
- * orphaned, with no pid left to reach it through). A rejected promise alone
- * proves nothing about the OS process -- the actual proof is the heartbeat
- * file the worker would keep appending to if it survived.
+ * `defaultAgenticSpawn` against a REAL child: `/bin/sh -c "... & wait"` gives the wrapper a distinct worker pid, as `bunx` has around `claude`
+ * (it spawns the binary as a child, so a single-pid SIGKILL orphaned it). A rejected promise proves nothing about the OS process; the heartbeat file the worker would keep appending to is the proof.
  */
 posixTest(
   'defaultAgenticSpawn: aborting kills the real worker process, not just the wrapper -- verified by a heartbeat file, not by the rejection alone',
@@ -1083,9 +1054,7 @@ posixTest(
     )
 
     const countLines = () => readFileSync(heartbeat, 'utf8').split('\n').filter(Boolean).length
-    // The backgrounded loop can append its first heartbeat before the shell
-    // runs `echo $! > pid`, and that redirect truncates before it writes, so
-    // wait on a complete pid as well as a heartbeat line.
+    // The loop can append its first heartbeat before `echo $! > pid` truncates and writes, so wait on a complete pid as well.
     const readPid = () => {
       try {
         return Number(readFileSync(`${heartbeat}.pid`, 'utf8').trim())
@@ -1122,12 +1091,7 @@ posixTest(
   10_000,
 )
 
-/**
- * Real child, real pipe: proves stderr is trimmed as it is read rather than
- * buffered whole and truncated at the end, which a fake exec can't tell
- * apart from a real bound. 50 marked lines well past the capture window,
- * then a trailing marker only the tail would still carry.
- */
+/** Real child, real pipe: proves stderr is trimmed as it is read, not buffered whole and truncated at the end (50 marked lines past the capture window, then a trailing tail marker). */
 posixTest('defaultAgenticSpawn: stderr is capped to its tail, earlier lines dropped', async () => {
   const dir = mkdtempSync(join(TEST_ROOT, 'engined-agentic-stderr-'))
   const argv = [

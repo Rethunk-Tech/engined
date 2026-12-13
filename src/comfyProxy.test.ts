@@ -1,10 +1,4 @@
-/**
- * `POST /engined/v1/comfy/:engine/:upstream/...`: the mediated comfy proxy.
- * Everything here treats the real container as a stand-in dependency,
- * injected the same way `llamaHttpClient`/`extrasHttpClient` already are --
- * except the websocket bridge, which needs a real socket to prove anything
- * at all, so that one test binds a real door against a real fake container.
- */
+/** `POST /engined/v1/comfy/:engine/:upstream/...`: the mediated comfy proxy, with a fake container injected like `llamaHttpClient`; the websocket bridge test binds a real door to a real fake container. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
@@ -45,8 +39,7 @@ import {
 } from './test-support.ts'
 import type { EngineEntry } from './types.ts'
 
-// On windows-latest the fake comfy never saw the door close an unread caller within 15 s; the cause
-// (loopback buffering versus Bun's send accounting on Windows) is not established, so this stays POSIX-only.
+// On windows-latest the fake comfy never saw the door close an unread caller within 15 s (cause unestablished), so this stays POSIX-only.
 const posixTest = process.platform === 'win32' ? test.skip : test
 
 const TEST_ROOT = makeTestRoot('engined-comfy-proxy-')
@@ -74,12 +67,7 @@ const PROXY_PATH = '/engined/v1/comfy/comfy/local'
 /** A real ComfyUI node type: the proxy must forward the segment untouched, so the test needs one that actually exists. */
 const NODE_TYPE = 'KSampler'
 
-/**
- * A running comfy engine, ready to proxy through -- `port` need not answer
- * anything real when `comfyHttpClient` intercepts every forwarded call. The
- * binding table lives under `XDG_STATE_HOME`, so each door gets a fresh table
- * unless the caller names one to reopen.
- */
+/** A running comfy engine ready to proxy through; `port` need not answer when `comfyHttpClient` intercepts. The binding table lives under `XDG_STATE_HOME`, fresh per door unless named. */
 async function comfyDoor(
   comfyHttpClient?: HttpClient,
   port = 40_999,
@@ -114,12 +102,7 @@ async function comfyDoor(
   return door
 }
 
-/**
- * The container's answer for "holding nothing at all". `POST /prompt` reads
- * the queue before it forwards -- the door submits one prompt at a time -- so
- * every fake that expects a submission to land has to say the container is
- * free, and a fake that says nothing readable is correctly made to wait.
- */
+/** The container's answer for "holding nothing". `POST /prompt` reads the queue first (one prompt at a time), so a fake expecting a submission must say it is free. */
 function idleQueue(): Response {
   return Response.json({ queue_running: [], queue_pending: [] })
 }
@@ -406,8 +389,7 @@ describe('comfy proxy: GET /view is mediated', () => {
     )
     expect(neverKnown.status).toBe(alsoNeverKnown.status)
     expect(await neverKnown.text()).toBe(await alsoNeverKnown.text())
-    // Refused before ever reaching comfy -- the mediation checks this door's
-    // own known-filenames set, never the container's disk.
+    // Refused before reaching comfy: mediation checks the door's own filename set, never the container's disk.
     expect(calls).toHaveLength(0)
   })
 
@@ -485,9 +467,7 @@ describe('comfy proxy: GET /view is mediated', () => {
   })
 })
 
-// `outputs` is comfy's node-id table. Anything else -- an array of node outputs
-// included -- names no filename, so `/view` never reaches the container for one
-// a caller read out of a malformed history entry.
+// `outputs` is comfy's node-id table; anything else (an array of node outputs) names no filename, so `/view` never reaches the container for it.
 describe('comfy proxy: a history entry only binds what its node table names', () => {
   test('an outputs that is not a node table binds no filename', async () => {
     const { client, calls } = recordingPromptClient('job-o', (url) => {
@@ -522,11 +502,7 @@ describe('comfy proxy: GET /history is never served bare or for an unknown promp
 })
 
 describe('comfy proxy: a filename belongs to the prompt that produced it', () => {
-  /**
-   * `/history` seeds filenames under the ONE prompt it read, never an
-   * engine-wide set: an id the caller does own must not turn another
-   * prompt's output into a servable filename.
-   */
+  // `/history` seeds filenames under the ONE prompt it read, never an engine-wide set.
   test('a filename surfaced under prompt A is not viewable by way of prompt B', async () => {
     const { client } = recordingPromptClient('job-a', (url) => {
       if (url.includes('/history/job-a')) {
@@ -618,9 +594,7 @@ describe('comfy proxy: control verbs never forwarded', () => {
   })
 
   test('GET object_info with an encoded parent segment is not forwarded', async () => {
-    // `%2e%2e%2f` is one path segment, so WHATWG leaves it in place; a
-    // container that unquotes the request-target then walks `../` onto
-    // `/history`, `/queue`, or `/view`, which this door otherwise mediates.
+    // `%2e%2e%2f` is one path segment to WHATWG; a container that unquotes it walks `../` onto `/history`, `/queue` or `/view`, which this door mediates.
     const { client, calls } = recordingComfyClient(() => new Response('should never be reached'))
     const door = await comfyDoor(client)
     for (const rest of [
@@ -724,8 +698,7 @@ async function startWsDoor(): Promise<{
   const root = mkdtempSync(join(TEST_ROOT, 'door-ws-'))
   writeEngineSpec(root, 'comfy', COMFY_SPEC)
   const doorPort = deadPort()
-  // `checkOrigin` refuses any `Host` outside `config.listen_port`, so the
-  // config must agree with the port the door is actually bound on.
+  // `checkOrigin` refuses any `Host` outside `config.listen_port`, so config must match the bound port.
   const cfg = config({
     listen_port: doorPort,
     engines: [engine({ id: 'comfy', models_dir: '/data/comfy', idle_stop_seconds: 9999 })],
@@ -797,8 +770,7 @@ describe('comfy proxy: the websocket bridge', () => {
         data: { client_id: string }
       }
       expect(announced.type).toBe('client_id')
-      // The door minted its own id -- never the one the caller asked for in
-      // the query string, which is exactly the eavesdrop this exists to close.
+      // The door minted its own id, never the caller's query-string one (the eavesdrop this closes)...
       expect(announced.data.client_id).not.toBe('caller-picked-this')
       // ...and it is the SAME id the door itself dialed comfy's real /ws with.
       expect(fakeComfy.connectedClientIds).toEqual([announced.data.client_id])
@@ -886,10 +858,7 @@ function cancellingComfyClient(
       return Response.json({}, { status: interruptStatus })
     }
     if (isQueueRead(url, init)) {
-      // The container holds nothing until the door's own submission lands:
-      // a submission reads the queue before it forwards, and a fake that
-      // reported the job already queued would be describing a state this
-      // door cannot produce.
+      // The container holds nothing until the door's own submission lands; the door cannot produce an already-queued state.
       return submitted
         ? Response.json({
             queue_running: running.map((id) => [0, id]),
@@ -918,9 +887,7 @@ function cancel(door: Door, promptId: string) {
   )
 }
 
-// The door refuses a bare `/interrupt` because comfy carries no id to scope
-// it. `/cancel` is what makes one safe: the door reads the queue itself and
-// only interrupts once the running prompt is provably the caller's own.
+// A bare `/interrupt` is refused (no id to scope it); `/cancel` is safe because the door interrupts only once the running prompt is provably the caller's.
 describe('comfy proxy: a scoped cancel the door can prove and perform', () => {
   test("POST /cancel interrupts the container only when the caller's own prompt is the running one", async () => {
     const { client, calls } = cancellingComfyClient(['job-c'], [])
@@ -942,8 +909,7 @@ describe('comfy proxy: a scoped cancel the door can prove and perform', () => {
     expect(deletes[0]?.init?.body).toBe(JSON.stringify({ delete: ['job-c'] }))
   })
 
-  // A cancel that lands after the render finished must not interrupt whatever
-  // inherited the GPU behind it.
+  // A cancel after the render finished must not interrupt whatever inherited the GPU.
   test('POST /cancel reports a finished prompt without touching the container', async () => {
     const { client, calls } = cancellingComfyClient(['a-later-job'], [])
     const res = await cancel(await boundDoor(client), 'job-c')
@@ -954,8 +920,7 @@ describe('comfy proxy: a scoped cancel the door can prove and perform', () => {
 })
 
 describe('comfy proxy: a scoped cancel the door refuses', () => {
-  // Reporting a cancel comfy never performed is worse than reporting none:
-  // the caller stops waiting for a prompt that is still queued to render.
+  // Reporting a cancel comfy never performed stops the caller waiting on a still-queued prompt.
   test('POST /cancel reports a queue delete comfy refused, never a cancel it did not perform', async () => {
     const { client } = cancellingComfyClient(['someone-elses-job'], ['job-c'], 500)
     expect(await cancelOutcome(await cancel(await boundDoor(client), 'job-c'))).toEqual(
@@ -963,9 +928,7 @@ describe('comfy proxy: a scoped cancel the door refuses', () => {
     )
   })
 
-  // The running branch is the one holding the GPU: a caller told the render was
-  // interrupted stops polling, and a refused interrupt leaves it rendering to
-  // completion with nobody waiting on it.
+  // The running branch holds the GPU: a refused interrupt leaves it rendering with nobody waiting.
   test('POST /cancel reports an interrupt comfy refused, never a cancel it did not perform', async () => {
     const { client, calls } = cancellingComfyClient(['job-c'], [], 200, 500)
     const res = await cancel(await boundDoor(client), 'job-c')
@@ -982,8 +945,7 @@ describe('comfy proxy: a scoped cancel the door refuses', () => {
         submitted = true
         return Response.json({ prompt_id: 'job-c' })
       }
-      // Readable for the submission's own drain check, then not: it is the
-      // cancel's queue read that has to find something that is not a queue.
+      // Readable for the submission's drain check, then not: the cancel's queue read must find a non-queue.
       return submitted
         ? new Response('null', { headers: { 'content-type': 'application/json' } })
         : idleQueue()
@@ -1003,9 +965,7 @@ describe('comfy proxy: a scoped cancel the door refuses', () => {
   })
 })
 
-// comfy's `/interrupt` stops whatever is running and carries no id to scope
-// it, so a cancel is only safe when nothing can inherit the GPU behind the
-// prompt being cancelled. Holding submissions is what makes that true.
+// comfy's `/interrupt` carries no id, so a cancel is safe only when nothing can inherit the GPU behind the cancelled prompt; holding submissions makes that true.
 describe('comfy proxy: an aborted caller never reaches POST /prompt', () => {
   test('an aborted caller results in no POST', async () => {
     const { client, calls } = recordingComfyClient(() => new Response('should never be reached'))
@@ -1105,12 +1065,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     })
   }
 
-  /**
-   * The gate is per engine and every path that acts on the container's queue
-   * takes it: a delete forwarded beside a live submission could clear
-   * `queue_running` while the GPU is still busy, and the next drain check
-   * would then submit a second prompt behind one that never stopped.
-   */
+  // The gate is per engine and every path acting on the queue takes it: a delete beside a live submission could clear `queue_running` while the GPU is busy and admit a second prompt.
   test('a queue delete waits for the gate a submission holds', async () => {
     const { client, calls } = cancellingComfyClient([], ['job-c'])
     const door = await boundDoor(client)
@@ -1151,9 +1106,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     holding.push('job-0')
 
     const second = submit()
-    // Three more queue reads past the first submission's own: several drain
-    // polls have gone by, and if the gate did not hold, the second prompt
-    // would already be sitting in the container beside the first.
+    // Three more queue reads past the first submission's own: had the gate not held, the second prompt would already sit in the container.
     const queueReads = () => calls.filter((c) => isQueueRead(c.url, c.init)).length
     const before = queueReads()
     for (let i = 0; i < 400 && queueReads() < before + 3; i++) {
@@ -1167,12 +1120,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     expect(calls.filter((c) => c.url.includes('/prompt'))).toHaveLength(2)
   })
 
-  /**
-   * The ceiling that stops a wedged container parking every later submission
-   * on this door forever. Driven from config so this proves it in a second
-   * rather than the fifteen minutes the default would take -- which is the
-   * whole reason the default is a key and not a constant.
-   */
+  // The ceiling that stops a wedged container parking every later submission forever; driven from config so it proves in a second, which is why the default is a key.
   test('a container that never frees refuses the submission, naming the key that would allow it', async () => {
     // Never drains: the queue always reports something running.
     const { client, calls } = gatedComfyClient(['someone-elses-job'])
@@ -1193,12 +1141,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     expect(calls.filter((c) => c.url.includes('/prompt'))).toHaveLength(0)
   })
 
-  /**
-   * The budget bounds how long a busy container is waited on, never whether
-   * the container is asked at all: the submit is attempted before the
-   * deadline is ever consulted, so an idle container answers on the first
-   * pass however small the budget is.
-   */
+  // The budget bounds how long a busy container is waited on, not whether it is asked: submit is tried before the deadline, so an idle container answers at once.
   test('the smallest budget still buys one submission against an idle container', async () => {
     const { client, calls } = gatedComfyClient([])
     const door = await comfyDoor(client, 40_999, undefined, { drain_timeout_seconds: 0.001 })
@@ -1219,12 +1162,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     expect(() => loadConfig(path)).toThrow(RX_DRAIN_TIMEOUT_POSITIVE)
   })
 
-  /**
-   * The race the gate exists to close. A cancel confirms the caller's prompt
-   * is running and then sends an unscoped interrupt; the interrupt is only
-   * safe because nothing else can be queued to inherit the GPU when that
-   * prompt ends. A submission arriving in that window must wait, not queue.
-   */
+  // The race the gate closes: a cancel confirms the prompt is running, then sends an unscoped interrupt, safe only if nothing can be queued behind it. A submission in that window must wait.
   test("a submission cannot enter the container between a cancel's queue read and its interrupt", async () => {
     const holding: string[] = []
     const { client, calls } = gatedComfyClient(holding)
@@ -1244,8 +1182,7 @@ describe('comfy proxy: one prompt in the container at a time', () => {
     const interrupt = order.findIndex((u) => u.includes('/interrupt'))
     const secondPrompt = order.filter((u) => u.includes('/prompt')).length
     expect(interrupt).toBeGreaterThanOrEqual(0)
-    // Nothing was forwarded to `/prompt` a second time before the interrupt,
-    // so there was no successor in the container to inherit the GPU.
+    // Nothing was forwarded to `/prompt` again before the interrupt, so no successor could inherit the GPU.
     expect(secondPrompt).toBe(1)
 
     holding.length = 0
@@ -1253,14 +1190,11 @@ describe('comfy proxy: one prompt in the container at a time', () => {
   })
 })
 
-// comfy answers 200 to a queue delete that removed nothing, so the status of
-// the delete cannot decide what the caller is told.
+// comfy answers 200 to a queue delete that removed nothing, so the delete status cannot decide what the caller is told.
 describe('comfy proxy: a cancel reports what the container did, not what was asked', () => {
   test('a pending prompt that started rendering during the delete is interrupted, not reported dropped', async () => {
     const { client, calls } = jobCDuringDeleteClient((reads) => {
-      // 1: the submission's own drain check. 2: the cancel finds it pending.
-      // 3: after the delete, it has started rendering -- the window this
-      // second read exists to see.
+      // 1: the submission's drain check. 2: the cancel finds it pending. 3: after the delete, it has started rendering.
       if (reads === 1) {
         return idleQueue()
       }
@@ -1286,13 +1220,7 @@ describe('comfy proxy: a cancel reports what the container did, not what was ask
 })
 
 describe('comfy proxy: the binding table is bounded', () => {
-  /**
-   * The whole table is rewritten on every bind, so an unbounded one costs
-   * more per prompt forever. The bound is only safe if it drops the oldest
-   * binding -- evicting the newest would refuse the output of the prompt the
-   * caller is still waiting on -- and if disk agrees with memory, since a
-   * restart reads disk back as the whole truth.
-   */
+  // The bound must drop the oldest binding (evicting the newest refuses the output a caller still waits on), and disk must agree with memory, since a restart reads disk as truth.
   test('past its bound the table holds 1000 and the oldest binding is the one gone, in memory and on disk', async () => {
     const stateHome = mkdtempSync(join(TEST_ROOT, 'state-bound-'))
     let issued = 0
@@ -1345,12 +1273,7 @@ describe('comfy proxy: the binding table is bounded', () => {
 })
 
 describe('comfy proxy: a binding the state dir would not take', () => {
-  /**
-   * The table in memory is a superset of the file, never the other way
-   * round: a write that fails costs the caller nothing until this process
-   * restarts, where a table shrunk to match a file that never got the
-   * binding would refuse an output the door itself produced.
-   */
+  // The table in memory is a superset of the file: a shrunk one would, after restart, refuse an output the door itself produced.
   // A read-only directory (mode 0500) is POSIX permission semantics.
   posixTest(
     'a binding that could not be persisted is still served, and the file never gained it',
@@ -1403,9 +1326,7 @@ describe('comfy proxy: the table is written only when it changed', () => {
   })
 })
 
-// The count bound is a bound on the TABLE, so a quiet week leaves a binding
-// servable and a busy hour expires one minutes old. Neither is something a
-// consumer holding filenames can plan around; an age is.
+// The count bound is on the TABLE, so a quiet week leaves a binding servable and a busy hour expires one minutes old; a consumer can only plan around an age.
 describe('comfy proxy: a binding ages out', () => {
   const DayMs = 24 * 60 * 60 * 1000
   /** `comfyKey`'s own separator: engine, origin, prompt id, NUL between each. */

@@ -1,37 +1,18 @@
 /**
- * The kernel floor every agentic launch runs under: the agent cannot write
- * outside its own state directory, and cannot read the operator's home.
+ * The kernel floor every agentic launch runs under: the agent cannot write outside its own state directory or read the operator's home.
  *
- * An agent's own configuration is not a floor. `opencode` exposes no tool or
- * permission flag at all, its only lever is a config file, and config is
- * discovered by walking UP from the working directory -- so any ancestor of
- * the workdir can hand `edit`, `bash` and `write` back. `claude` and `cursor`
- * do honour argv floors (`agenticArgs.ts`), and keep them, but a tool allowed
- * to read can read whatever the uid can: `Read` returns `~/.ssh` and `Grep`
- * returns `/proc/self/environ`. The door takes prompts from LAN hosts, so what
- * an agent may read has to come from something it cannot argue with.
+ * An agent's own configuration is not a floor: `opencode` has only a config file, discovered by walking UP from the workdir, so any ancestor
+ * can hand `edit`/`bash`/`write` back; `claude` and `cursor` honour argv floors (`agenticArgs.ts`), but a tool allowed to read can read what the uid
+ * can (`~/.ssh`, `/proc/self/environ`). The door takes prompts from LAN hosts, so the read boundary must be one the agent cannot argue with.
  *
- * `bwrap` binds the filesystem read-only, masks the operator's home with an
- * empty tmpfs, masks `/run` and `/var/tmp` the same way (live unix sockets
- * live there -- docker, the user bus, Chromium SingletonSocket files that
- * hand a URL to the running browser), and binds back only what the launch
- * needs: the binary's own directory, a worktree's git dir, Bun's install
- * cache, the agent's writable state directory and, last, the workdir. A write
- * into the workdir fails with EROFS whatever a config file inside it claims,
- * and a read of anything else under the home finds nothing. Unprivileged user
- * namespaces are what make this reachable without root.
+ * `bwrap` binds the filesystem read-only, masks the home, `/run` and `/var/tmp` with empty tmpfs (live sockets: docker, user bus, Chromium
+ * SingletonSocket), and binds back only the binary's directory, a worktree's git dir, Bun's cache, the agent's state dir and, last, the workdir.
+ * A write into the workdir fails with EROFS whatever a config inside it claims. Unprivileged user namespaces make this work without root.
  *
- * What this floor does NOT close: outbound network, and the agent's own
- * environment. Under `pasta` the sandbox has a private network namespace that
- * forwards only the door's loopback ports, so abstract sockets and host
- * loopback services are out of reach, but an agent can still fetch a URL and
- * still reaches host services bound to non-loopback addresses (the docker
- * bridge 172.17.0.1, br-* addresses, the tailscale IP).
- * Without `pasta` it shares the host namespace and reaches both. Whatever the child's env
- * carries -- a keyed upstream's provider key, say -- stays readable through
- * `/proc/self/environ`. Paths outside the home (`/etc`, `/opt`, another
- * user's world-readable files) stay readable too, as they are to any local
- * process. An agent given a private repository is trusted with its contents.
+ * NOT closed: outbound network and the agent's own environment. Under `pasta` only the door's loopback ports forward, so abstract sockets and
+ * host loopback services are out, but an agent can still fetch URLs and reach non-loopback host services (docker bridge, br-*, tailscale IP);
+ * without `pasta` it reaches both. The child's env (a keyed upstream's provider key) stays readable via `/proc/self/environ`, as do paths outside
+ * the home (`/etc`, `/opt`). An agent given a private repository is trusted with its contents.
  */
 import {
   closeSync,
@@ -64,12 +45,7 @@ export const CLAUDE_INSTALL_DIR = 'bun-install'
 /** The directory the sandbox masks: the real home of this process, symlinks resolved, read once. */
 const OPERATOR_HOME = realpathSync(homedir())
 
-/**
- * Writable, engined-owned, and never inside a repository -- so the agent keeps
- * its sessions and its downloaded provider packages across launches while the
- * workdir stays read-only. A tmpfs here would work and would re-download the
- * provider on every single call.
- */
+/** Writable, engined-owned, outside any repository: sessions and downloaded provider packages survive launches while the workdir stays read-only (a tmpfs would re-download per call). */
 export function sandboxHome(agentId: string): string {
   const home = join(stateDir(), AGENTIC_HOME_DIR, agentId)
   mkdirSync(home, { recursive: true })
@@ -90,12 +66,7 @@ export interface AgentLogin {
   to: string
 }
 
-/**
- * Copied, never bound: the agent signs in as the operator without the real
- * file being in its mount table, so nothing it does can rewrite the one the
- * operator's own sessions use. An absent source is a box without that login,
- * and the agent reports "not logged in" itself.
- */
+/** Copied, never bound, so nothing the agent does can rewrite the file the operator's own sessions use. An absent source means no login; the agent reports "not logged in". */
 export function copyLogins(
   launchHome: string,
   logins: readonly AgentLogin[],
@@ -160,12 +131,7 @@ function resolvedPath(path: string): string {
 /** The workdir bind lands after every mask, so a workdir here would re-expose live sockets, host procfs and tmux/X sockets. */
 const RUNTIME_ROOTS = ['/proc', '/sys', '/dev', '/run', '/tmp', '/var/tmp'] as const
 
-/**
- * A workdir that is, contains, or sits inside the operator home or a
- * credential path would re-expose that tree through the workdir bind after
- * the home tmpfs. Children of the home that are not themselves sensitive
- * stay allowed -- that is where checkouts live.
- */
+/** A workdir that is, contains or sits inside the home or a credential path would re-expose it through the workdir bind; non-sensitive children of the home (checkouts) stay allowed. */
 export function workdirForbidden(
   workdir: string,
   operatorHome: string = OPERATOR_HOME,
@@ -216,12 +182,8 @@ function gitdirPointsAtWorkdir(gitDir: string, workdir: string): boolean {
 }
 
 /**
- * Git dirs a launch at `root` needs bound, or `undefined` when `root` has no
- * `.git` so a caller can keep walking. A `.git` directory inside the workdir
- * is already visible, so it adds nothing; one on an ancestor is the repo the
- * subdirectory sits in. A crafted pointer is ignored unless git's own `gitdir`
- * backlink names this root's `.git`. Paths are symlink-resolved, so the path
- * checked is the path bound.
+ * Git dirs a launch at `root` needs bound, or `undefined` when `root` has no `.git` so a caller can keep walking.
+ * A crafted pointer is ignored unless git's `gitdir` backlink names this root's `.git`. Paths are symlink-resolved, so the path checked is the path bound.
  */
 function gitDirsAt(
   root: string,
@@ -268,20 +230,14 @@ function gitDirsAt(
   if (commonDir !== undefined && gitDir !== join(commonDir, 'worktrees', basename(gitDir))) {
     return []
   }
-  // A stale pointer would fail bwrap's bind and the whole launch with it;
-  // git reporting "not a git repository" is the honest failure instead.
+  // A stale pointer would fail bwrap's bind and the whole launch; "not a git repository" is the honest failure.
   return [commonDir, gitDir].filter(
     (dir): dir is string =>
       dir !== undefined && existsSync(dir) && workdirForbidden(dir, operatorHome) === undefined,
   )
 }
 
-/**
- * A linked worktree names its git dir in a `.git` file, and that dir (plus
- * its shared `commondir`) usually lives outside the workdir, often under the
- * masked home. A workdir inside a checkout has no `.git` of its own: walk
- * ancestors so `git` still finds the repo after the home tmpfs hides it.
- */
+/** A linked worktree's git dir (and `commondir`) usually sits outside the workdir, under the masked home; walk ancestors so `git` still finds the repo. */
 export function workdirGitDirs(workdir: string, operatorHome: string = OPERATOR_HOME): string[] {
   const here = gitDirsAt(resolvedPath(workdir), operatorHome, false)
   if (here !== undefined) {
@@ -298,13 +254,7 @@ export function workdirGitDirs(workdir: string, operatorHome: string = OPERATOR_
   return []
 }
 
-/**
- * The launch binary's own directory, and its real one when it is a symlink:
- * `bunx` runs `bun` beside it, cursor's launcher runs the `node` beside its
- * target. Binding a masked root or an ancestor of the workdir would undo the
- * tmpfs and show every sibling the mask hid, so those cases name the files
- * instead of the directory.
- */
+/** The launch binary's directory and its real one if symlinked (`bunx` runs `bun` beside it). A masked root or workdir ancestor would undo the tmpfs, so those bind the files instead. */
 function binaryShown(binary: string, reexposes: (path: string) => boolean): string[] {
   let real = binary
   try {
@@ -347,12 +297,7 @@ interface SandboxInput {
   netns?: { pasta: string; ports: readonly number[] }
 }
 
-/**
- * `/run` is masked to hide the docker socket and the user bus, but on a
- * systemd-resolved box `/etc/resolv.conf` points into it, and an agent that
- * cannot resolve its provider's host never answers. Only the resolver's own
- * directory comes back.
- */
+/** `/run` is masked (docker socket, user bus), but on systemd-resolved `/etc/resolv.conf` points into it, so only the resolver's directory comes back. */
 function resolverDirs(): string[] {
   try {
     const target = realpathSync('/etc/resolv.conf')
@@ -377,10 +322,8 @@ function maskMounts(paths: readonly string[]): string[] {
 }
 
 /**
- * bunx will not start from a read-only install cache: it insists on writing a
- * temporary file beside it first. An overlay gives it that, with every write
- * landing in a tmpfs that dies with the launch, so the proved cache itself
- * stays untouched. Only the version proof binds it through, to seed it.
+ * bunx insists on writing a temp file beside a read-only install cache. The overlay lands those writes in a tmpfs that dies with the launch;
+ * only the version proof binds the cache through, to seed it.
  */
 function cacheMount(cache: string | undefined, writable: boolean): string[] {
   if (cache === undefined) {
@@ -390,14 +333,9 @@ function cacheMount(cache: string | undefined, writable: boolean): string[] {
 }
 
 /**
- * pasta gives the sandbox a private network namespace with outbound NAT, so
- * the host's abstract unix sockets (X11, dbus) and every loopback-only service
- * are out of reach. `-T` forwards just the door's ports from the namespace's
- * loopback to the host's; `--map-host-loopback none` closes pasta's default
- * mapping of the gateway address onto the host's loopback. Every other
- * forward defaults to `auto` in pasta, which would reach host loopback UDP
- * (`-U`) and TCP (`-T`) services and publish the sandbox's own listeners on
- * every host interface (`-t`, `-u`), so each is set to `none`.
+ * pasta gives a private network namespace with outbound NAT, so abstract unix sockets (X11, dbus) and loopback-only services are out of reach.
+ * `-T` forwards only the door's ports; `--map-host-loopback none` closes the default gateway-to-loopback mapping, and every other
+ * forward (default `auto`) is set to `none` so none reaches host loopback or publishes the sandbox's listeners.
  */
 function netnsPrefix(netns: SandboxInput['netns']): string[] {
   if (netns === undefined) {
@@ -444,18 +382,9 @@ export function loopbackPorts(values: readonly (string | undefined)[]): number[]
 }
 
 /**
- * Order is the whole mechanism, because a later mount wins. `--ro-bind / /`
- * makes everything read-only; the tmpfs over the operator's home then hides
- * all of it; each bind after that shows one path back through. The agent's
- * home is carved back out read-write, and the workdir is re-bound read-only
- * last -- explicit rather than merely inherited, because the workdir is the
- * one path this floor exists to protect, and it may sit under the home or
- * under a path bound before it.
- *
- * `/tmp` is a tmpfs rather than read-only, because an agent that cannot write a
- * temporary file fails in ways that look like a bug in the agent. `sandboxEnv`
- * points TMPDIR at it. Every tmpfs could mask a workdir mounted underneath
- * it, which is why the workdir comes after all of them.
+ * Mount order is the mechanism, since a later mount wins: `--ro-bind / /`, a tmpfs over the home, then one bind per path shown back.
+ * The workdir is re-bound read-only last, explicitly, because it is the path this floor protects and may sit under the home or an earlier bind.
+ * `/tmp` is a tmpfs, not read-only: an agent that cannot write a temp file fails in ways that look like an agent bug.
  */
 export function sandboxArgv(input: SandboxInput): string[] {
   const operatorHome = input.operatorHome ?? OPERATOR_HOME
@@ -513,13 +442,11 @@ export function sandboxArgv(input: SandboxInput): string[] {
     '--ro-bind-fd',
     String(PIN_FD_BASE),
     workdir,
-    // The workdir bind is its own mount, so git stops at that boundary instead
-    // of walking into an ancestor `.git` even when that dir is visible.
+    // The workdir bind is its own mount, so git stops there instead of walking into an ancestor `.git`.
     ...(gitDir === undefined ? [] : ['--setenv', 'GIT_DIR', gitDir]),
     '--chdir',
     workdir,
-    // Belt and braces beside defaultAgenticSpawn's process-group kill: if
-    // engined dies without getting its signal out, the sandbox still goes.
+    // Backstop to the process-group kill: if engined dies without signalling, the sandbox still goes.
     '--die-with-parent',
     '--',
     ...input.argv,
@@ -529,12 +456,9 @@ export function sandboxArgv(input: SandboxInput): string[] {
 const PIN_FD_BASE = 9
 
 /**
- * bwrap resolves a bind source by path, so a parent directory swapped for a
- * symlink after engined's realpath check would bind someone else's tree. This
- * opens each directory once, as the launch's own fd, and refuses unless the fd
- * still names the checked path; bwrap then binds the fd (`--ro-bind-fd`), which
- * no later swap can redirect. Done in the process that runs bwrap because pasta
- * closes every inherited fd, so an fd opened by engined would not reach it.
+ * bwrap resolves a bind source by path, so a parent swapped for a symlink after the realpath check would bind another tree.
+ * Each directory is opened once and refused unless the fd still names the checked path; bwrap binds the fd (`--ro-bind-fd`).
+ * Done in the process that runs bwrap because pasta closes every inherited fd.
  */
 const PIN_DIRS_SCRIPT = `n=${PIN_FD_BASE}
 while [ "$1" != -- ]; do
@@ -550,11 +474,8 @@ function pinDirs(dirs: readonly string[]): string[] {
 }
 
 /**
- * Resolved at launch rather than at startup: a box that never runs an
- * agentic engine needs no `bwrap` at all, and making it fatal at boot would
- * take engined down for an engine nobody configured. `null` is refused by the
- * caller -- there is no unsandboxed fallback, because the fallback would be
- * an agent loose in someone's repository and the operator's home.
+ * Resolved at launch, not startup: a box with no agentic engine needs no `bwrap`. `null` is refused by the caller;
+ * there is no unsandboxed fallback, which would leave an agent loose in the operator's repository and home.
  */
 export function resolveBwrap(): string | null {
   // bwrap is Linux kernel namespaces; Windows has no equivalent boundary here, so agents are refused.
@@ -568,13 +489,7 @@ export function resolveBwrap(): string | null {
   return Bun.which('bwrap', { PATH: pathSearchPath() })
 }
 
-/**
- * Everything the agent needs pointed inside its own writable directory. The
- * operator's HOME is masked inside the sandbox, so an agent left pointing at
- * it fails on its own state file rather than on anything to do with the
- * workdir -- and that failure reads like a bug in the agent rather than the
- * floor doing its job.
- */
+/** Points everything the agent writes into its own directory: the masked operator HOME would fail on its own state file, which reads like an agent bug. */
 export function sandboxEnv(
   home: string,
   cache: string = join(home, SANDBOX_BUN_DIR),
@@ -585,14 +500,10 @@ export function sandboxEnv(
     XDG_CONFIG_HOME: join(home, 'config'),
     XDG_STATE_HOME: join(home, 'state'),
     XDG_CACHE_HOME: join(home, 'cache'),
-    // The child's environment is an allowlist, so it has no TMPDIR unless one
-    // is put there. Without it `bunx` refuses to run at all, with an error
-    // about a temporary directory that says nothing about a sandbox, so it is
-    // not left to the ambient environment.
+    // The child env is an allowlist: without TMPDIR `bunx` refuses to run, with an error that never mentions the sandbox.
     TMPDIR: '/tmp',
     BUN_TMPDIR: '/tmp',
-    // Inside the writable home rather than the tmpfs, so a fetched agent
-    // package survives to the next launch instead of being downloaded again.
+    // Inside the writable home, so a fetched agent package survives to the next launch.
     BUN_INSTALL: cache,
   }
 }
