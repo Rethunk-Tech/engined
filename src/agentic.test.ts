@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, onTestFinished, test } from 'bun:test'
 import {
   chmodSync,
   existsSync,
@@ -1042,6 +1042,18 @@ posixTest(
       'while true; do date +%s%N >> "$HEARTBEAT_FILE"; sleep 0.05; done & echo $! > "$HEARTBEAT_FILE.pid"; wait',
     ]
     const controller = new AbortController()
+    // A failed or timed-out run never reaches its own abort; the backgrounded loop would then outlive the suite.
+    onTestFinished(() => {
+      controller.abort()
+      const pid = Number(readFileSync(`${heartbeat}.pid`, { encoding: 'utf8', flag: 'a+' }).trim())
+      if (pid > 0) {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // already gone
+        }
+      }
+    })
     const promise = defaultAgenticSpawn(
       argv,
       {
