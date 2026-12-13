@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.7.0 - 2026-12-13
+
 - The .deb and .rpm packages are no longer built. On Fedora or Debian, remove the package (`sudo dnf remove engined` / `sudo apt remove engined`), then install from `engined-linux-*.tar.gz` with `engined install`, or from Homebrew.
 - Agent calls (claude, cursor, opencode) no longer fail with 502 under the systemd unit on hosts where bwrap could not mount its overlay inside pasta: the unit drops `NoNewPrivileges=` and the seccomp directives that imply it. A sandbox bwrap cannot build now says so in the 502.
 - The llama image builds llama.cpp from a newer PrismML commit, which loads Qwen4 (`qwen4exp`) models, without the embedded web UI whose prebuilt assets were no longer published for the old pin, and with decode as fast as before the bump.
