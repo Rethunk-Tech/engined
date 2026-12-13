@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The .deb and .rpm packages are no longer built. On Fedora or Debian, remove the package (`sudo dnf remove engined` / `sudo apt remove engined`), then install from `engined-linux-*.tar.gz` with `engined install`, or from Homebrew.
 ## 0.6.0 - 2026-12-13
 
 - The packaged and prebuilt binaries run their subcommands (`completion`, `man`, `install`, `uninstall`); they started the door instead.

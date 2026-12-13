@@ -1,9 +1,8 @@
 name: release
 
-# A tag is the release: its annotation is the notes. The assets are the
-# prebuilt tarball the AUR `engined` package installs from, linux amd64/arm64
-# archives, a windows amd64 zip and installer, SHA256SUMS, and the .deb/.rpm packages, so a user never builds
-# anything; install.sh still builds from a clone checked out at the tag.
+# A tag is the release: its annotation is the notes. The assets are the tarball the AUR `engined`
+# package installs from, the linux amd64/arm64 archives, a windows amd64 zip and installer, and
+# SHA256SUMS, so a user never builds anything.
 
 on:
   push:
@@ -57,15 +56,11 @@ jobs:
           grep -q "^$stage/dist/main.js$" < <(tar -tzf "$stage.tar.gz")
           grep -q "^$stage/dist/configsvc/ui/index.html$" < <(tar -tzf "$stage.tar.gz")
 
-      # Standalone compiled binaries (Debian and Fedora do not package bun); see packaging/deb-rpm/README.md.
-      - name: Build the deb and rpm packages
-        env:
-          TAG: ${{ github.ref_name }}
+      - name: Build the Linux archives
         run: |
           for arch in x64 arm64; do
-            ENGINED_COMMIT="$GITHUB_SHA" packaging/deb-rpm/build.sh "$arch" packages
+            ENGINED_COMMIT="$GITHUB_SHA" packaging/linux/build.sh "$arch" packages
           done
-          [ "$(find packages \( -name '*.deb' -o -name '*.rpm' \) | wc -l)" -eq 4 ]
           [ -f packages/engined-linux-amd64.tar.gz ]
           [ -f packages/engined-linux-arm64.tar.gz ]
 
@@ -188,7 +183,7 @@ jobs:
           fi
           gh release upload "$TAG" "engined-${TAG#v}.tar.gz" \
             engined-completions-man.tar.gz engined-completions-man.tar.gz.sha256 \
-            packages/engined-linux-*.tar.gz packages/*.deb packages/*.rpm packages/*.zip packages/*-setup.exe SHA256SUMS SHA256SUMS.asc --clobber
+            packages/engined-linux-*.tar.gz packages/*.zip packages/*-setup.exe SHA256SUMS SHA256SUMS.asc --clobber
 
   # Wakes the package updaters so the tap and bucket follow this release now, not at their next cron. Skips until the
   # PACKAGERS_DISPATCH_TOKEN secret (a fine-grained PAT with Actions: write on those repos) exists.

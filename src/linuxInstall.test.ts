@@ -7,7 +7,7 @@ import { makeTestRoot } from './test-support.ts'
 
 const TEST_ROOT = makeTestRoot('engined-linux-install-')
 
-/** An unpacked archive's folder, shaped as packaging/deb-rpm/build.sh writes it. */
+/** An unpacked archive's folder, shaped as packaging/linux/build.sh writes it. */
 function archive(): { deps: LinuxInstallDeps; calls: string[][] } {
   const base = mkdtempSync(join(TEST_ROOT, 'arc-'))
   const dir = join(base, 'engined')
