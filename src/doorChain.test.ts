@@ -105,13 +105,10 @@ describe("timeoutSecondsForKind: the budget follows the hop's own engine kind", 
 
 describe('the door: chain timeout follows the hop, not the chain', () => {
   /**
-   * `chat_timeout_seconds` is scoped to "one engine," per attempt, and being
-   * part of a chain does not widen it: `chatTimeoutMs` owes
-   * `agent_timeout_seconds` only to a hop that is itself agentic, so a chain
-   * with no agentic hop anywhere in it never inherits the long agentic budget
-   * it does not need. `chat_timeout_seconds` is set well under the
-   * upstream's artificial delay and `agent_timeout_seconds` well over it, so
-   * the outcome (timeout vs success) proves which budget actually applied.
+   * `chat_timeout_seconds` is per engine, per attempt; being in a chain does not widen it, and
+   * `agent_timeout_seconds` applies only to a hop that is itself agentic. The chat timeout sits
+   * well under the upstream's delay and the agent one well over, so timeout vs success proves
+   * which budget applied.
    */
   test('a chain with no agentic hop times out on chat_timeout_seconds rather than surviving on agent_timeout_seconds', async () => {
     const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
@@ -136,9 +133,7 @@ describe('the door: chain timeout follows the hop, not the chain', () => {
           Response.json({ data: [{ id: 'ornith', status: { value: 'loaded' } }] }),
         )
       }
-      // The chat completion call itself: artificially slow, and it actually
-      // honours cancellation -- the real thing the fix has to reach in order
-      // to matter, not just the number chatTimeoutMs computes.
+      // The chat completion is artificially slow and honours cancellation, the real thing the timeout must reach.
       return new Promise((resolve, reject) => {
         const timer = setTimeout(
           () => resolve(Response.json({ id: 'r1', choices: [{ message: { content: 'hi' } }] })),
@@ -167,9 +162,7 @@ describe('the door: chain timeout follows the hop, not the chain', () => {
 })
 
 describe('the door: a JSON body that is not a table is a 400', () => {
-  // Each of these is valid JSON, so parsing cannot reject them -- only the
-  // table check can. `null` is the one a `typeof body === "object"` guard
-  // would wave through to a property read.
+  // Each is valid JSON, so only the table check can reject them; `null` is what a `typeof body === "object"` guard would wave through.
   const NotATable = ['null', '[]', '42', '"hi"']
   const BodyRoutes = ['/openai/v1/chat/completions', '/engined/v1/start']
 
@@ -219,9 +212,7 @@ describe('the door: content routing', () => {
         reasoning_effort: 'high',
       }),
     )
-    // The response is a lazily-produced stream: reading it to completion is
-    // what actually drives `runLease`'s upstream call, the same as a real
-    // consumer would.
+    // The response is a lazy stream; reading it to completion is what drives `runLease`'s upstream call.
     await res.text()
     expect(recorded).toHaveLength(1)
     const forwarded = JSON.parse(recorded[0]?.body ?? '{}') as Record<string, unknown>
@@ -231,11 +222,7 @@ describe('the door: content routing', () => {
 })
 
 describe('the door: agentic and chain routing', () => {
-  // The 400-without-workdir shape itself is covered by two survivors:
-  // agentic.test.ts's "runAgentic: workdir absent is 400 and never spawns"
-  // (the function, including the never-spawns assertion) and
-  // integration.test.ts's "an agentic attempt with no workdir returns 400"
-  // (the same rejection through a real door).
+  // The 400-without-workdir shape is covered by agentic.test.ts ("workdir absent is 400 and never spawns") and integration.test.ts ("an agentic attempt with no workdir returns 400").
 
   test('an unproved agentic engine does not spawn', async () => {
     const id = 'claude-unproved'
@@ -267,13 +254,7 @@ describe('the door: agentic and chain routing', () => {
         workdir: WORKDIR,
       }),
     )
-    // A lone-hop dispatch that fails advances like any other unavailable
-    // engine, so it lands in runChain's own generic "every
-    // engine in this chain failed" exhaustion body -- the same wrapping the
-    // secret-resolution path's equivalent 503 already goes through. The
-    // per-engine fix text (naming `id` and "9.9.9") still exists, just on
-    // the `HopResult` before runChain gets it; see `execAgentic`'s proof-gate
-    // branch and the "missing secret" test below for that assertion.
+    // A lone-hop failure advances like any unavailable engine, landing in runChain's generic exhaustion body; the per-engine fix text lives on the `HopResult` (see `execAgentic`'s proof-gate branch and the "missing secret" test).
     expect(res.status).toBe(503)
     expect(spawnCalls).toHaveLength(0)
   })
@@ -281,13 +262,9 @@ describe('the door: agentic and chain routing', () => {
 
 describe('the door: chain skips an engine that fails its version proof', () => {
   /**
-   * A chain skips an unavailable engine. An engine that
-   * cannot prove its agent_version pin is exactly "unavailable" -- the
-   * same 503 the secret-resolution path already produces (`resolveRedirect`,
-   * plain 503, no `envelopeFailure`) and the chain advances past that one.
-   * The version-proof 503 has to stay envelope-free for the same reason:
-   * `classifyResult` treats `envelopeFailure` as never-advancing regardless of
-   * status, which would make the first hop terminal instead of skipped.
+   * A chain skips an unavailable engine, and one that cannot prove its agent_version pin is
+   * exactly that: a plain 503 with no `envelopeFailure`, since `classifyResult` treats
+   * `envelopeFailure` as never-advancing and the first hop would become terminal.
    */
   posixTest(
     'a chain whose first hop fails its version proof advances to the second hop',
@@ -305,8 +282,7 @@ describe('the door: chain skips an engine that fails its version proof', () => {
         ],
         chains: { 'chain-x': ['@/claude-unproved/x', '@/claude-b/y'] },
       })
-      // Only claude-b's pin is provable -- claude-unproved's proof always
-      // fails, the same as the standalone "unproved agentic engine" test above.
+      // Only claude-b's pin is provable; claude-unproved's proof always fails.
       const probeRunner: AgenticProbeRunner = (version) =>
         Promise.resolve(version === '4.5.6' ? { ok: true } : { ok: false, failedProbe: 'boom' })
       const hopBCalls: string[][] = []
@@ -333,15 +309,9 @@ describe('the door: chain skips an engine that fails its version proof', () => {
 
 describe("the door: an agentic hop's own timeout actually aborts it", () => {
   /**
-   * agent_timeout_seconds is computed, threaded through runOneHop's per-hop
-   * timeout, and then reached a spawn that never listened for it -- so a
-   * hung `claude -p` held its chain slot forever regardless of the budget.
-   * This spawn double never resolves on its own, only on `opts.signal`
-   * firing -- exactly what the real `defaultAgenticSpawn` does, and
-   * exactly what exposes whether the signal actually reaches it: with the
-   * old, unwired `execAgentic`/`buildHopExec`, `opts.signal` is undefined
-   * here and this promise never settles, so the request hangs until bun's
-   * own test timeout fails it rather than the door's short budget.
+   * `agent_timeout_seconds` must reach the spawn through runOneHop's per-hop timeout. This double
+   * never resolves on its own, only on `opts.signal`, as the real `defaultAgenticSpawn` does, so
+   * an unwired signal hangs the request until bun's own test timeout.
    */
   posixTest(
     'a hung agentic spawn is aborted by agent_timeout_seconds instead of holding its slot forever',
@@ -353,8 +323,7 @@ describe("the door: an agentic hop's own timeout actually aborts it", () => {
       const workdir = mkdtempSync(join(TEST_ROOT, 'engined-workdir-'))
       const cfg = config({
         routes: [route({ engine: id, model: 'assistant', upstream: null })],
-        // Well under bun's own per-test timeout, so a correct fix resolves
-        // fast and a regression fails this test rather than hanging the suite.
+        // Well under bun's per-test timeout, so a regression fails this test rather than hanging the suite.
         agent_timeout_seconds: 0.05,
         engines: [engine({ id, agent_version: '1.2.3' })],
       })
@@ -384,9 +353,7 @@ describe('the door: chain routing', () => {
       }
       clearVerifiedVersion('claude-a')
       clearVerifiedVersion('claude-b')
-      // Distinct pins so one shared spawn can tell the hops apart by argv and
-      // keep a separate call log per hop -- the discriminating assertion is
-      // against the next hop's own log, not the response status.
+      // Distinct pins let one shared spawn tell hops apart by argv and keep a log per hop; the assertion is against the next hop's log.
       const cfg = config({
         engines: [
           engine({ id: 'claude-a', agent_version: '1.2.3' }),
@@ -396,8 +363,7 @@ describe('the door: chain routing', () => {
       })
       const hopACalls: string[][] = []
       const hopBCalls: string[][] = []
-      // claude-a's stdout fails to parse -- a proven envelope failure, terminal
-      // regardless of status, never a transport error a retry might route around.
+      // claude-a's stdout fails to parse: an envelope failure, terminal regardless of status.
       const spawn: AgenticSpawn = (argv) => {
         ;(argv.includes('@anthropic-ai/claude-code@1.2.3') ? hopACalls : hopBCalls).push(argv)
         return Promise.resolve({ stdout: 'not json', stderr: '', exitCode: 0 })
@@ -461,15 +427,9 @@ const TOOL_CALL_ANSWER = {
 }
 
 /**
- * A chain that falls back off a tool-capable llama hop onto an agentic one.
- * `chain-public` in `config.example.toml` has this exact shape, and a
- * consumer running a real tool loop over it (a chat consumer does) gets whatever
- * the last hop returns.
- *
- * `chain-rev` is the same pair the other way round, for the case where the
- * agentic hop is the one reached first: `llamaAnswers` then makes the llama
- * hop behind it a live one, so what the caller gets back proves the chain
- * reached it rather than merely that the agentic hop was skipped.
+ * A chain that falls back off a tool-capable llama hop onto an agentic one (`chain-public` in
+ * `config.example.toml`). `chain-rev` is the reverse, where the agentic hop is reached first and
+ * `llamaAnswers` makes the llama hop behind it live, proving the chain reached it.
  */
 function toolFallbackDoor(spawnCalls: string[][], llamaAnswers = false): Door {
   const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
@@ -488,9 +448,7 @@ function toolFallbackDoor(spawnCalls: string[][], llamaAnswers = false): Door {
     chains: {
       'chain-tools': ['@/llama-dead/dead-model', '@/claude/x'],
       'chain-rev': ['@/claude/x', '@/llama-dead/dead-model'],
-      // No hop here can honour a tool call, and none reads a workdir from a
-      // caller who addressed the chain: the two refusals a chain caller can
-      // meet, with nothing behind either to soften them.
+      // No hop can honour a tool call and none reads a workdir from a chain caller: the two refusals a chain caller can meet.
       'chain-agentic-only': ['@/claude/x'],
     },
   })
@@ -558,9 +516,7 @@ describe('the door: a tool call never falls back into prose', () => {
       tools: [TOOL_NOW],
       parallel_tool_calls: true,
     })
-    // The agent is never launched at all, so there is no prose to return.
-    // A tool-capable hop was in this chain and merely failed, so the refusal
-    // advances and the chain exhausts -- it does not terminate on the caller.
+    // The agent is never launched, so no prose; a tool-capable hop merely failed, so the refusal advances and the chain exhausts.
     expect(spawnCalls).toHaveLength(0)
     expect(status).toBe(503)
     expect(errorMessageOf(body)).toBe('every engine in this chain failed')
@@ -569,9 +525,7 @@ describe('the door: a tool call never falls back into prose', () => {
     clearVerifiedVersion('claude')
   })
 
-  // `workdir` means nothing to the llama hop that answers this, so the caller
-  // had no reason to send one -- and the agentic hop it is reached through
-  // must not turn that into a terminal 400 the chain cannot get past.
+  // `workdir` means nothing to the llama hop that answers, so the caller had no reason to send one; the agentic hop must not turn that into a terminal 400.
   test('a chain whose first hop is agentic still reaches the tool-capable hop behind it with no workdir sent', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall(
       {
@@ -589,10 +543,7 @@ describe('the door: a tool call never falls back into prose', () => {
 })
 
 describe("the door: a missing workdir is the chain's business, not the caller's", () => {
-  // `workdir` is meaningful to an agentic hop and to nothing else, so a
-  // caller who addressed a chain had no reason to send one. The hop that
-  // cannot run without it is a shape mismatch like any other, whether or not
-  // the body also carries a field this engine cannot honour.
+  // `workdir` matters only to an agentic hop, so a chain caller had no reason to send it; the hop that needs it is a shape mismatch, not terminal.
   test('a chain whose first hop is agentic advances past it when no workdir and no tools were sent', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall(
       {
@@ -607,8 +558,7 @@ describe("the door: a missing workdir is the chain's business, not the caller's"
     clearVerifiedVersion('claude')
   })
 
-  // The counterpart the advance must not swallow: naming the engine itself
-  // makes the omission the caller's own, and it stays terminal.
+  // Naming the engine itself makes the omission the caller's own, and it stays terminal.
   test('naming the agentic engine directly with no workdir is still a terminal 400 naming it', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall({
       model: '@/claude/x',
@@ -622,9 +572,7 @@ describe("the door: a missing workdir is the chain's business, not the caller's"
 })
 
 describe('the door: a chain nothing in it can honour answers the caller, not a dead engine', () => {
-  // No hop can honour `tools`, so the refusal is terminal wherever it is
-  // reached from -- and a caller who left out the `workdir` only an agentic
-  // hop reads still gets told the one thing they can act on.
+  // No hop can honour `tools`, so the refusal is terminal wherever reached, and still names the one thing the caller can act on.
   test('an all-agentic chain names the field it cannot honour even with no workdir sent', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall({
       model: 'chain-agentic-only',
@@ -637,8 +585,7 @@ describe('the door: a chain nothing in it can honour answers the caller, not a d
     clearVerifiedVersion('claude')
   })
 
-  // The missing workdir still advances, and the exhausted chain has to say
-  // what actually happened: `http 502` alone reads as an engine that failed.
+  // The missing workdir advances, and the exhausted chain must say what happened: `http 502` alone reads as an engine failure.
   test('an all-agentic chain with no workdir exhausts, and the attempt records why', async () => {
     const { status, body, spawnCalls } = await toolFallbackCall({
       model: 'chain-agentic-only',
@@ -723,9 +670,7 @@ describe('the door: a body that demands no tool call is answered', () => {
     clearVerifiedVersion('claude')
   })
 
-  // A non-empty tool list under `tool_choice: "none"` is the only shape a
-  // client that carries tools and wants words actually sends, so refusing it
-  // would refuse the traffic this whole refusal exists to keep serving.
+  // A non-empty tool list under `tool_choice: "none"` is what a tool-carrying client wanting words sends; refusing it would refuse the traffic this refusal exists to serve.
   posixTest(
     'a real tool list under tool_choice "none" is answered, not refused for carrying one',
     async () => {

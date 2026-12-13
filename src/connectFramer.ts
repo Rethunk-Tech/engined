@@ -2,12 +2,7 @@ import { gunzipSync } from 'node:zlib'
 import { ENVELOPE_HEADER } from './cursorProto.ts'
 import { MEBIBYTE } from './records.ts'
 
-/**
- * Connect sets the low bit of a frame's flag byte when the payload is
- * compressed, and the client only compresses once a turn is big enough --
- * which is why short prompts work against a decoder that ignores it and a
- * real brief does not.
- */
+/** Connect sets the flag byte's low bit when the payload is compressed, which the client does only once a turn is big enough: short prompts work against a decoder that ignores it and a real brief does not. */
 const FLAG_COMPRESSED = 1
 
 const MAX_CONNECT_FRAME_MEBIBYTES = 16

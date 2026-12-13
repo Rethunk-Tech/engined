@@ -1,9 +1,4 @@
-/**
- * `POST /openai/v1/images/generations`: the OpenAI-shaped image verb over a
- * comfy engine. The container is a stand-in dependency, injected through
- * `comfyHttpClient` exactly as the mediated proxy's own suite does — nothing
- * here reaches a real ComfyUI.
- */
+/** `POST /openai/v1/images/generations` over a comfy engine; the container is a stand-in injected through `comfyHttpClient`, nothing reaches a real ComfyUI. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,11 +42,7 @@ path = "/queue"
 status = 200
 `
 
-/**
- * A `${name}` placeholder, built rather than written: a workflow graph carries
- * comfy's substitution syntax, not TypeScript's, and only `fillWorkflow`
- * expands it.
- */
+/** A `${name}` placeholder, built rather than written: only `fillWorkflow` expands comfy's substitution syntax. */
 const ph = (name: string) => `$\{${name}}`
 
 /** A miniature graph with one of every placeholder kind the real one uses. */
@@ -211,12 +202,10 @@ describe('the graph is filled, not templated', () => {
       cfg: 4.0,
       sampler: 'euler',
       scheduler: 'simple',
-      // A node id that is absent is `undefined`, not a node: these graphs are
-      // parsed data, so every lookup below is a lookup that can miss.
+      // An absent node id is `undefined`, not a node: these graphs are parsed data.
     }) as Record<string, { inputs: Record<string, unknown> } | undefined>
 
-    // A number substituted into JSON as a string is the whole reason this
-    // walks the parsed object instead of the text: comfy rejects "512".
+    // Walks the parsed object, not the text: comfy rejects a number substituted as the string "512".
     expect(filled['3']?.inputs.width).toBe(512)
     expect(filled['3']?.inputs.height).toBe(768)
     expect(filled['1']?.inputs.unet_name).toBe('Chroma1-HD.safetensors')
@@ -244,8 +233,7 @@ describe('POST /openai/v1/images/generations', () => {
     expect(seen).toEqual(pixelReply(1))
     expect(typeof body.created).toBe('number')
 
-    // The prompt reached the container inside comfy's own envelope, with the
-    // caller's text and size in it.
+    // The prompt reached the container inside comfy's envelope with the caller's text and size.
     const sent = JSON.parse(submitted[0] as string) as {
       prompt: Record<string, { inputs: Record<string, unknown> } | undefined>
     }
@@ -297,8 +285,7 @@ describe('POST /openai/v1/images/generations', () => {
     expect(res.status).toBe(200)
     expect(body.data).toHaveLength(3)
     expect(submitted).toHaveLength(3)
-    // Same prompt, different seeds: three identical images would not be three
-    // images.
+    // Same prompt, different seeds: identical images would not be three images.
     const seeds = submitted.map(
       (s) =>
         (JSON.parse(s) as { prompt: Record<string, { inputs: { seed?: number } } | undefined> })
@@ -331,9 +318,7 @@ describe('POST /openai/v1/images/generations', () => {
     expect(await badN.text()).toContain('n')
   })
 
-  // The checkpoints are the one install-specific half of the render. Left out,
-  // comfy would load nothing and answer with a node error naming neither the
-  // config nor the missing key.
+  // The checkpoints are the install-specific half; left out, comfy answers with a node error naming neither config nor key.
   test('a route missing its checkpoint args is refused, naming which are missing', async () => {
     const door = await imagesDoor(rendersInstantly(), { unet: 'Chroma1-HD.safetensors' })
     const res = await generate(door, { model: '@/comfy/local', prompt: 'a red cube' })
@@ -354,8 +339,7 @@ describe('POST /openai/v1/images/generations', () => {
         body: JSON.stringify({ model: 'chain-x', prompt: 'a red cube' }),
       }),
     )
-    // Unknown rather than dispatched: this config declares no chain, and the
-    // point is that the verb never walks one.
+    // Unknown rather than dispatched: the verb never walks a chain.
     expect(res.status).toBe(400)
   })
 })
@@ -412,8 +396,7 @@ describe('Accept: text/event-stream', () => {
     let received = 0
     let polls = 0
     const RealWebSocket = globalThis.WebSocket
-    // History may finish only after the door has read all four frames: the
-    // server sending them says nothing about the client having received them.
+    // History may finish only after the door has read all four frames; the server sending them does not mean the client received them.
     globalThis.WebSocket = class extends RealWebSocket {
       constructor(...args: ConstructorParameters<typeof RealWebSocket>) {
         super(...args)
@@ -543,11 +526,7 @@ describe('Accept: text/event-stream', () => {
   })
 })
 
-// The fixture above is not the artifact that ships. It said `images_workflow`
-// before its `[ready]` table and the real spec said it after, where TOML reads
-// a bare key as belonging to the table above it -- so the shipped engine
-// parsed as `ready.images_workflow` and the verb reported it had no graph at
-// all, with every test here still green.
+// The fixture is not the shipped artifact: it put `images_workflow` before `[ready]` while the real spec put it after, where TOML reads a bare key as belonging to the table above, so the verb reported no graph with every test green.
 describe('the shipped comfy engine', () => {
   test('resolves an images_workflow that exists, and the graph names only placeholders the door fills', () => {
     const comfy = engine({ id: 'comfy', models_dir: '/unused' })
@@ -558,8 +537,7 @@ describe('the shipped comfy engine', () => {
     expect(spec.images_workflow).toBeDefined()
     expect(existsSync(spec.images_workflow as string)).toBe(true)
 
-    // Every `${name}` the shipped graph carries has to be one the door
-    // supplies, or the render throws at request time instead of here.
+    // Every `${name}` the shipped graph carries must be one the door supplies, or the render throws at request time.
     const graph = JSON.parse(readFileSync(spec.images_workflow as string, 'utf8')) as unknown
     const supplied = {
       unet: 'u',
@@ -607,8 +585,7 @@ describe('the one line this call is entitled to', () => {
     expect(record.engine_used).toBe('comfy')
   })
 
-  // journald is the whole observability surface for this verb, and a failed
-  // render indistinguishable from a rendered one is no surface at all.
+  // journald is this verb's only observability; a failed render indistinguishable from a rendered one is no surface.
   test('a container that refuses the prompt is recorded as a failure, in its own words', async () => {
     const { lines, write } = collectLines()
     const refusesThePrompt: HttpClient = (url) =>
@@ -649,9 +626,7 @@ describe('the one line this call is entitled to', () => {
   })
 })
 
-// The deadline is computed before the queue drain is waited through, so a
-// budget already spent by the time the prompt is submitted must still buy one
-// look at /history -- the render it asks about may have finished.
+// The deadline is computed before the queue drain, so a budget already spent at submit must still buy one /history look: the render may have finished.
 describe('collect asks before it gives up', () => {
   test('a deadline already passed is one probe, not none', async () => {
     const door = await imagesDoor(rendersInstantly(), CHECKPOINTS, { chatTimeoutSeconds: 0 })
@@ -690,8 +665,7 @@ describe('POST /openai/v1/images/edits', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ data: [{ b64_json: expect.any(String) }] })
-    // The caller's bytes went to the container's own input directory: a path
-    // from the caller would name nothing a LoadImage node can reach.
+    // The caller's bytes went to the container's input directory; a caller path would name nothing a LoadImage node can reach.
     expect(uploads).toHaveLength(1)
     expect(uploads[0]?.get('overwrite')).toBeNull()
     const uploaded = uploads[0]?.get('image')
@@ -706,8 +680,7 @@ describe('POST /openai/v1/images/edits', () => {
     expect(graph['2'].inputs.text).toBe('make it blue')
   })
 
-  // The graph is the whole difference between the two verbs, so rendering the
-  // text-to-image one here would silently ignore the image that was uploaded.
+  // The graph is the whole difference between the verbs; the text-to-image one would silently ignore the upload.
   test('renders the edit graph, not the generation one', async () => {
     const submitted: string[] = []
     const door = await imagesDoor(rendersInstantly(submitted, []))
@@ -744,8 +717,7 @@ describe('POST /openai/v1/images/edits', () => {
     expect(submitted).toHaveLength(0)
   })
 
-  // 1.0 keeps none of the input, which is what /images/generations already is,
-  // and 0 answers with the image it was handed.
+  // 1.0 keeps none of the input (as /images/generations), and 0 answers with the image it was handed.
   test.each(['0', '1.5', '-0.2'])('denoise %p is refused', async (denoise) => {
     const door = await imagesDoor(rendersInstantly())
 
@@ -806,12 +778,7 @@ describe('POST /openai/v1/images/edits', () => {
   })
 })
 
-/**
- * The graphs that actually ship, against the values the door actually
- * supplies. A placeholder the door does not fill throws in `fillWorkflow`,
- * which without this is only discovered by a render on a real GPU -- and a
- * graph edit is exactly the change most likely to introduce one.
- */
+/** The shipped graphs against the values the door supplies: an unfilled placeholder throws in `fillWorkflow` and is otherwise found only by a render on a real GPU. */
 describe('the shipped comfy graphs', () => {
   const Shared = {
     ...CHECKPOINTS,
@@ -831,8 +798,7 @@ describe('the shipped comfy graphs', () => {
     const graph = JSON.parse(readFileSync(join(ENGINES_ROOT, 'comfy', file), 'utf8')) as unknown
     const filled = fillWorkflow(graph, values) as Record<string, unknown>
     expect(filled._comment).toBeUndefined()
-    // Every node kept its wiring: a filled graph comfy can act on, not an
-    // object that merely stopped throwing.
+    // Every node kept its wiring: a filled graph comfy can act on, not one that merely stopped throwing.
     expect(Object.keys(filled).length).toBeGreaterThan(0)
     for (const node of Object.values(filled)) {
       expect(node).toHaveProperty('class_type')

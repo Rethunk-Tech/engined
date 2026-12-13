@@ -1,13 +1,8 @@
 /**
- * The tool half of the Cursor protocol: what this door asks cursor-agent to
- * run, and how the CLI's answers read back.
- *
- * The CLI executes every tool itself; the server only names the work.
- * `ExecServerMessage` carries the request and `ExecClientMessage` the result,
- * one oneof field per tool on each side, paired by field number.
- *
- * Field numbers are recovered from a pinned cursor-agent bundle, not from
- * guesswork.
+ * The tool half of the Cursor protocol: what this door asks cursor-agent to run and how its
+ * answers read back. The CLI executes every tool; the server only names the work. `ExecServerMessage`
+ * carries the request and `ExecClientMessage` the result, one oneof field per tool, paired by
+ * field number (recovered from a pinned cursor-agent bundle).
  */
 
 import {
@@ -45,11 +40,7 @@ const {
 } = cursorExecWire
 const del = cursorExecWire.delete
 
-/**
- * `ShellArgs.timeout` is MILLISECONDS. Sending seconds kills the command
- * almost immediately -- a 60 reads as 60ms and the CLI answers with a
- * SIGTERM failure whose `execution_time` is the only clue.
- */
+/** `ShellArgs.timeout` is MILLISECONDS: seconds read as 60ms and the CLI answers with a SIGTERM failure whose `execution_time` is the only clue. */
 const SHELL_TIMEOUT_MS = 120_000
 
 /** A tool call's raw JSON arguments, read as the wire fields they become. */
@@ -63,11 +54,7 @@ const flag = (args: ToolArgs, key: string): boolean => args[key] === true
 const list = (args: ToolArgs, key: string): string[] =>
   Array.isArray(args[key]) ? args[key].filter((v): v is string => typeof v === 'string') : []
 
-/**
- * `ShellArgs.parsing_result` is required: without it the CLI runs nothing and
- * answers `spawn_error: "Parsing result is required"`. It wants the command
- * already split, which is what the CLI would otherwise have done itself.
- */
+/** `ShellArgs.parsing_result` is required or the CLI runs nothing (`spawn_error: "Parsing result is required"`); it wants the command already split. */
 function parsingResult(command: string): Uint8Array {
   const parts = command.split(' ').filter((p) => p.length > 0)
   const name = parts[0] ?? command
@@ -203,11 +190,7 @@ export function execRequest(
   )
 }
 
-/**
- * `ShellResult` and friends are each a oneof of outcomes. Only the shapes
- * this door reports back to the model are read: what ran, what it printed,
- * and whether it worked.
- */
+/** `ShellResult` and friends are each a oneof of outcomes; only what the model needs is read: what ran, what it printed, whether it worked. */
 const SHELL_SUCCESS = 1
 const SHELL_FAILURE = 2
 const SHELL_SPAWN_ERROR = 5
@@ -245,12 +228,7 @@ function readShell(result: Field[]): ToolOutcome {
   return { ok: false, text: 'unrecognised shell result' }
 }
 
-/**
- * Each tool answers with its own result message, and the success payload's
- * useful field differs per tool -- `ReadSuccess` puts the path at field 1 and
- * the content at 2, so a generic "first field" read hands the model a
- * filename where it asked for a file.
- */
+/** Each tool answers with its own result message and the useful success field differs (`ReadSuccess` has the path at 1 and content at 2), so a generic "first field" read hands the model a filename. */
 const SUCCESS = 1
 
 /** Field carrying the answer inside each tool's success message. */
@@ -274,8 +252,7 @@ function readTool(field: number, result: Field[]): ToolOutcome {
     if (text !== undefined && text.length > 0) {
       return { ok: true, text }
     }
-    // An `ls` tree and a `grep` union are nested messages rather than a
-    // plain string; their own first string is the useful line.
+    // An `ls` tree and a `grep` union are nested messages; their first string is the useful line.
     const nested = fieldBytes(inner, want)
     return {
       ok: true,
@@ -295,10 +272,7 @@ function readTool(field: number, result: Field[]): ToolOutcome {
   }
 }
 
-/**
- * Read one `AgentClientMessage{2 exec_client_message}` into the answer the
- * model is waiting for.
- */
+/** Reads one `AgentClientMessage{2 exec_client_message}` into the answer the model is waiting for. */
 export function execOutcome(execClient: Uint8Array): ToolOutcome {
   const fields = decode(execClient)
   const shellPayload = fieldBytes(fields, SHELL)
@@ -314,12 +288,7 @@ export function execOutcome(execClient: Uint8Array): ToolOutcome {
   return { ok: false, text: 'no tool result in exec message' }
 }
 
-/**
- * `agent.v1.ToolCall` field per tool. This is a DIFFERENT message from the
- * `ExecServerMessage` oneof above -- exec runs the tool, `ToolCall` is what
- * the CLI renders -- and only the shell/ls/grep/delete variants happen to
- * carry the same arg message, so the rest are rebuilt here.
- */
+/** `agent.v1.ToolCall` field per tool: a DIFFERENT message from the `ExecServerMessage` oneof (exec runs the tool, `ToolCall` is what the CLI renders); only shell/ls/grep/delete share an arg message. */
 const TOOL_CALL_FIELD: Record<string, number> = {
   shell: 1,
   delete: 3,
@@ -331,11 +300,7 @@ const TOOL_CALL_FIELD: Record<string, number> = {
 
 const TOOL_CALL_ID = 57
 
-/**
- * The renderable form of a tool call. Sending only the exec message runs the
- * tool but leaves the CLI with nothing to show, so a transcript reads as bare
- * prose with invisible side effects.
- */
+/** The renderable form of a tool call: sending only the exec message runs the tool but leaves the CLI nothing to show. */
 export function toolCallMessage(
   name: string,
   toolArgs: ToolArgs,

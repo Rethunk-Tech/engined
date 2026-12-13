@@ -1,11 +1,4 @@
-/**
- * `config.test.ts` already drives most of this module's error paths through
- * `loadConfig()` end to end -- unrecognised keys, array shape, the
- * setTimeout ceiling, positive-integer checks, and the XDG tilde prefix are
- * all covered there. This fills the two pure-function gaps nothing else
- * reaches directly: `asArgs` refusing a non-table, and `mergeCapabilities`'
- * layer order.
- */
+/** `config.test.ts` covers most error paths through `loadConfig()`; this fills the two pure-function gaps: `asArgs` refusing a non-table and `mergeCapabilities`' layer order. */
 import { describe, expect, test } from 'bun:test'
 import { mergeCapabilities, roleCapabilities } from './capabilities.ts'
 import { asArgs } from './configParse.ts'

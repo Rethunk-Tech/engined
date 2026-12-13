@@ -1,13 +1,7 @@
 import type { DockerLifecycle } from './docker.ts'
 import { MS_PER_SECOND } from './records.ts'
 
-/**
- * Defers an engine's idle-stop for a bounded time by holding one lease of its
- * own per engine, ended by a timer: a later, longer ask extends it and a
- * shorter one is ignored. The lease is ended only on the container generation
- * it was taken on; a stop in between wiped it, and ending it again would
- * release a lease some request took on the next container.
- */
+/** Defers an engine's idle-stop for a bounded time with one lease of its own, ended by a timer; a longer ask extends it, a shorter one is ignored. Ended only on the container generation it was taken on: a stop wiped it, and ending it again would release a lease a request took on the next container. */
 export class KeepWarm {
   private readonly keeps = new Map<
     string,

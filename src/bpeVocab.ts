@@ -1,10 +1,4 @@
-/**
- * Turns one GGUF's `tokenizer.ggml.*` metadata into the two lookup tables
- * `bpeTokenize.ts` runs against: token id by escaped-byte string, and merge
- * priority by the pair it joins. Built once per file path and cached, since
- * a 250k-token vocab is the whole cost this module exists to pay instead of
- * loading the weights that follow it on disk.
- */
+/** Turns one GGUF's `tokenizer.ggml.*` metadata into the lookup tables `bpeTokenize.ts` runs against: token id by escaped-byte string and merge priority by pair. Built once per path and cached, since a 250k-token vocab is the cost this module exists to pay instead of loading the weights. */
 
 import { stat } from 'node:fs/promises'
 import { readGgufMetadata } from './ggufMetadata.ts'
@@ -70,9 +64,7 @@ export async function loadBpeVocab(
   }
   const vocab = buildBpeVocab(path)
   cacheSet(vocabCache, path, { mtimeMs, vocab })
-  // UnsupportedVocabError is a property of the file: retrying will not
-  // change the tokenizer. Transient read errors are evicted so a later
-  // call can try again.
+  // UnsupportedVocabError is a property of the file, so retrying changes nothing; transient read errors are evicted so a later call can retry.
   vocab.catch((err: unknown) => {
     if (!(err instanceof UnsupportedVocabError) && vocabCache.get(path)?.vocab === vocab) {
       vocabCache.delete(path)

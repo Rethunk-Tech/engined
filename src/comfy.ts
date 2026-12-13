@@ -1,11 +1,4 @@
-/**
- * The Comfy engine's own spec assembly. Comfy has no router mode and no
- * presets INI, so the only gap `loadSpec` can't close on its own is the
- * models mount -- a host bind mount at the engine's own `models_dir`,
- * injected at run time exactly the way `buildLlamaSpec` does it for llama's
- * model store. A docker-managed named volume would start Comfy against an
- * empty store instead of the operator's real models.
- */
+/** The Comfy engine's spec assembly: it has no router mode or presets INI, so the one gap `loadSpec` cannot close is the models mount, a host bind at its `models_dir` as `buildLlamaSpec` does for llama. A named volume would start Comfy on an empty store. */
 
 import { ParseError } from './errors/parse.ts'
 import { applyEngineArgs } from './spec.ts'
@@ -21,11 +14,7 @@ export function safeComfyTempName(name: string): boolean {
   return name !== '' && !name.includes('/') && !name.includes('\\') && !name.includes('..')
 }
 
-/**
- * Mounted read-write, not `:ro`: unlike llama's GGUF store, ComfyUI writes
- * caches beneath its models directory. Tightening this needs evidence it
- * still starts clean, not an assumption.
- */
+/** Mounted read-write, not `:ro`: ComfyUI writes caches beneath its models directory. Tightening it needs evidence it still starts clean. */
 export function buildComfySpec(engine: EngineEntry, loaded: LoadedSpec): ContainerSpec {
   if (!isContainerSpec(loaded.spec)) {
     throw new ParseError(

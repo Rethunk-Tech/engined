@@ -1,9 +1,4 @@
-/**
- * Turning the config's routes into the entries the registry serves: the
- * capabilities each engine offers, the shape whose change invalidates a
- * loaded entry, and the contradictions between a route and its engine's kind
- * that must refuse at startup rather than at the first request.
- */
+/** Turns config routes into registry entries: engine capabilities, the shape whose change invalidates a loaded entry, and route/engine-kind contradictions that must refuse at startup. */
 
 import { agentCli } from './agents.ts'
 import { buildComfySpec } from './comfy.ts'
@@ -44,12 +39,7 @@ import {
 export const DEFAULT_IDLE_STOP_SECONDS = 900
 export const DEFAULT_READY_TIMEOUT_S = 60
 
-/**
- * A spec-less engine's built-in spec has no spec directory, so its `serves`
- * list cannot come from a spec file. Mirrors the route table in
- * docs/http-api.md. Comfy is never reached this way, so it is absent from
- * this map's callers rather than mapped to `[]` here.
- */
+/** A spec-less engine's built-in spec has no spec file, so its `serves` list lives here; mirrors docs/http-api.md. Comfy is never reached this way. */
 const KIND_SERVES: Record<EngineKind, string[]> = {
   'openai-http': [
     CONTENT_ENDPOINT_CHAT,
@@ -65,18 +55,13 @@ const KIND_SERVES: Record<EngineKind, string[]> = {
   comfy: [],
 }
 
-/** No spec directory exists for a spec-less engine; named as such rather than left blank. */
+/** No spec directory exists for a spec-less engine. */
 const BUILTIN_SPEC_SOURCE = '(none: spec-less engine)'
 
-/** Never read: `isContainerSpec` is false for a spec-less engine's built-in spec, so no probe ever reaches `docker inspect` with this. */
+/** Never read: `isContainerSpec` is false for a spec-less engine's built-in spec. */
 const BUILTIN_READY_PROBE: ReadyProbe = { path: '/', status: STATUS_OK }
 
-/**
- * The spec a spec-less engine takes when its own config declares `kind`.
- * `agentic-cli` has no built-in launch to fall back to -- there is no
- * package, no CLI, no floor to invent -- so it is refused here rather than
- * silently constructed wrong; every agentic engine ships a real spec.
- */
+/** The spec a spec-less engine takes when config declares `kind`. `agentic-cli` has no built-in launch (no package, CLI or floor to invent), so it is refused; every agentic engine ships a real spec. */
 function builtInSpec(engine: EngineEntry, kind: EngineKind): Spec {
   if (kind === 'agentic-cli') {
     throw new ParseError(
@@ -107,7 +92,7 @@ export function isLocalLlama(engine: EngineEntry, kind: EngineKind): boolean {
   return kind === 'openai-http' && engine.models_dir !== undefined
 }
 
-/** Whether any of this engine's own routes resolve to THIS box's own upstream -- the fact `reload`'s second pass keys a container teardown on. An engine with no routes at all (comfy, sometimes) has no binding either way. */
+/** Whether any of this engine's routes resolve to this box's own upstream, which `reload`'s second pass keys a container teardown on. */
 export function hasLocalBinding(engineId: string, routes: readonly ResolvedRoute[]): boolean {
   return localRoutesOf(routes, engineId).length > 0
 }
@@ -118,14 +103,9 @@ export interface Entry {
 }
 
 /**
- * Picks the per-engine builder from the loaded spec's own `kind` and the
- * engine's own configuration, never from a hardcoded id — an operator naming
- * the local llama engine something other than "llama" must still get
- * its models mount. `buildLlamaSpec`/`buildComfySpec` only append their
- * volumes to the spec loaded here.
- *
- * An engine declaring `kind` in config is spec-less and takes the built-in
- * spec for that kind; everything else loads `engines/<id>/spec.toml`.
+ * Picks the builder from the loaded spec's `kind` and the engine's config, never a hardcoded id
+ * (an operator may rename the llama engine and still needs its models mount). An engine declaring
+ * `kind` in config is spec-less and takes the built-in spec; the rest load `engines/<id>/spec.toml`.
  */
 function loadEngineSpec(
   engine: EngineEntry,
@@ -194,7 +174,7 @@ function withRoutedArtifacts(
   return { ...loaded, spec: { ...loaded.spec, artifacts } }
 }
 
-/** One field's disposition against whether the route actually declared it. The error carries the route's config path but no file prefix: kind is not known until the spec driving this check has already loaded, so this reads as a startup failure. */
+/** One field's disposition against whether the route declared it. The error carries the route's config path but no file prefix: kind is unknown until the spec has loaded. */
 function assertFieldDisposition(
   disposition: Disposition,
   present: boolean,
@@ -214,13 +194,9 @@ function assertFieldDisposition(
 }
 
 /**
- * The kind-dependent half of the filename/role/args split `config.ts`'s
- * parse-tier check leaves open: whisper requires `filename` and forbids
- * `role`, llama requires both. Only reached for a route the parse tier did
- * NOT already forbid outright (model-bearing, `upstream === "local"`, and
- * the engine actually has a `models_dir`) -- for every other route the
- * question is already closed and this is a no-op. `@/llama/sonnet-5` (a
- * filename-less llama route) stays invalid because of this, not for free.
+ * The kind-dependent half of the filename/role/args split the parse tier leaves open: whisper
+ * requires `filename` and forbids `role`, llama requires both. Reached only for a route the
+ * parse tier did not already forbid; a filename-less llama route stays invalid because of this.
  */
 function checkLocalFileDisposition(
   engine: EngineEntry,
@@ -273,17 +249,11 @@ function checkWildcardRouteKind(
 }
 
 /**
- * Which shape an agentic-cli engine's own process speaks comes from its
- * agent, never from config -- and the agent id comes from the spec
- * (`AgenticSpec.agent` -> `agentCli`), so this can only run once specs have
- * loaded, here in `buildEntries`, never at `config.ts` parse time. The door
- * forwards an agent CLI's native wire straight to its resolved upstream
- * without translating it (`main.ts`'s `resolveRedirect`), so a mismatch here
- * is not a style complaint -- it is every request through that route
- * arriving at the upstream in a shape it cannot parse. Ambient routes
- * (`upstream === null`) name no upstream to mismatch against and are exempt;
- * an upstream that declares no `wire` at all is treated as `"openai"`, the
- * default shape a plain HTTP proxy speaks.
+ * The wire an agentic-cli engine speaks comes from its agent (`AgenticSpec.agent` -> `agentCli`),
+ * so this runs only once specs have loaded. The door forwards an agent's native wire straight to
+ * its upstream without translating (`resolveRedirect`), so a mismatch means every request
+ * arrives in a shape the upstream cannot parse. Ambient routes are exempt; an upstream with no
+ * `wire` is treated as `"openai"`.
  */
 function checkAgenticWire(
   engine: EngineEntry,
@@ -310,17 +280,10 @@ function checkAgenticWire(
 }
 
 /**
- * A `self`-trait engine (comfy, every media kind) has no LLM-completions wire
- * of its own to translate through, so the only upstream it can ever validly
- * proxy to is another engined box's own `local` -- a peer speaking the exact
- * same native API this engine does. `local` itself is always permitted (that
- * is what `self` defaults to), and so is any upstream that declares no `wire`
- * at all, on the theory that a `wire` is what marks an upstream as an
- * LLM-completions provider -- ElevenLabs' STT upstream, for one, declares
- * none, precisely because `Wire` (`"openai" | "anthropic"`) has no vocabulary
- * for its dialect either. What this refuses is the nonsense case: a `self`
- * engine pointed at an upstream that DOES declare a wire, which is always a
- * foreign LLM provider no `self` kind could ever correctly speak to.
+ * A `self`-trait engine (comfy, every media kind) has no LLM-completions wire, so it can only
+ * proxy to another engined box's `local`, or an upstream that declares no `wire` (a `wire` marks
+ * an LLM provider; ElevenLabs' STT upstream has none). An upstream that DOES declare a wire is a
+ * foreign LLM provider no `self` kind can speak to, and is refused.
  */
 function checkSelfUpstream(
   engine: EngineEntry,
@@ -357,13 +320,10 @@ function routeHasCapability(r: ResolvedRoute): boolean {
 }
 
 /**
- * `serves` says what the door answers; a capability says what the engine can
- * do. A route may declare capability fields on an engine whose spec serves no
- * endpoint at all to ask it through -- `GET /openai/v1/models` would simply
- * drop that route (`modelsMenu`'s `servedEngines` filter), which turns a
- * config mistake into a silently missing address rather than a loud one.
- * Checked here rather than at parse (`config.ts`) because `serves` comes from
- * the spec, and specs load after `loadConfig()`.
+ * A route may declare capability fields on an engine whose spec serves no endpoint to ask it
+ * through; `GET /openai/v1/models` would drop it (`modelsMenu`'s `servedEngines`), turning a
+ * config mistake into a silently missing address. Checked here because `serves` comes from the
+ * spec, which loads after `loadConfig()`.
  */
 function checkCapabilityServed(
   engine: EngineEntry,
@@ -430,9 +390,7 @@ export function buildEntries(
       engine.id,
       config.routes,
     )
-    // `disable = true` is the operator's escape hatch, so it has to reach the
-    // checks that would otherwise refuse the boot: an engine nothing may
-    // start or route to cannot be the reason the daemon will not come up.
+    // `disable = true` must reach the checks that would refuse the boot: a disabled engine cannot be why the daemon will not start.
     if (!engine.disabled) {
       checkLanguagesKind(engine, spec.spec.kind)
       checkLocalFileDisposition(engine, spec.spec.kind, config.routes)
@@ -447,14 +405,9 @@ export function buildEntries(
 }
 
 /**
- * What `id`'s own routes can be asked for: one entry per non-disabled route
- * that names a model or declares a capability field directly, in the
- * precedence `config.ts`'s `mergeCapabilities` already resolved (a route's
- * own field beats the `[[model]]` row it names). Several routes on one
- * engine report several entries rather than one merged answer -- see
- * `EngineCapability`'s own doc for why a merge would be the wrong call.
- * `undefined` rather than `[]` when there is nothing to report, matching
- * every other optional `EngineStatus` field.
+ * What `id`'s routes can be asked for: one entry per non-disabled route naming a model or
+ * declaring a capability field, with a route's own field beating its `[[model]]` row. Several
+ * routes report several entries (see `EngineCapability`). `undefined` rather than `[]` when empty.
  */
 function engineCapabilities(
   engineId: string,
@@ -481,13 +434,10 @@ function engineCapabilities(
 }
 
 /**
- * How many requests run at once on this engine, from what actually limits it:
- * - comfy: the submission gate (`comfyProxy.ts`) keeps one prompt in the container.
- * - tts: engined's own TTS apps hold one process-wide lock around synthesis. A
- *   spec-less tts engine is someone else's server, whose limit is unknown here.
- * - a local llama engine: its most generous route's `parallel` (`slotsFor`), the
- *   admission ceiling `LlamaRouter` applies per resident model.
- * `undefined` for anything else, which is "not known", never "unlimited".
+ * How many requests run at once, from what actually limits it: comfy's submission gate
+ * (`comfyProxy.ts`); engined's TTS apps' process-wide lock (a spec-less tts engine's limit is
+ * unknown); a local llama engine's most generous route `parallel` (`slotsFor`).
+ * `undefined` is "not known", never "unlimited".
  */
 function maxConcurrent(
   engine: EngineEntry,
@@ -550,13 +500,9 @@ export function statusFrom({
 }
 
 /**
- * Everything a container start bakes in, as one comparable string: the
- * resolved spec that becomes the `docker run`, the two lifecycle timings, and
- * this engine's own routes, whose args render the presets INI that
- * llama-server reads exactly once at startup.
- *
- * Compared, never parsed. Both sides are built here, so key order is the same
- * on both and a plain `JSON.stringify` is a faithful comparison.
+ * Everything a container start bakes in, as one comparable string: the resolved spec, the
+ * lifecycle timings, and this engine's routes (whose args render the presets INI llama-server
+ * reads once at startup). Both sides are built here, so key order matches.
  */
 export function engineShape(
   engine: EngineEntry,
@@ -571,13 +517,7 @@ export function engineShape(
   })
 }
 
-/**
- * Reported, not inspected: no docker probe, no version proof. `unavailable`
- * is the honest state -- nothing here is servable -- and `disabled` is what
- * separates it from an engine that is unavailable for a reason the operator
- * would have to go fix. `fix` names the edit that undoes it, the same as
- * every other unavailable engine.
- */
+/** Reported, not inspected: `unavailable` is the honest state, and `disabled` separates it from one the operator must fix. `fix` names the edit that undoes it. */
 export function disabledStatus(entry: Entry, routes: readonly ResolvedRoute[]): EngineStatus {
   const { engine, spec } = entry
   return {

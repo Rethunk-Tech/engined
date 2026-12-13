@@ -1,10 +1,4 @@
-/**
- * Comfy is the one engine whose idleness engined cannot observe, because it
- * proxies nothing for it: this polls Comfy's own `/queue` and drives the
- * lifecycle's existing lease timer from what it sees, rather than from
- * request traffic engined never gets. It also owns the one other call engined
- * makes into a running comfy container, the memory release.
- */
+/** Comfy's idleness cannot be observed by engined, which proxies nothing for it: this polls Comfy's `/queue` and drives the lifecycle's lease timer from it. It also owns the one other call into a running comfy container, the memory release. */
 
 import type { ComfyCatalogCache } from './comfyCatalog.ts'
 import type { DockerLifecycle } from './docker.ts'
@@ -13,11 +7,7 @@ import { CONTENT_TYPE, discardBody, type HttpClient, JSON_CONTENT_TYPE } from '.
 import { parseRecord } from './records.ts'
 import { isContainerSpec } from './specTypes.ts'
 
-/**
- * Short relative to `idle_stop_seconds` (minutes), so a job that starts is
- * noticed well before a stale deadline inherited from the last empty poll
- * could fire mid-job.
- */
+/** Short relative to `idle_stop_seconds` (minutes), so a started job is noticed before a stale deadline from the last empty poll fires mid-job. */
 export const COMFY_POLL_INTERVAL_MS = 15_000
 
 export interface QueueSnapshot {
@@ -98,12 +88,7 @@ export class ComfyQueueWatch {
   private readonly queueFetch: QueueFetch
   private readonly intervalMs: number
   private timers: ReturnType<typeof setInterval>[] = []
-  /**
-   * Last observed `/queue` emptiness per comfy-kind engine id. The lease is
-   * armed once per transition into empty, never re-armed on every poll while
-   * it stays empty — re-arming on every tick would reset the countdown
-   * before it ever elapsed.
-   */
+  /** Last observed `/queue` emptiness per comfy-kind engine. The lease is armed once per transition into empty; re-arming every tick would reset the countdown before it elapsed. */
   private readonly lastEmpty = new Map<string, boolean>()
   /** Engines whose previous poll has not settled; a tick for one of them is skipped rather than stacked. */
   private readonly polling = new Set<string>()
@@ -157,14 +142,7 @@ export class ComfyQueueWatch {
     this.timers = []
   }
 
-  /**
-   * A transition into empty arms the same idle-stop lease every other
-   * engine's request traffic arms, once; a transition into non-empty takes
-   * that lease back, which is what cancels the pending stop. Not released or
-   * taken on every tick: docker.ts's `endLease` resets its own countdown on
-   * every call, so re-arming it every poll while the queue stays empty would
-   * defer the stop forever.
-   */
+  /** A transition into empty arms the idle-stop lease once; into non-empty takes it back, cancelling the pending stop. Not every tick: `endLease` resets its countdown each call, which would defer the stop forever. */
   private async poll(entry: Entry): Promise<void> {
     if (!isContainerSpec(entry.spec.spec)) {
       return
@@ -180,10 +158,7 @@ export class ComfyQueueWatch {
     try {
       queue = await this.queueFetch(`http://${status.private_url}/queue`)
     } catch {
-      // A refused poll is the only signal engined gets that this container
-      // died underneath it -- nothing else asks docker about a comfy engine
-      // between starts. `reconcile` lets docker decide, so a poll that failed
-      // against a container still genuinely up changes nothing here.
+      // A refused poll is the only signal this container died underneath (nothing else asks docker about comfy between starts); `reconcile` lets docker decide.
       const reconciled = await this.lifecycle.reconcile(engine.id)
       if (reconciled.state !== 'running') {
         this.lastEmpty.delete(engine.id)
@@ -193,31 +168,19 @@ export class ComfyQueueWatch {
     }
     this.catalog.refresh(engine.id, `http://${status.private_url}`).catch(() => undefined)
     const empty = isQueueEmpty(queue)
-    // Unknown starts as empty: a first observation of a BUSY queue is then a
-    // real transition and takes a lease, rather than leaving a working Comfy
-    // counting down against the idle-stop its own start armed.
+    // Unknown starts as empty so a first BUSY observation is a real transition and takes a lease, instead of a working Comfy counting down against its start's idle-stop.
     const wasEmpty = this.lastEmpty.get(engine.id) ?? true
     this.lastEmpty.set(engine.id, empty)
     if (empty && !wasEmpty) {
       this.lifecycle.endLease(engine.id, engine.idle_stop_seconds)
     } else if (!empty && wasEmpty) {
-      // The lease alone cancels the pending stop, and taking it synchronously
-      // is the point: a docker round trip here is a window in which the
-      // container holds neither a lease nor a countdown, and a model switch
-      // landing in it stops a comfy the queue has just reported working. The
-      // queue answering at all is better proof the container is up than any
-      // reconcile.
+      // Take the lease synchronously: a docker round trip leaves a window with neither lease nor countdown, where a model switch would stop a comfy the queue just reported working. The queue answering is better proof of life than a reconcile.
       this.lifecycle.beginLease(engine.id)
     }
   }
 }
 
-/**
- * Drops a comfy engine's loaded weights without stopping it -- the operation
- * a consumer wants between phases, when the GPU is needed for something else
- * but the container's own startup is not worth paying again. ComfyUI reloads
- * its custom nodes on boot, which is the cost a stop would charge here.
- */
+/** Drops a comfy engine's loaded weights without stopping it: for between phases when the GPU is needed elsewhere, avoiding the custom-node reload a stop would charge. */
 export async function releaseComfyMemory(
   id: string,
   lifecycle: DockerLifecycle,
@@ -225,8 +188,7 @@ export async function releaseComfyMemory(
 ): Promise<{ released: true } | { error: string }> {
   const status = lifecycle.getStatus(id)
   if (status.state !== 'running' || status.private_url === null) {
-    // Nothing is loaded, so nothing is held -- the caller's intent is
-    // already satisfied and failing here would make them special-case it.
+    // Nothing is loaded, so the caller's intent is already met; failing would make them special-case it.
     return { released: true }
   }
   const res = await releaseFetch(`http://${status.private_url}/free`, {

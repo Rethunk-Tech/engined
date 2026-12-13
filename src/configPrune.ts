@@ -1,11 +1,8 @@
 /**
- * `engined --prune-config FILE --out FILE`: writes a copy of the config without
- * the declared routes model discovery makes redundant (`duplicate`) or stale
- * (`retired`), exactly the ones `GET /engined/v1/engines` reports as findings.
- *
- * It edits text, not parsed data, so every other byte (comments, ordering,
- * formatting) survives. It asks each provider afresh and refuses if any served
- * engine cannot be reached: an offline box must not delete routes it cannot
+ * `engined --prune-config FILE --out FILE`: writes a copy of the config without the declared
+ * routes discovery makes `duplicate` or `retired`, as `GET /engined/v1/engines` reports them.
+ * It edits text so comments, ordering and formatting survive, asks each provider afresh, and
+ * refuses if any served engine is unreachable: an offline box must not delete routes it cannot
  * prove redundant.
  */
 

@@ -1,16 +1,8 @@
 /**
- * The unary half of the Cursor protocol: everything cursor-agent asks for
- * before it opens a turn.
- *
- * The CLI boots through a fixed chain of Connect RPCs and only three of them
- * carry anything -- the model list, which it reads from three different
- * messages and will not accept from fewer. The rest are satisfied by an empty
- * message of their own response type.
- *
- * The turn itself is bidirectional and lives in `cursorAgent.ts`; it needs
- * HTTP/2, which this cleartext door does not speak.
- *
- * Schemas are recovered from a pinned cursor-agent bundle.
+ * The unary half of the Cursor protocol: what cursor-agent asks for before a turn. The CLI boots
+ * through fixed Connect RPCs and only the model list carries anything (read from three messages,
+ * and not accepted from fewer); the rest take an empty message of their own response type. The
+ * bidirectional turn is in `cursorAgent.ts` (HTTP/2). Schemas come from a pinned cursor-agent bundle.
  */
 
 import { bytesField, intField, message, stringField } from './cursorProto.ts'
@@ -40,12 +32,7 @@ export function chatModels(ctx: DoorContext): ResolvedRoute[] {
     .routes.filter((r) => r.role === 'chat' && r.model !== undefined && r.disabled !== true)
 }
 
-/**
- * `AvailableModelsResponse`, `GetUsableModelsResponse` and
- * `GetDefaultModelForCliResponse` are three shapes carrying the same list,
- * and the CLI reads all three: answering only the first leaves its picker
- * empty with "Cannot use this model".
- */
+/** `AvailableModelsResponse`, `GetUsableModelsResponse` and `GetDefaultModelForCliResponse` carry the same list and the CLI reads all three; answering only the first leaves its picker empty ("Cannot use this model"). */
 const MODEL_ROW_FIELD = 2
 const MODEL_NAME_FIELD = 1
 const MODEL_DEFAULT_ON_FIELD = 2
@@ -88,9 +75,6 @@ export function handleCursor(ctx: DoorContext, pathname: string): Response {
   if (pathname.endsWith('ModelForCli')) {
     return protoResponse(defaultModel(models))
   }
-  // Identity, marketplaces, plugins, privacy mode, telemetry and server
-  // config are all satisfied by an empty message. Server config in
-  // particular must NOT ask for HTTP/1.1: that forces the CLI onto a
-  // server-streaming fallback which cannot carry tool calls.
+  // Identity, marketplaces, plugins, privacy, telemetry and server config take an empty message. Server config must NOT ask for HTTP/1.1: that forces a server-streaming fallback that cannot carry tool calls.
   return protoResponse(new Uint8Array())
 }

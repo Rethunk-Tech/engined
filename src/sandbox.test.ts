@@ -1,10 +1,4 @@
-/**
- * The floor is a mount table, so it is tested by mounting it: the argv is
- * checked for the ordering the guarantee rests on, and then actually run, so
- * a reordering that silently leaves the workdir writable fails here rather
- * than in production. `bwrap` is a real dependency and unprivileged, so there
- * is nothing to fake.
- */
+/** The floor is a mount table, so it is tested by mounting it: the argv is checked for the ordering the guarantee rests on, then run, so a reordering that leaves the workdir writable fails here. `bwrap` is real and unprivileged, so nothing is faked. */
 
 import { afterAll, expect, test } from 'bun:test'
 import {
@@ -30,11 +24,7 @@ const posixTest = process.platform === 'win32' ? test.skip : test
 const BWRAP = '/usr/bin/bwrap'
 const TEST_ROOT = makeTestRoot('engined-sandbox-test-')
 
-/**
- * Outside /tmp and /var/tmp on purpose: the sandbox tmpfs over either would
- * hide a fake home there whether or not the home mask worked, and prove
- * nothing.
- */
+/** Outside /tmp and /var/tmp on purpose: the sandbox tmpfs over either would hide a fake home whether or not the home mask worked. */
 const HOME_ROOT = mkdtempSync(join(homedir(), 'engined-sandbox-home-'))
 afterAll(() => {
   rmSync(HOME_ROOT, { recursive: true, force: true })
@@ -67,8 +57,7 @@ const bwrapIt =
 
 posixTest('binds the whole filesystem read-only before carving anything back out', () => {
   const argv = sandboxArgv({ bwrap: BWRAP, home: '/h', workdir: '/w', argv: ['/bin/true'] })
-  // Order is the mechanism: a later bind wins, so the read-only root has to be
-  // first and the workdir's own read-only bind has to come after the home's.
+  // Order is the mechanism: a later bind wins, so the read-only root is first and the workdir's read-only bind comes after the home's.
   const bwrapAt = argv.indexOf(BWRAP)
   expect(argv.slice(bwrapAt, bwrapAt + 4)).toEqual([BWRAP, '--ro-bind', '/', '/'])
   expect(argv.indexOf('--bind')).toBeLessThan(argv.lastIndexOf('--ro-bind-fd'))
@@ -289,8 +278,7 @@ posixTest(
       `${home}/src/repo`,
       '--die-with-parent',
     ])
-    // A path outside the home is visible through the root bind already, and
-    // re-binding /bin, a symlink on merged-/usr systems, would fail the launch.
+    // A path outside the home is visible through the root bind already, and re-binding /bin (a symlink on merged-/usr) would fail the launch.
     const outside = sandboxArgv({
       bwrap: BWRAP,
       home: '/h',

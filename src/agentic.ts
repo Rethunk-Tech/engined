@@ -1,23 +1,16 @@
 /**
- * Launches an agent CLI with writing structurally disabled, always. Because
- * nothing under that floor can write, there is no workdir allowlist, no
- * snapshot and no undo: the agent returns content and the caller decides
- * whether to write it. `workdir` must be an existing directory where engined
- * runs.
+ * Launches an agent CLI with writing structurally disabled. Nothing under that floor can write,
+ * so there is no workdir allowlist, snapshot or undo: the agent returns content and the caller
+ * decides whether to write it. `workdir` must be an existing directory where engined runs.
  *
- * Every agent runs under `sandbox.ts`'s mount table, which keeps it from
- * writing anywhere but its own state and from reading the operator's home.
- * A missing `bwrap` refuses the call rather than running loose. claude and
- * cursor also honour an argv floor, and `assertNoForbiddenFlags` stops a
- * config or a request unsaying it: a launch returns before spawn when the
- * request carries a forbidden flag. opencode offers no such flag, and its
- * config-level floor is overridable from any ancestor of the workdir.
+ * Every agent runs under `sandbox.ts`'s mount table (no writes beyond its own state, no reads of
+ * the operator's home); a missing `bwrap` refuses the call. claude and cursor also honour an argv
+ * floor that `assertNoForbiddenFlags` protects. opencode has no such flag, and its config-level
+ * floor is overridable from any ancestor of the workdir.
  *
- * Failure lives in what the agent printed, never in its exit code. Verified:
- * `claude -p --output-format json` exited 0 with `"subtype": "success"` and a
- * non-empty result while simultaneously carrying `is_error: true`,
- * `terminal_reason: "api_error"` and a body reading "Not logged in". Only the
- * agent's own parser decides success.
+ * Failure lives in what the agent printed, never its exit code: `claude -p --output-format json`
+ * exited 0 with `"subtype": "success"` while carrying `is_error: true` ("Not logged in").
+ * Only the agent's own parser decides success.
  */
 
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
@@ -56,12 +49,7 @@ function stderrTail(stderr: string): string | undefined {
   return flat === '' ? undefined : flat.slice(-STDERR_TAIL_CHARS)
 }
 
-/**
- * `--strict-mcp-config` closes the MCP door only against a config that
- * exists; a bare flag with nothing to point at closes nothing. One shared
- * file for every agentic launch — the closure is engine-independent, so
- * there is nothing per-engine to render.
- */
+/** `--strict-mcp-config` closes the MCP door only against a config that exists; one shared empty file serves every agent. */
 function mcpEmptyConfigPath(): string {
   return `${stateDir()}/agentic-mcp-empty.json`
 }
@@ -79,25 +67,14 @@ export interface AgenticSpawnOptions {
   env: Record<string, string>
   input: string
   /**
-   * `runOneHop`'s per-hop timeout, or a caller giving up early. Killed on
-   * the whole process GROUP, never just the returned pid -- confirmed live
-   * against this box's real `bunx`: it spawns the actual `claude` binary as
-   * its own child, not an exec-replacement (a different pid), and a SIGKILL
-   * aimed at only the wrapper's pid leaves that child running, orphaned, with
-   * no pid left to reach it through afterward. SIGTERM alone happened to get
-   * forwarded cooperatively in that same test, but nothing guarantees a
-   * future bunx version keeps doing that, so the group is signalled either
-   * way. `detached: true` below is what makes `-child.pid` a valid target: it
-   * gives the child its own process group whose pgid equals its pid.
+   * `runOneHop`'s per-hop timeout, or a caller giving up early. Signals the whole process GROUP,
+   * not the returned pid: `bunx` spawns the real binary as a child, and SIGKILL at the wrapper
+   * alone orphans it. `detached: true` gives the child its own group so `-child.pid` is valid.
    */
   signal?: AbortSignal
   /** Each stdout chunk as it arrives, ahead of the buffered whole the promise resolves with. */
   onStdout?: (chunk: string) => void
-  /**
-   * With `onStdout`, which complete stdout lines the resolved `stdout` keeps.
-   * A streamed run is already parsed line by line for deltas, so only what the
-   * agent's parser reads at exit (its verdict and answer lines) is retained.
-   */
+  /** With `onStdout`, which complete stdout lines the resolved `stdout` keeps: only what the parser reads at exit (verdict and answer). */
   retain?: (line: string) => boolean
 }
 
@@ -152,11 +129,7 @@ export async function defaultAgenticSpawn(
       tailText(child.stderr),
       child.exited,
     ])
-    // Killed by our own abort: rejecting (rather than resolving with
-    // whatever partial stdout it managed) is what lets runOneHop's own
-    // catch block -- which checks `controller.signal.aborted` -- record
-    // this as "timeout" instead of an ordinary envelope failure, the same
-    // distinction the openai-http path's aborted fetch() already gets.
+    // Rejecting on our own abort (not resolving partial stdout) lets runOneHop's catch record "timeout" via `controller.signal.aborted`, as the openai-http path's aborted fetch() does.
     if (opts.signal?.aborted) {
       throw new Error('agentic launch aborted')
     }
@@ -195,14 +168,10 @@ interface BuildArgvInput {
 }
 
 /**
- * Built from scratch on every call. An agent's argv floor is prepended here
- * and no config entry or `spec_dir` override can reach it.
- *
- * The pinned-package prefix is only for an agent `bunx` actually fetches:
- * one with `resolveBinary` (agents.ts) instead resolves its own already-
- * installed binary here, on every call, so a self-update between launches
- * is picked up rather than cached stale — and throws rather than falling
- * through to a bare command name a spawned child's own PATH might not carry.
+ * Built fresh on every call; an agent's argv floor is prepended and no config or `spec_dir`
+ * override can reach it. The pinned-package prefix applies only to an agent `bunx` fetches; one
+ * with `resolveBinary` resolves its installed binary each call (so a self-update is picked up)
+ * and throws rather than fall through to a bare name the child's PATH might lack.
  */
 export function buildArgv(input: BuildArgvInput): string[] {
   const agent = agentCli(input.agent)
@@ -268,12 +237,9 @@ interface RunAgenticInput {
   upstream?: AgentTarget
   ambientEnv?: NodeJS.ProcessEnv
   /**
-   * Set on the child unconditionally, after the allowlist — a different
-   * thing from ambient inheritance. `envAllowlist` governs what leaks in
-   * from this process's own environment (which on a `--user` unit includes
-   * secrets an agentic child must never see); these are values the caller
-   * deliberately chooses for this one launch, such as redirecting a remote
-   * upstream's base URL and key. Wins on a name collision with the allowlist.
+   * Set on the child unconditionally, after the allowlist: values the caller chose for this launch
+   * (such as a redirected upstream's base URL and key), unlike `envAllowlist`, which governs what
+   * leaks in from this process. Wins on a name collision.
    */
   extraEnv?: Record<string, string>
   /** Forwarded to `spawn` verbatim; see `AgenticSpawnOptions.signal`. Absent for a probe run, which has no chain hop or timeout above it. */
@@ -297,13 +263,7 @@ export interface RunAgenticResult {
   ok: boolean
   result?: string
   failure?: string
-  /**
-   * True only when the envelope itself carried `is_error` or failed to
-   * parse — never for the 400 workdir-required rejection, which is a
-   * request-shape error, not an envelope one. `chain.ts` reads this to
-   * keep an envelope failure from advancing a chain the way a genuine
-   * upstream 5xx does.
-   */
+  /** True only when the envelope itself carried `is_error` or failed to parse, never for the 400 workdir rejection; `chain.ts` uses it to keep an envelope failure from advancing a chain like a 5xx. */
   envelopeFailure: boolean
   /** The tail of what the CLI wrote to stderr when its envelope could not be read -- the only place a launch that never answered explains itself. */
   stderrTail?: string
@@ -313,13 +273,7 @@ export interface RunAgenticResult {
   usage?: Usage
 }
 
-/**
- * `agent.configure`'s env, merged into `env` in place, plus its `cleanup` --
- * or a 400 for an agent that has one but was given no `upstream` to render
- * it against. `undefined` `cleanup` for an agent with no `configure` at all
- * (claude, cursor) is deliberate: nothing was written, so nothing needs
- * removing once the spawn it belongs to returns.
- */
+/** `agent.configure`'s env merged into `env` in place plus its `cleanup`, or a 400 when it needs an `upstream` and has none. `cleanup` is `undefined` for claude and cursor: nothing was written. */
 function configureUpstream(
   agent: AgentCli,
   upstream: AgentTarget | undefined,
@@ -396,19 +350,13 @@ async function spawnAndParse(
     failure: outcome.failure,
     envelopeFailure: !outcome.ok,
     version: input.agentVersion,
-    // Carried whether or not the envelope said the run succeeded: a run that
-    // errored after spending still spent.
+    // Carried even when the run failed: a run that errored after spending still spent.
     usage: outcome.usage,
     stderrTail: outcome.ok ? undefined : stderrTail(spawned.stderr),
   }
 }
 
-/**
- * A flag that dissolves the floor is a request-shape error, the same as a
- * missing workdir: the child is never spawned. Duplicates of flags engined
- * itself prepends stay the config parser's refusal -- a launch's merged
- * args may still carry one, such as `--verbose`, without unsaying the floor.
- */
+/** A flag that dissolves the floor is a request-shape error and the child is never spawned. Duplicates of flags engined prepends stay the config parser's refusal. */
 function refusedArgs(args: Record<string, unknown>): RunAgenticResult | undefined {
   const dissolving = argKeysAsFlags(args).filter((arg) => {
     const bare = arg.split('=', 1)[0] ?? arg
@@ -418,8 +366,7 @@ function refusedArgs(args: Record<string, unknown>): RunAgenticResult | undefine
   if (first === undefined) {
     return undefined
   }
-  // Same sentence config parse throws, so a launch and a probe name the flag
-  // the same way.
+  // Same sentence config parse throws, so a launch and a probe name the flag alike.
   let failure = `request: ${first} dissolves the read-only floor`
   try {
     assertNoForbiddenFlags([first], 'request')
@@ -517,10 +464,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
   const env: Record<string, string> = {
     ...buildChildEnv(input.envAllowlist, input.ambientEnv ?? ambientEnv),
   }
-  // Whatever `configure` wrote (opencode's per-launch config file) outlives
-  // this call only until the spawn it was rendered for returns -- the
-  // `try` below covers the bwrap-missing and spawn-throws paths too, since
-  // the file is already on disk by the time either can happen.
+  // `configure`'s per-launch file outlives this call only until the spawn returns; the `try` below also covers the bwrap-missing and spawn-throws paths.
   const configured = configureUpstream(agent, input.upstream, env)
   if (configured.error) {
     return configured.error

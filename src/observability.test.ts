@@ -53,10 +53,7 @@ function recordingExec(handler: (args: readonly string[]) => Partial<ExecResult>
   const calls: string[][] = []
   const exec: Exec = (args) => {
     calls.push([...args])
-    // `inspect` has a parsed payload: an empty stdout throws in parseExposedPort
-    // long before any route under test is reached.
-    // `docker image inspect` has a parsed payload -- empty stdout throws in
-    // parseExposedPort long before any route under test is reached.
+    // `inspect` and `docker image inspect` need a parsed payload: empty stdout throws in parseExposedPort before any route under test.
     const base: ExecResult = args.includes('inspect')
       ? inspectSinglePort(8080)
       : { stdout: '', stderr: '', exitCode: 0 }
@@ -77,8 +74,7 @@ function doorWith(exec: Exec, releaseFetch?: ReleaseFetch) {
       enginesRoot: root,
       bunx: BUNX,
       exec,
-      // Without this the readiness poll makes a real connection to a port
-      // nothing serves and start blocks for the whole ready timeout.
+      // Without this the readiness poll connects to a port nothing serves and start blocks for the whole ready timeout.
       probe: () => Promise.resolve({ status: 200 }),
       ...(releaseFetch ? { releaseFetch } : {}),
     },
@@ -103,8 +99,7 @@ test('logs pass the asked-for tail through to docker', async () => {
   ])
 })
 
-// `?tail=` is present-but-empty, not "one line": Number("") is 0, which the
-// clamp would otherwise raise to 1 instead of using the default.
+// `?tail=` is present-but-empty, not "one line": Number("") is 0, which the clamp would raise to 1 instead of the default.
 test('an empty tail query uses the default rather than a single line', async () => {
   const { exec, calls } = recordingExec(() => ({}))
   const res = await doorWith(exec).fetch(
@@ -114,8 +109,7 @@ test('an empty tail query uses the default rather than a single line', async () 
   expect(calls.find((c) => c[0] === 'logs')?.[2]).toBe('200')
 })
 
-// A caller asking for more than the door serves wants everything it can get.
-// Rejecting the request would hand back nothing over a number it chose freely.
+// A caller asking for more than the door serves wants all it can get; rejecting would hand back nothing.
 test('an absurd tail is clamped, not refused', async () => {
   const { exec, calls } = recordingExec(() => ({}))
   const res = await doorWith(exec).fetch(
@@ -126,9 +120,7 @@ test('an absurd tail is clamped, not refused', async () => {
   expect(calls.find((c) => c[0] === 'logs')?.[2]).toBe('5000')
 })
 
-// Merged deliberately: docker hands the container's stderr back on stderr, and
-// most engines log there -- reading stdout alone returns an empty log for a
-// container that is talking.
+// Merged deliberately: docker returns the container's stderr on stderr and most engines log there, so stdout alone reads empty.
 test('a container logging only to stderr is not reported as silent', async () => {
   const { exec } = recordingExec((args) =>
     args[0] === 'logs' ? { stderr: 'ggml: using Vulkan\n' } : {},
@@ -190,8 +182,7 @@ test('an unknown engine is a 404 on every new route', async () => {
   }
 })
 
-// llama's residency is engined's own to manage, so an outside release would
-// fight the router's swap rather than help it.
+// llama's residency is engined's own, so an outside release would fight the router's swap.
 test('release refuses a kind that has no such endpoint', async () => {
   const { exec } = recordingExec(() => ({}))
   const res = await doorWith(exec).fetch(
@@ -202,9 +193,7 @@ test('release refuses a kind that has no such endpoint', async () => {
   expect(errorMessageOf(await res.json())).toContain('no release endpoint')
 })
 
-// Nothing loaded means nothing held, so the caller's intent already holds and
-// no request is made -- the injected 500 below would fire if one were, which
-// is what makes this an assertion about the short-circuit rather than luck.
+// Nothing loaded means nothing held, so no request is made; the injected 500 would fire if one were.
 test('release on a stopped engine succeeds without reaching the endpoint', async () => {
   const root = mkdtempSync(join(TEST_ROOT, 'door-'))
   writeEngineSpec(root, 'comfy', COMFY_SPEC)
@@ -219,8 +208,7 @@ test('release on a stopped engine succeeds without reaching the endpoint', async
     new Request('http://engined/engined/v1/engines/comfy/release', { method: 'POST' }),
   )
 
-  // Not running, so nothing is held and the caller's intent already holds --
-  // the 500 above is never reached, which is the point of the short-circuit.
+  // Not running, so nothing is held; the 500 above is never reached.
   expect(res.status).toBe(200)
   expect(await res.json()).toEqual({ released: true })
 })
@@ -246,8 +234,7 @@ async function readFrames(res: Response, want: number, timeoutMs = 5000): Promis
   return frames
 }
 
-// A client connecting between two transitions would otherwise sit blind until
-// the next one, and have to poll once anyway to learn where it stands.
+// A client connecting between transitions would otherwise sit blind until the next one.
 test('the stream opens with a snapshot before any live frame', async () => {
   const { exec } = recordingExec(() => ({}))
   const res = await doorWith(exec).fetch(new Request('http://engined/engined/v1/engines/events'))
@@ -269,8 +256,7 @@ test('the events snapshot is the same engine list GET /engined/v1/engines return
   expect(JSON.parse(dataLine?.slice('data: '.length) ?? 'null')).toEqual(listed)
 })
 
-// The whole point: engined idle-stops engines itself, so a consumer that is
-// never told only finds out when a call against one fails.
+// engined idle-stops engines itself, so a consumer never told finds out only when a call fails.
 test('a state change reaches a subscriber as a live frame', async () => {
   const { exec } = recordingExec((args) => (args[0] === 'port' ? portResult(41_234) : {}))
   const door = doorWith(exec)
@@ -284,9 +270,7 @@ test('a state change reaches a subscriber as a live frame', async () => {
   expect(live.join('\n')).toContain('local-llama')
 })
 
-// A stream that opens and then silently never sends its snapshot looks exactly
-// like a healthy one to the client: it waits forever for a frame that is not
-// coming. The failure has to reach the stream.
+// A stream that opens and never sends its snapshot looks healthy and waits forever; the failure must reach the stream.
 test('a snapshot that cannot be built is reported as an error frame, not swallowed', async () => {
   const { exec } = recordingExec(() => ({}))
   const door = doorWith(exec)
@@ -330,9 +314,7 @@ test('the old engine-keyed start route is a 404', async () => {
   expect(res.status).toBe(404)
 })
 
-// A hold is the door's answer to a second process wanting the same weights:
-// llama is ~30 GiB and comfy ~42 on this box, so two copies is not a slow
-// start, it is an OOM that takes every other process with it.
+// A hold answers a second process wanting the same weights: two copies of llama and comfy is an OOM that takes every other process, not a slow start.
 test('a held engine refuses to start, and starts again once the hold is dropped', async () => {
   const { exec } = recordingExec(() => ({}))
   const door = doorWith(exec)

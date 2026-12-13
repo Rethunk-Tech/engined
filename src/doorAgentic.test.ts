@@ -54,7 +54,7 @@ function moonshotUpstream(): Upstream {
   }
 }
 
-/** claude's real shipped spec, since the moonshot redirect is a route naming a different upstream on the same real agentic engine -- not a second, spec-less one. */
+/** claude's real shipped spec: the moonshot redirect is a route naming another upstream on the same agentic engine. */
 function redirectDoorRoot(): string {
   const root = mkdtempSync(join(TEST_ROOT, 'engined-door-'))
   writeEngineSpec(root, 'claude', CLAUDE_SPEC)
@@ -268,17 +268,14 @@ describe('the door: remote-agentic redirect (claude routed to a moonshot upstrea
       )
       expect(redirected.status).toBe(200)
       expect(spawnCalls[0]?.env.ANTHROPIC_BASE_URL).toMatch(RX_KEYLESS_BASE_URL)
-      // A sibling ambient route on the same (engine, model) is exactly the
-      // ambiguity the three-segment form breaks -- the header must name it too.
+      // A sibling ambient route on the same (engine, model) is the ambiguity the three-segment form breaks; the header must name it too.
       expect(redirected.headers.get('x-engined-route')).toBe('@/claude/moonshot/kimi-k3')
 
       const ambient = await door.fetch(
         chatRequest({ model: '@/claude/kimi-k3', messages, workdir }),
       )
       expect(ambient.status).toBe(200)
-      // The ambient route itself is unambiguous on its own two segments, even
-      // with a sibling: `addressForRoute` only forces three segments for the
-      // route whose OWN upstream is not null.
+      // The ambient route is unambiguous on two segments; `addressForRoute` forces three only for a route whose own upstream is not null.
       expect(ambient.headers.get('x-engined-route')).toBe('@/claude/kimi-k3')
       const env = spawnCalls[1]?.env ?? {}
       expect('ANTHROPIC_BASE_URL' in env).toBe(false)
@@ -319,10 +316,7 @@ describe('the door: remote-agentic redirect (claude routed to a moonshot upstrea
   )
 })
 
-/**
- * An Anthropic-compatible Bearer gateway (OpenRouter-shaped): `secret.header`
- * is `authorization` with `secret.scheme = "Bearer"`, same as the real config.
- */
+/** An Anthropic-compatible Bearer gateway (OpenRouter-shaped), as in the real config. */
 function bearerGatewayUpstream(): Upstream {
   return {
     id: 'openrouter',
@@ -377,8 +371,7 @@ describe('the door: remote-agentic redirect, unproved pin never reaches a spawn'
       stderr: '',
       exitCode: 0,
     })
-    // No `agenticProbeRunner` in registryOpts: the pin has never been proved
-    // and nothing can prove it, so the gate must refuse rather than serve.
+    // No `agenticProbeRunner`: the pin was never proved and nothing can prove it, so the gate must refuse.
     const door = createDoor(
       cfg,
       {
@@ -420,12 +413,7 @@ function redirectKimi(upstream: Upstream, cfg: Config, secret: string | undefine
 
 describe('the door: remote-agentic redirect, missing secret', () => {
   posixTest("a missing secret's HopResult carries the secret-tool store command", async () => {
-    // Direct: runChain's own exhaustion wrapper replaces a lone hop's body
-    // with a generic "every engine in this chain failed" once it classifies
-    // a 5xx as advance-and-nothing-left-to-advance-to, so the fix text is
-    // only observable on the HopResult resolveRedirect itself produces,
-    // before runChain ever sees it. resolveRedirect takes the upstream
-    // directly -- an engine has no address of its own to substitute onto.
+    // Direct: runChain's exhaustion wrapper replaces a lone hop's body with a generic message, so the fix text is only observable on `resolveRedirect`'s own HopResult.
     const redirect = await redirectKimi(moonshotUpstream(), config(), undefined)
     expect(redirect.ok).toBe(false)
     if (redirect.ok) {
@@ -440,9 +428,7 @@ describe('the door: remote-agentic redirect, missing secret', () => {
   })
 
   test('an upstream with a secret but no base_url refuses instead of redirecting nowhere', async () => {
-    // Config requires a base_url alongside a secret but not the converse, so
-    // this shape is legal and must not reach the child as an undefined
-    // upstream.
+    // Config requires a base_url alongside a secret but not the converse; this shape is legal and must not reach the child as an undefined upstream.
     const addressless: Upstream = { ...moonshotUpstream(), base_url: undefined }
     const redirect = await redirectKimi(addressless, config(), 'k')
     expect(redirect.ok).toBe(false)
@@ -539,12 +525,9 @@ function renderedOpencodeBaseUrl(path: string): string {
 }
 
 /**
- * `agent.configure` -- `renderOpencodeConfig` -- runs before `runAgentic`'s
- * own `bwrap` gate, so the rendered file carries the scoped URL whether or
- * not this box has a real `bwrap` at all. `ENGINED_BWRAP` is pointed at
- * `/bin/true`, present on every POSIX box, purely so the spawn (faked
- * regardless) is reached deterministically in CI. State lands in a fresh
- * `XDG_STATE_HOME` so no launch reads a file another test left behind.
+ * `renderOpencodeConfig` runs before `runAgentic`'s `bwrap` gate, so the file carries the scoped
+ * URL with or without a real `bwrap`. `ENGINED_BWRAP` points at `/bin/true` so the faked spawn
+ * is reached in CI; state lands in a fresh `XDG_STATE_HOME`.
  */
 async function withOpencodeLaunchEnv(body: () => Promise<void>): Promise<void> {
   const previousBwrap = process.env.ENGINED_BWRAP
@@ -563,27 +546,18 @@ async function withOpencodeLaunchEnv(body: () => Promise<void>): Promise<void> {
 }
 
 describe('the launch-scoped door', () => {
-  /**
-   * claude routed at moonshot: `redirectEnv`'s own path, exercising the real
-   * `resolveRedirect` -> `redirectEnv` wiring end to end with nothing faked
-   * but the spawn.
-   */
+  /** claude routed at moonshot: the real `resolveRedirect` -> `redirectEnv` wiring, with only the spawn faked. */
   posixTest(
     "redirectEnv's own output carries the launch-scoped door URL, and a child POSTing back to it naming an agentic engine is refused",
     async () => {
       const cfg = kimiRoutedConfig(route({ engine: 'claude', model: 'sonnet-5', upstream: null }))
       let capturedEnv: Record<string, string> = {}
-      // The nonce lives only until runAgentic returns, so the recursive call
-      // naming another agentic engine has to be made FROM INSIDE the fake
-      // spawn, while the launch it belongs to is still in flight -- exactly
-      // where a real child's own traffic would originate.
+      // The nonce lives only until runAgentic returns, so the recursive call must be made from inside the fake spawn.
       let recursive: { status: number; body: string } | undefined
       const spawn: AgenticSpawn = async (_argv, opts) => {
         capturedEnv = opts.env
         const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
-        // The refusal is keyed on the RESOLVED engine, not the literal
-        // string -- a one-segment address that resolves to claude is the
-        // same attack as naming "claude" outright.
+        // The refusal is keyed on the resolved engine: a one-segment address resolving to claude is the same attack as naming "claude".
         const res = await door.fetch(
           scopedChatRequest(doorUrl, {
             model: '@/claude/sonnet-5',
@@ -651,9 +625,7 @@ describe('the launch-scoped door: what a child may call back to', () => {
       const cfg = kimiBesideLlamaConfig(root)
       const recorded: { body: string }[] = []
       const { lines, write } = collectLines()
-      // The nonce lives only until `runAgentic` returns, so the recursive,
-      // non-agentic request has to be made FROM INSIDE the fake spawn, while
-      // the launch it belongs to is still in flight.
+      // The nonce lives only until `runAgentic` returns, so the recursive request must be made from inside the fake spawn.
       let innerStatus: number | undefined
       const spawn: AgenticSpawn = async (_argv, opts) => {
         const doorUrl = opts.env.ENGINED_DOOR_URL ?? ''
@@ -664,9 +636,7 @@ describe('the launch-scoped door: what a child may call back to', () => {
           }),
         )
         innerStatus = inner.status
-        // The response body is a stream even for a buffered JSON reply
-        // (readHopBody), and its provenance line is not emitted until the
-        // stream is actually drained -- consume it or the line never lands.
+        // The body is a stream even for buffered JSON, and its provenance line lands only once drained; consume it.
         await inner.text()
         return KIMI_ANSWER
       }
@@ -692,8 +662,7 @@ describe('the launch-scoped door: what a child may call back to', () => {
       expect(outer.status).toBe(200)
       // The inner, non-agentic request succeeded (200) from inside the launch.
       expect(innerStatus).toBe(200)
-      // Still recorded: the launch-scoped local-llama call left its own
-      // provenance line, egress-checked and accounted for like any other.
+      // Still recorded: the inner call left its own provenance line, egress-checked like any other.
       expect(lines.some((l) => JSON.parse(l).attempts?.[0]?.engine === 'local-llama')).toBe(true)
       clearVerifiedVersion('claude')
     },
@@ -719,21 +688,14 @@ describe('the launch-scoped door: a nonce outlives nothing', () => {
       const res = await door.fetch(kimiChatRequest())
       expect(res.status).toBe(200)
 
-      // The launch this nonce belonged to has already finished by the time
-      // door.fetch() above resolved -- so it is retired here, before this
-      // second, unrelated request ever names an engine at all.
+      // The launch finished before door.fetch() resolved, so its nonce is retired before this unrelated request.
       await expectExpiredScopedChat(door, capturedDoorUrl, '@/claude/kimi-k3', 'claude')
     },
   )
 })
 
 describe('the launch-scoped door: the round-trip probe is a launch too', () => {
-  /**
-   * The probe spawns a real agent against a real door URL, so it is bounded
-   * the way a caller's launch is: the URL it dials carries a nonce, an
-   * address over it that resolves to an agentic-cli engine is refused, and
-   * the nonce dies when the probe returns rather than standing open.
-   */
+  /** The probe spawns a real agent against a real door URL, so it is bounded like a launch: nonce-scoped, agentic addresses refused, nonce dead on return. */
   test('its dial-back URL is nonce-scoped, refuses an agentic hop, and expires with the probe', async () => {
     const { cfg, root } = opencodeDoorConfig()
     let doorUrl = ''
@@ -748,8 +710,7 @@ describe('the launch-scoped door: the round-trip probe is a launch too', () => {
         }),
       )
       recursive = { status: res.status, body: await res.text() }
-      // Failing the pin stops the launch this probe was called for, so the
-      // recursive call above is the only agent traffic the test produces.
+      // Failing the pin stops the launch, so the recursive call is the only agent traffic.
       return { ok: false, failedProbe: 'answers-a-real-prompt' }
     }
     const door = createDoor(
@@ -765,19 +726,13 @@ describe('the launch-scoped door: the round-trip probe is a launch too', () => {
     expect(recursive?.status).toBe(403)
     expect(recursive?.body).toContain('agentic')
 
-    // Released when the probe returned: the same URL is unknown now, not a
-    // standing key a leaked probe environment could keep using.
+    // Released when the probe returned: the URL is unknown now, not a standing key.
     await expectExpiredScopedChat(door, doorUrl, '@/opencode/code', 'opencode')
   })
 })
 
 describe("an agentic launch's args", () => {
-  /**
-   * `args` is legal on a `[[route]]` and passes the floor's own check at
-   * parse, so a route naming one has to reach the child rather than
-   * silently doing nothing -- and it beats the engine key it names, the
-   * precedence every other args table on this box follows.
-   */
+  /** `args` on a `[[route]]` must reach the child, and beats the engine key it names. */
   posixTest(
     "a route's args reach the spawned argv and beat the engine's own key, floor still ahead of both",
     async () => {
@@ -810,8 +765,7 @@ describe("an agentic launch's args", () => {
 
       // The engine key the route did not name still applies.
       expect(argv).toContain('--verbose')
-      // One `--model`, carrying the route's value: a merge, not two copies
-      // left to last-wins argument parsing.
+      // One `--model`, carrying the route's value: a merge, not last-wins.
       expect(argv.filter((a) => a === '--model')).toHaveLength(1)
       expect(argv[argv.indexOf('--model') + 1]).toBe('route-pin')
       // Neither table can get ahead of the read-only floor.
@@ -822,14 +776,7 @@ describe("an agentic launch's args", () => {
 })
 
 describe("the launch-scoped door: opencode's rendered config", () => {
-  /**
-   * The path itself is read from `OPENCODE_CONFIG` rather than a fixed
-   * `stateDir()` filename -- `renderOpencodeConfig` `mkdtemp`s a fresh
-   * directory per call, precisely so two launches in flight together never
-   * share one file. The read happens from inside the fake spawn, before
-   * `runAgentic`'s `finally` deletes it -- that deletion is asserted
-   * separately, once `door.fetch` has returned.
-   */
+  /** The path is read from `OPENCODE_CONFIG`: `renderOpencodeConfig` `mkdtemp`s a directory per call so concurrent launches never share a file. Read inside the fake spawn, before `finally` deletes it. */
   posixTest(
     "renderOpencodeConfig's own rendered file carries the launch-scoped door URL, and is gone once the call ends",
     () =>
@@ -847,22 +794,14 @@ describe("the launch-scoped door: opencode's rendered config", () => {
         const res = await door.fetch(scratchChatRequest('@/opencode/code'))
         expect(res.status).toBe(200)
         expect(capturedBaseUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-        // `runAgentic`'s `finally` already ran by the time `door.fetch` above
-        // resolved: neither the file nor its `mkdtemp` directory survive it.
+        // `runAgentic`'s `finally` already ran: neither the file nor its `mkdtemp` directory survives.
         expect(existsSync(renderedPath)).toBe(false)
         expect(existsSync(dirname(renderedPath))).toBe(false)
         clearVerifiedVersion('opencode')
       }),
   )
 
-  /**
-   * Two opencode calls in flight together sharing one fixed `stateDir()`
-   * path would be last-writer-wins: whichever spawn read the file after the
-   * other launch's own write would run against a door URL never minted for
-   * it. Both fake spawns here overlap on purpose (each awaits a beat before
-   * reading its file) so that race window is actually exercised, not just
-   * assumed closed.
-   */
+  /** Two concurrent opencode calls sharing one fixed path would be last-writer-wins; the fake spawns overlap on purpose to exercise that window. */
   posixTest("two concurrent opencode launches never read each other's rendered config", () =>
     withOpencodeLaunchEnv(async () => {
       const { cfg, root } = opencodeDoorConfig()
@@ -871,8 +810,7 @@ describe("the launch-scoped door: opencode's rendered config", () => {
       const spawn: AgenticSpawn = async (_argv, opts) => {
         const path = opts.env.OPENCODE_CONFIG ?? ''
         paths.push(path)
-        // Overlaps the other launch's own write-then-read window rather
-        // than racing to read immediately, which would pass by luck alone.
+        // Overlaps the other launch's write-then-read window; reading immediately would pass by luck.
         await new Promise((resolve) => setTimeout(resolve, 50))
         baseUrls.push(renderedOpencodeBaseUrl(path))
         return OPENCODE_ANSWER
@@ -883,10 +821,7 @@ describe("the launch-scoped door: opencode's rendered config", () => {
         [1, 2].map((n) => door.fetch(scratchChatRequest('@/opencode/code', `hi ${n}`))),
       )
       expect(results.map((res) => res.status)).toEqual([200, 200])
-      // Each launch minted its own nonce, so a fixed shared file would have
-      // shown the same door URL read back for both -- whichever write lost
-      // the race. Two distinct paths and two distinct URLs is the proof
-      // neither launch ever read the other's file.
+      // Distinct paths and URLs prove neither launch read the other's file.
       expect(paths[0]).not.toBe(paths[1])
       expect(baseUrls[0]).not.toBe(baseUrls[1])
       expect(existsSync(paths[0] as string)).toBe(false)
@@ -916,15 +851,10 @@ describe("GET /openai/v1/models: an agentic engine's per-route state factors in 
     const res = await door.fetch(new Request('http://engined/openai/v1/models'))
     const body = (await res.json()) as { data: { id: string; state: string }[] }
     const ambient = body.data.find((r) => r.id === '@/claude/sonnet-5')
-    // Different models on the one engine (not sibling routes on the SAME
-    // model), so each keeps the plain two-segment id -- modelRowId only
-    // reaches for the three-segment form when two routes share a model.
+    // Different models on the one engine, so each keeps the plain two-segment id (`modelRowId` uses three only when routes share a model).
     const keyed = body.data.find((r) => r.id === '@/claude/k3')
 
-    // The one proof this engine's pin carries -- the read-only floor -- is
-    // upstream-independent, so both routes start from the same base state.
-    // Only the keyed route's OWN secret resolution can pull it down from
-    // there; the ambient probe passing does not vouch for it.
+    // The pin's read-only floor is upstream-independent, so both routes start equal; only the keyed route's own secret resolution can pull it down.
     expect(ambient?.state).toBe('installed')
     expect(keyed?.state).toBe('unavailable')
     clearVerifiedVersion('claude')

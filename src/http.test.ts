@@ -57,13 +57,9 @@ test('a body the door will not read is cancelled rather than left to a collector
   expect(cancelled()).toBe(true)
 })
 
-/**
- * The counterfactual the helper exists for: dropping the reference does not
- * reach the producer, so an engine answering an error keeps its side open.
- */
+/** The counterfactual: dropping the reference does not reach the producer, so an engine answering an error keeps its side open. */
 test('dropping the reference instead never reaches the producer', async () => {
-  // The reference is dropped by never binding it, which is the case under
-  // test -- a `void res` would have kept one alive to satisfy the linter.
+  // The reference is dropped by never binding it; `void res` would keep one alive to satisfy the linter.
   const { cancelled } = watchedResponse()
 
   await Bun.sleep(1)

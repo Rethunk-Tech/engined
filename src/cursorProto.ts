@@ -1,12 +1,4 @@
-/**
- * The wire primitives Cursor's CLI speaks: protobuf varints and
- * length-delimited fields, and Connect's stream envelope.
- *
- * Only the two wire types the agent protocol actually uses are here --
- * varint and length-delimited. Nothing in `AgentServerMessage` or the boot
- * replies carries a fixed32/fixed64, so a full protobuf implementation would
- * be dead weight beside the handful of messages this door encodes.
- */
+/** The wire primitives Cursor's CLI speaks: protobuf varints, length-delimited fields and Connect's stream envelope. Only those two wire types are used (no fixed32/fixed64 in the agent protocol), so a full protobuf implementation would be dead weight. */
 
 const CONTINUATION = 128
 const GROUP = 128
@@ -51,11 +43,7 @@ export function message(...parts: Uint8Array[]): Uint8Array {
   return Buffer.concat(parts)
 }
 
-/**
- * One Connect stream frame: a flag byte, a big-endian length, the payload.
- * The same shape carries both a message and the end-of-stream marker, which
- * is why the flag is a parameter rather than two functions.
- */
+/** One Connect stream frame: a flag byte, a big-endian length, the payload. The end-of-stream marker has the same shape, hence the flag parameter. */
 export function envelope(payload: Uint8Array, flags = 0): Uint8Array {
   const out = new Uint8Array(ENVELOPE_HEADER + payload.length)
   out[0] = flags
@@ -90,11 +78,7 @@ function readVarint(buf: Uint8Array, at: number): { value: number; next: number 
   }
 }
 
-/**
- * Walk a message into its raw fields. The caller matches field numbers
- * against the schema it expects, because the wire format carries no names
- * and this door only ever reads a handful of known fields.
- */
+/** Walks a message into its raw fields; the caller matches field numbers against its schema since the wire carries no names. */
 export function decode(buf: Uint8Array): Field[] {
   const out: Field[] = []
   let i = 0

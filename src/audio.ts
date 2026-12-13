@@ -12,28 +12,13 @@ import type { UpstreamEndpoint } from './upstream.ts'
 
 /** OpenAI's non-JSON transcript formats; whisper.cpp's server speaks this same dialect. */
 export const TEXT_RESPONSE_FORMATS = new Set(['text', 'srt', 'vtt'])
-/**
- * Every shipped TTS engine emits WAV, and only WAV, over `/v1/tts`. Transcoding to
- * mp3/opus/flac would mean shelling out to ffmpeg (or a new dependency) for a
- * format no consumer has asked for yet — reject instead of silently mislabelling
- * bytes, and add real transcoding the day a caller actually needs it.
- */
+/** Every shipped TTS engine emits WAV only; reject other formats rather than mislabel bytes. */
 export const SPEECH_RESPONSE_FORMATS = new Set(['wav'])
 
 /**
- * Markup a TTS engine vocalizes, and the cost of leaving it in: `**bold**`
- * and a bare URL synthesize several times slower than plain words on piper.
- * Backticks and list hyphens cost nothing, so backticks stay --
- * removing what costs nothing only risks mangling quoted code -- and
- * underscores stay too, since `some_var` is an identifier far more often than
- * emphasis.
- *
- * Applied to every request rather than behind a flag. The consumer paying the
- * 3.5x is the one that strips nothing, so an opt-in lever is set by exactly
- * the callers who already normalize and by none of the ones that do not. The
- * rejected alternative to that is a per-request opt-out, which is not shipped
- * because no caller has asked to have asterisks read aloud; the day one does,
- * it is a door key, not an engine parameter.
+ * Markup a TTS engine vocalizes: `**bold**` and a bare URL synthesize several times slower than
+ * plain words. Backticks and underscores stay (stripping them mangles code and identifiers).
+ * Applied to every request: an opt-in lever would be set only by callers that already normalize.
  */
 const MARKDOWN_LINK = /\[([^\]]*)\]\(([^)]*)\)/g
 /** The trailing character is pinned to a non-terminator so a sentence-final `https://example.com.` keeps its period. */
@@ -42,7 +27,7 @@ const LEADING_MARKUP = /^[ \t]*(?:#{1,6}|[-+])[ \t]+/gm
 const ASTERISKS = /\*+/g
 const WWW = /^www\./
 
-/** A host is speakable, a path is not, and the measurement was taken against `example dot com`. */
+/** A host is speakable, a path is not. */
 function spokenUrl(url: string): string {
   try {
     return new URL(url).hostname.replace(WWW, '').replaceAll('.', ' dot ')
@@ -52,14 +37,8 @@ function spokenUrl(url: string): string {
 }
 
 /**
- * Text as the voice should receive it. Every rule removes markup or rewrites a
- * URL into words, and none of them collapses whitespace: nothing here
- * introduces a run of spaces, and a caller that already normalizes must get
- * its own bytes back rather than a second, differently-spaced pass.
- *
- * Pronunciation is deliberately absent. A lexicon is per-installation
- * vocabulary, not a property of markdown, and belongs to whoever can supply
- * one -- this is the pass that is the same for every caller.
+ * Text as the voice should receive it. No rule collapses whitespace, so a caller that already
+ * normalizes gets its own bytes back. Pronunciation lexicons are per-installation and absent here.
  */
 export function speakableText(input: string): string {
   return input
@@ -77,14 +56,9 @@ export interface SpeechRequestBody {
   input: string
   response_format?: string
   /**
-   * Deliver audio as it is synthesized instead of after all of it is. Opt-in
-   * because it changes what comes back: PCM rather than a WAV, since a WAV's
-   * header carries a length nothing knows until the end.
-   *
-   * `"ndjson"` streams the engine's own frames instead of raw bytes, so a
-   * caller gets synthesis progress as well as audio. A progress bar is the
-   * whole reason a consumer would otherwise reach past the door to the
-   * container, and reaching past the door skips recording and egress.
+   * Deliver audio as it is synthesized. Opt-in: PCM rather than a WAV, whose header carries a
+   * length unknown until the end. `"ndjson"` streams the engine's own frames (progress too), so
+   * a caller need not reach past the door, which would skip recording and egress.
    */
   stream?: boolean | 'ndjson'
   /** OpenAI's own speech fields, forwarded under the engine's names for them. */
@@ -92,17 +66,8 @@ export interface SpeechRequestBody {
   speed?: number
   instructions?: string
   /**
-   * Every other body field, forwarded to the engine untouched.
-   *
-   * The OpenAI SDKs ship `extra_body` precisely so a compatible server can be
-   * handed parameters the standard shape has no room for, and engined's TTS
-   * engines have several: chatterbox-multi takes a reference-voice path and a
-   * language, and a new one will take something nobody has thought of yet.
-   * A closed set here would mean a door edit per engine capability, which is
-   * the friction the spec table exists to avoid.
-   *
-   * Door-only fields are stripped before this is built, so nothing engined
-   * interprets is also forwarded.
+   * Every other body field, forwarded to the engine untouched (the SDKs' `extra_body`), so a new
+   * engine capability needs no door edit. Door-only fields are stripped first.
    */
   extra?: Record<string, unknown>
 }
@@ -131,12 +96,7 @@ export interface DoorResponse {
 export interface TranscriptionRequestBody {
   /** The engine to dispatch through. */
   engine: string
-  /**
-   * The model segment of the resolved address, when this engine's routes
-   * carry one -- whisper's "small.en"/"medium.en", or the wire model a
-   * remote STT dialect names (ElevenLabs' "scribe_v1"). Absent for a
-   * modelless engine.
-   */
+  /** The model segment of the resolved address, when this engine's routes carry one; absent for a modelless engine. */
   model?: string
   /** Raw audio bytes already read from the multipart upload. */
   file: Blob | Uint8Array<ArrayBuffer>
@@ -144,40 +104,24 @@ export interface TranscriptionRequestBody {
   language?: string
   response_format?: string
   /**
-   * Vocabulary the caller expects to hear -- whisper's `initial_prompt`. It is
-   * the only lever that moves a proper noun the model has never seen, so a
-   * door that drops it silently costs every caller that error class. Comma
-   * separated, and capped to whisper's window by `cappedBiasPrompt` before it
-   * reaches the engine.
+   * Vocabulary the caller expects to hear (whisper's `initial_prompt`), the only lever for a
+   * proper noun the model has never seen. Capped to whisper's window by `cappedBiasPrompt`.
    */
   prompt?: string
   /**
-   * Render the speech as English rather than in the language it was spoken --
-   * whisper's own `translate`, and the whole difference between
-   * `/openai/v1/audio/translations` and `/openai/v1/audio/transcriptions`.
-   *
-   * Only a route whose weights are multilingual serves that verb at all
-   * (`ResolvedRoute.translate`), because an English-only model handed this
-   * flag does not fail: it transcribes and returns something that reads like
-   * a translation of English speech.
+   * Render the speech as English (whisper's `translate`), the difference between translations and
+   * transcriptions. Only multilingual routes serve it (`ResolvedRoute.translate`): an English-only
+   * model given this flag does not fail, it returns something that reads like a translation.
    */
   translate?: boolean
-  /**
-   * Deliver each segment as the model decodes it instead of the transcript
-   * after all of it exists. Opt-in because it changes what comes back: NDJSON
-   * frames rather than one JSON body, and so no `response_format` to apply.
-   */
+  /** Deliver each segment as decoded: NDJSON frames rather than one JSON body, so no `response_format` applies. */
   stream?: boolean
 }
 
 /**
- * The same request with the recording still arriving. A multipart part cannot
- * be read before the part after it exists, so a form is a buffer by
- * construction — the shape that carries a live recording is the audio itself
- * as the body, and every other field in the query string.
- *
- * `stream` is not optional here: a body with no declared end has no whole
- * transcript to wait for, and nothing to answer a buffered request with.
+ * The request with the recording still arriving. A multipart part cannot be read before the
+ * next exists, so the audio is the body and every other field is in the query string.
+ * `stream` is required: a body with no declared end has no whole transcript to wait for.
  */
 interface StreamedTranscriptionRequestBody
   extends Omit<TranscriptionRequestBody, 'file' | 'stream'> {
@@ -196,55 +140,30 @@ export function liveUpload(
 }
 
 /**
- * Whatever starts an engine on demand and reports where it landed —
- * `EngineRegistry.start`, in production. `model` selects which of the
- * engine's own model-bearing routes should be resident (whisper's
- * "small.en"/"medium.en"); absent for a modelless engine, which is every
- * TTS route and most STT ones.
- *
- * A route on a non-local upstream lands nowhere: there is no container and
- * so no `private_url`, and `remote` carries the upstream's address and
- * header instead. The two are mutually exclusive by construction, not by
- * convention — such a route is never handed to the lifecycle at all.
+ * Starts an engine on demand and reports where it landed (`EngineRegistry.start`). `model`
+ * selects which model-bearing route should be resident. A non-local route has no container, so
+ * `remote` carries its address instead of `private_url`; the two are mutually exclusive.
  */
 export type EngineStart = (id: string, model?: string) => Promise<StartedEngine>
 
 export interface StartedEngine {
   private_url: string | null
   remote?: UpstreamEndpoint
-  /**
-   * The runnable fix for an engine that could not be reached at all — a
-   * `secret-tool store` line, usually. Carried rather than collapsed into
-   * "not available", because for a remote engine the reason is always
-   * actionable and always specific.
-   */
+  /** The runnable fix for an unreachable engine (a `secret-tool store` line, usually); kept because it is always specific. */
   unavailable?: string
   /** `EngineStatus.fix` when start returned a status instead of throwing. */
   fix?: string
   /** `EngineStatus.last_error` when start returned a status instead of throwing. */
   last_error?: string
-  /**
-   * The status `unavailable` should answer with, when it came from a caught
-   * start error rather than a resolvable-upstream problem -- 503 for a hold,
-   * 502 for anything else `engineErrorStatus` (`http.ts`) sees. Absent means
-   * the caller's own fixed 503 holds, which is right for every `unavailable`
-   * that never went through that classifier at all.
-   */
+  /** The status `unavailable` answers with when it came from a caught start error: 503 for a hold, else `engineErrorStatus` (`http.ts`). Absent means 503. */
   status?: number
-  /**
-   * Set instead of starting: switching the container to the requested model
-   * would stop a request already in flight. A warm is an optimization, and
-   * killing one to satisfy it is strictly worse than warming late.
-   */
+  /** Set instead of starting: switching models would stop a request in flight, and a warm is not worth that. */
   conflict?: string
 }
 
 /**
- * The first NDJSON line carrying a non-empty `audio` field. Each engine app
- * emits exactly one terminal `{phase:"done", audio}` frame, so a second one
- * does not occur -- an engine that starts emitting CHUNKED audio needs this
- * to concatenate rather than return early, and would be silently truncated
- * to its first chunk until it does.
+ * The first NDJSON line carrying a non-empty `audio` field. An engine that starts emitting
+ * chunked audio needs this to concatenate, or it is silently truncated to its first chunk.
  */
 export function extractAudioFromNdjson(body: string): { audio?: string; error?: string } {
   for (const line of body.split('\n')) {
@@ -256,8 +175,7 @@ export function extractAudioFromNdjson(body: string): { audio?: string; error?: 
     if (frame === null) {
       continue
     }
-    // The engine says why it refused -- an unknown voice, say. Reporting
-    // "carried no audio" instead sends the caller looking at the door.
+    // The engine says why it refused (an unknown voice, say); "no audio" would send the caller to the door.
     if (frame.phase === 'error' && typeof frame.detail === 'string') {
       return { error: frame.detail }
     }
@@ -284,15 +202,9 @@ export interface Frame {
 }
 
 /**
- * Every parseable NDJSON line, including a last one the engine did not
- * newline-terminate.
- *
- * A consumer that stops early — `frames.return()`, or a `break` — cancels the
- * upstream body, so a caller who hangs up does not leave a response open
- * against a running engine. A generator queues `return()` behind a `next()`
- * still awaiting a read, and an engine with nothing to say (whisper's terminal
- * decode, a long synthesis step) never resolves that read, so `return()`
- * cancels the reader first rather than waiting its turn.
+ * Every parseable NDJSON line, including an unterminated last one. A consumer that stops early
+ * cancels the upstream body. A generator queues `return()` behind a pending `next()`, and an
+ * engine with nothing to say never resolves that read, so `return()` cancels the reader first.
  */
 export function ndjsonFrames(body: ReadableStream<Uint8Array<ArrayBuffer>>): AsyncGenerator<Frame> {
   const reader = body.pipeThrough(new TextDecoderStream()).getReader()
@@ -308,8 +220,7 @@ export function ndjsonFrames(body: ReadableStream<Uint8Array<ArrayBuffer>>): Asy
 async function* parseNdjson(reader: {
   read(): Promise<{ done: boolean; value?: string }>
 }): AsyncGenerator<Frame> {
-  // Only the newly read piece is searched for a newline; a frame spanning many
-  // reads is joined once, when it completes.
+  // Only the new piece is searched for a newline; a frame spanning reads is joined once.
   let pieces: string[] = []
   for (let read = await reader.read(); !read.done; read = await reader.read()) {
     const lines = (read.value ?? '').split('\n')
@@ -338,20 +249,10 @@ async function* parseNdjson(reader: {
 }
 
 /**
- * Holds the reply open until the first `chunk` frame, because that frame
- * carries the sample rate and the content type stating it has to be written
- * before any byte of body. Waiting is also what keeps an engine that never
- * chunks from hanging the caller: a stream that ends having produced no audio
- * is a 502 here, where committing 200 + headers first would leave the caller
- * on a body that never arrives and never ends.
- *
- * Everything after that first frame is forwarded as it lands and everything
- * else is dropped, including the terminal frame's whole-utterance WAV -- a
- * streaming caller has already been handed those samples.
- *
- * Raw PCM rather than a WAV because a WAV header carries a length nothing
- * knows until synthesis ends, and the alternatives are a sentinel length that
- * players disagree about or concatenated headers that are not a WAV at all.
+ * Holds the reply open until the first `chunk` frame: it carries the sample rate, and the content
+ * type must be written before any body byte. A stream that ends with no audio is a 502 here
+ * instead of a 200 whose body never arrives. Later frames are forwarded, the terminal whole-WAV
+ * dropped. Raw PCM because a WAV header's length is unknown until synthesis ends.
  */
 export async function streamedSpeech(
   engineId: string,
@@ -359,13 +260,10 @@ export async function streamedSpeech(
 ): Promise<DoorResponse> {
   const frames = ndjsonFrames(body)
   /**
-   * Only the success path hands `frames` on to a consumer that will cancel it.
-   * Every other exit abandons the generator mid-yield, and an abandoned
-   * generator skips a `finally` block exactly as it skips `return()` -- so the
-   * explicit call is what releases the engine's body, not any wrapper around
-   * the loop. Awaited so the body is released before the door replies, and
-   * suppressed so a cleanup that throws cannot replace the reason the request
-   * failed with an unrelated one.
+   * Only the success path hands `frames` to a consumer that will cancel it. Any other exit abandons
+   * the generator mid-yield, which skips `finally`, so this explicit call releases the engine's body.
+   * Awaited so it is released before the door replies; suppressed so a throwing cleanup cannot
+   * replace the real failure.
    */
   const fail = async (message: string): Promise<DoorResponse> => {
     await frames.return(undefined).catch(() => undefined)
@@ -395,23 +293,12 @@ export async function streamedSpeech(
 }
 
 /**
- * Forwards the engine's own frames rather than raw samples: `synthesizing` with
- * `step`/`step_limit` where the engine reports them, `chunk` with base64 `pcm`
- * and its rate, and `error` with its detail.
- *
- * Re-serialized through a vetted field list, so an engine gaining a field does
- * not silently become part of this contract.
- *
- * The terminal frame's whole-utterance `audio` is forwarded only when no chunk
- * carried samples. A chunking engine (kokoro, piper) has already sent them and
- * repeating the whole utterance doubles the payload; a non-chunking one
- * (chatterbox, which streams step counts and then one final WAV) has sent
- * nothing else, and dropping it would hand a caller progress and no audio.
- *
- * No leading status decision to make: unlike the PCM path there is no content
- * type that depends on a rate only the first chunk knows, so the response
- * commits immediately and a synthesis that never produces audio ends as a
- * final `error` frame instead of a 502.
+ * Forwards the engine's own frames (`synthesizing`, `chunk` with base64 `pcm`, `error`),
+ * re-serialized through a vetted field list so a new engine field is not silently contract.
+ * The terminal whole-utterance `audio` is forwarded only when no chunk carried samples: a
+ * chunking engine already sent them, a non-chunking one (chatterbox) has sent nothing else.
+ * No content type depends on a first chunk, so the response commits immediately and a silent
+ * synthesis ends as an `error` frame instead of a 502.
  */
 export function ndjsonSpeech(body: ReadableStream<Uint8Array<ArrayBuffer>>): DoorResponse {
   let sentChunk = false
@@ -425,17 +312,9 @@ export function ndjsonSpeech(body: ReadableStream<Uint8Array<ArrayBuffer>>): Doo
 }
 
 /**
- * The engine's own frames, re-serialized one at a time through `vet` and
- * forwarded as they land. A frame `vet` rejects is dropped rather than
- * forwarded, so an engine gaining a field does not silently become part of
- * this door's contract.
- *
- * The response commits before the first frame: there is no header here that
- * depends on something only a later frame knows, so an engine that produces
- * nothing ends as its own terminal `error` frame rather than as a status code.
- *
- * `cancel` is the whole cancellation path. A caller that stops reading reaches
- * `frames.return()`, which cancels the engine's body -- dropping it instead
+ * The engine's frames, re-serialized through `vet` and forwarded as they land; a rejected frame
+ * is dropped. The response commits before the first frame, so an engine producing nothing ends
+ * as a terminal `error` frame. `cancel` is the cancellation path: dropping the body instead
  * would leave the engine decoding for nobody.
  */
 export function ndjsonRelay(
@@ -503,11 +382,7 @@ function vettedFrame(frame: Frame, sentChunk: boolean): Record<string, unknown> 
   return out
 }
 
-/**
- * A frame-level failure cannot become a status code once bytes are committed,
- * so a mid-stream error frame ends the stream. The caller sees short audio,
- * which is the honest signal available at that point.
- */
+/** An error frame cannot become a status once bytes are committed, so it ends the stream; short audio is the honest signal. */
 function pcmStream(first: Uint8Array, frames: AsyncGenerator<Frame>): ReadableStream<Uint8Array> {
   let head: Uint8Array | undefined = first
   return new ReadableStream<Uint8Array>({
@@ -520,9 +395,7 @@ function pcmStream(first: Uint8Array, frames: AsyncGenerator<Frame>): ReadableSt
       for (let frame = await frames.next(); ; frame = await frames.next()) {
         const { done, value } = frame
         if (done || value.phase === 'error') {
-          // Closing the caller's stream does not reach the source, so an error
-          // frame has to release the engine's body itself; a `done` generator
-          // takes this as a no-op.
+          // Closing the caller's stream does not reach the source, so release the engine's body here.
           await frames.return(undefined).catch(() => undefined)
           controller.close()
           return

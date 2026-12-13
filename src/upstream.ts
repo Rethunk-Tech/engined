@@ -1,17 +1,9 @@
 /**
- * The half every upstream-addressed engine shares: an address, and a keyring
- * secret projected into exactly one header. Nothing is launched, nothing is
- * resident, and no occupancy applies — which is why this sits beside the
- * lifecycle rather than inside it.
- *
- * Lifted out of `main.ts`'s `resolveRedirect` rather than copied. The
- * agentic redirect and the HTTP proxies resolve the same secret under the
- * same never-cached rule, and two copies of that rule drift the first time
- * one of them learns something about the keyring the other does not.
- *
- * The resolved value reaches only a request header engined itself sends,
- * including the agentic forwarder's (`src/launchUpstream.ts`). It never reaches
- * a child process, a log line or an error body from anywhere in here.
+ * The half every upstream-addressed engine shares: an address and a keyring secret projected into
+ * exactly one header. Nothing is launched or resident, so it sits beside the lifecycle. Shared
+ * with `main.ts`'s `resolveRedirect` so the never-cached secret rule cannot drift between copies.
+ * The resolved value reaches only a request header engined sends (including the agentic
+ * forwarder's, `src/launchUpstream.ts`), never a child process, log line or error body.
  */
 
 import type { Exec as SecretExec } from './exec.ts'
@@ -47,14 +39,7 @@ export function forgetUpstreamSecret(upstream: Upstream, status: number): void {
   }
 }
 
-/**
- * The raw secret, which only `resolveUpstream` turns into its one header.
- *
- * A found secret is cached briefly (`resolveSecretCached`); a locked or
- * missing one never is — a `--user` unit boots before the login keyring
- * unlocks, and every upstream-addressed engine must recover at the operator's
- * next sign-in without a reload.
- */
+/** The raw secret, which only `resolveUpstream` turns into its header. A found secret is cached briefly (`resolveSecretCached`); a locked or missing one never is, since a `--user` unit boots before the keyring unlocks and must recover at the next sign-in without a reload. */
 async function resolveUpstreamSecret(
   upstream: Upstream,
   secretExec?: SecretExec,
@@ -62,10 +47,7 @@ async function resolveUpstreamSecret(
   if (!upstream.secret) {
     return {
       ok: false,
-      // 502, not 503: a missing configured secret is misconfiguration, and
-      // no amount of waiting fixes it, unlike the 503 a locked or missing
-      // keyring entry earns below, which resolves at the operator's next
-      // sign-in.
+      // 502, not 503: a missing configured secret is misconfiguration that waiting never fixes, unlike a locked keyring entry below.
       status: STATUS_BAD_GATEWAY,
       error: `upstream "${upstream.id}" has no configured secret`,
     }
@@ -112,27 +94,16 @@ export async function resolveUpstream(
   }
 }
 
-/**
- * Joins a door path onto a configured base URL without either half having to
- * know how the other was punctuated. `new URL("/v1/x", base)` would discard
- * the base's own path — which is exactly what a consumer wants against
- * llama.cpp and exactly wrong here, where `https://api.elevenlabs.io/v1` and
- * `https://api.kimi.com/coding/` both carry a path that has to survive.
- */
+/** Joins a door path onto a base URL without either half knowing the other's punctuation. `new URL("/v1/x", base)` would discard the base's path, which must survive (`https://api.elevenlabs.io/v1`, `https://api.kimi.com/coding/`). */
 export function upstreamUrl(base: string, path: string): string {
   return `${base.replace(TRAILING_SLASHES, '')}/${path.replace(LEADING_SLASHES, '')}`
 }
 
 /**
- * The door's `/v1` is engined's, not the upstream's. Every provider
- * documents a `base_url` that already carries its own version segment —
- * `https://api.openai.com/v1`, `https://api.elevenlabs.io/v1` — so joining
- * the door's path verbatim produces `/v1/v1/chat/completions` and a 404 that
- * reads like a wrong address rather than a doubled prefix.
- *
- * Stripping here rather than asking operators to write a `base_url` without
- * its version: a config that disagreed with every provider's own
- * documentation is the kind that gets copied wrong once and debugged twice.
+ * The door's `/v1` is engined's, not the upstream's. Providers document a `base_url` already
+ * carrying its version segment, so joining the door's path verbatim gives `/v1/v1/chat/completions`
+ * and a 404 that reads like a wrong address. Stripped here so operators can copy a provider's
+ * documented URL.
  */
 export function upstreamPath(doorPath: string): string {
   return doorPath.replace(DOOR_VERSION_PREFIX, '')

@@ -1,9 +1,4 @@
-/**
- * Per-role occupancy for the llama router: one resident GGUF per role, the
- * queue of requests waiting on a different one, and the pump that admits
- * them in arrival order. Talks to llama-server only through the `swap` it is
- * handed, so the scheduling rule reads apart from the HTTP it drives.
- */
+/** Per-role occupancy for the llama router: one resident GGUF per role, a queue for different ones, and the pump that admits them in arrival order. Talks to llama-server only through the `swap` it is handed. */
 
 import type { RoleContention } from './responses.ts'
 import type { Role } from './types.ts'
@@ -18,15 +13,7 @@ interface RoleWaiter {
 interface RoleState {
   activeModelId: string | null
   activeCount: number
-  /**
-   * The door's own admission ceiling while `activeModelId` is resident:
-   * `capacityFor`'s reading of that model's merged `parallel`, kept here
-   * as a real number rather than re-read from the loose args record at
-   * every admission check. Recomputed each time `activeModelId` changes,
-   * since a swap can move a role onto a differently-configured model.
-   * `Infinity` until the first model loads, since nothing is in flight to
-   * admit against before there is a resident model to read a `parallel` off.
-   */
+  /** The door's admission ceiling while `activeModelId` is resident (`capacityFor`'s reading of its merged `parallel`); recomputed on each swap. `Infinity` until a model loads. */
   capacity: number
   queue: RoleWaiter[]
   pumping: boolean
@@ -50,13 +37,10 @@ interface RoleSchedulerDeps {
 }
 
 /**
- * Each role runs its own lane (queue, pump, one resident GGUF); the lanes
- * share a budget of `slots` resident models. A role holds a slot exactly while
- * `activeModelId !== null`. A role with none takes a free slot, else evicts
- * the least recently used idle role, else waits in `slotWaiters` (FIFO, so a
- * starved role is never overtaken). A role never evicts one with leases in
- * flight, and `rewarmPinned` never evicts. With `slots` at least the number of
- * roles in use, a slot-less role always finds one free and lanes are independent.
+ * Each role runs its own lane (queue, pump, one resident GGUF); lanes share `slots` resident
+ * models, held exactly while `activeModelId !== null`. A role with none takes a free slot, else
+ * evicts the least recently used idle role, else waits FIFO in `slotWaiters`. Never evicts a
+ * role with leases in flight; `rewarmPinned` never evicts.
  */
 export class RoleScheduler {
   private readonly roleStates = new Map<Role, RoleState>()
@@ -68,22 +52,12 @@ export class RoleScheduler {
     this.deps = deps
   }
 
-  /**
-   * The model id currently resident for `role`, or `null` if none is —
-   * occupancy is per role, so a caller asking "the" resident model without
-   * naming one is asking the wrong question. Read-only: unlike `roleState`,
-   * this never creates an entry for a role nothing has touched yet.
-   */
+  /** The model id resident for `role`, or `null`. Read-only: never creates an entry for a role nothing has touched. */
   residentModel(role: Role): string | null {
     return this.roleStates.get(role)?.activeModelId ?? null
   }
 
-  /**
-   * Every role currently doing something, for the door's own status report.
-   * Read-only in the same sense as `residentModel`: it never creates a role
-   * state, and it takes no lease -- a status read must not queue behind the
-   * traffic it is describing.
-   */
+  /** Every role currently doing something, for the status report. Read-only and takes no lease: a status read must not queue behind the traffic it describes. */
   contention(): RoleContention[] {
     const busy: RoleContention[] = []
     for (const [role, state] of this.roleStates) {
@@ -151,12 +125,10 @@ export class RoleScheduler {
   }
 
   /**
-   * A fresh child holds nothing, so no role has a resident model or a known
-   * capacity any more. `activeCount` is not the child's state though: it
-   * counts leases callers are still holding and will each release exactly
-   * once, and a retried upstream fetch reaches a restart with those leases
-   * live. Zeroing it lets the pump swap out from under them and admits a
-   * second full set of requests onto the same llama.cpp slots.
+   * A fresh child holds nothing, so no role has a resident model or capacity. `activeCount` is
+   * not the child's state: it counts leases callers still hold, and a retried upstream fetch
+   * reaches a restart with those live. Zeroing it would let the pump swap out from under them and
+   * admit a second full set of requests onto the same llama.cpp slots.
    */
   forgetResidents(): void {
     for (const state of this.roleStates.values()) {
@@ -232,27 +204,16 @@ export class RoleScheduler {
   }
 
   /**
-   * Same-GGUF overlap bypasses the queue entirely, up to the role's
-   * `capacity` -- genuine overflow past that joins the back like a real
-   * model swap does, in arrival order, and waits for `pump()` to admit it
-   * once a slot frees. `signal` is the caller's own hop budget, not the
-   * lease grant itself: a caller that aborts while still queued behind a
-   * swap (or behind capacity) must never receive that swap's `pump()` work
-   * on nobody's behalf, so an abort splices the waiter back out instead of
-   * letting it resolve late.
+   * Same-GGUF overlap bypasses the queue up to the role's `capacity`; overflow joins the back in
+   * arrival order and waits for `pump()`. `signal` is the caller's hop budget: an abort splices a
+   * still-queued waiter out rather than let it resolve late.
    *
-   * The bypass also requires the pump to be idle. `pump` never awaits between
-   * shifting a same-model waiter and resolving it, so a pump observed running
-   * from here is parked inside a `swap` from `admitAfterSwap` or `rewarmPinned` -- both of
-   * which have already unloaded the old GGUF while `activeModelId` still
-   * names it and the queue is empty. That is exactly the shape the bypass
-   * tests for, and taking it there proxies to a model the child no longer
-   * holds.
+   * The bypass also requires an idle pump: a running pump is parked inside a `swap` from
+   * `admitAfterSwap` or `rewarmPinned`, which has already unloaded the old GGUF while
+   * `activeModelId` still names it, so bypassing would proxy to a model the child no longer holds.
    *
-   * Resolves to whether *this* grant was the one that swapped the resident
-   * in `pump()`'s `admitAfterSwap` -- never a shared flag, since a joiner
-   * admitted moments later onto the same now-resident model must report
-   * false even though the model was cold when it asked.
+   * Resolves to whether this grant swapped the resident, never a shared flag: a joiner admitted
+   * later onto the now-resident model must report false.
    */
   acquire(role: Role, modelId: string, signal?: AbortSignal | null): Promise<boolean> {
     const state = this.roleState(role)
@@ -318,12 +279,7 @@ export class RoleScheduler {
     this.runPump(role)
   }
 
-  /**
-   * Reloads what `keep_resident` asked this role to hold, once the role has
-   * drained. True when it swapped, so the pump knows to look at the queue
-   * again. A failed re-warm is nobody's request to fail: it is dropped and the
-   * next release retries.
-   */
+  /** Reloads what `keep_resident` asked this role to hold once drained; true when it swapped. A failed re-warm is nobody's request to fail: dropped, retried on the next release. */
   private async rewarmPinned(role: Role, state: RoleState): Promise<boolean> {
     const pinned = this.deps.pinnedModel(role)
     if (pinned === undefined || state.activeCount > 0 || state.activeModelId === pinned) {
@@ -354,13 +310,10 @@ export class RoleScheduler {
   }
 
   /**
-   * Grants queued entries matching the current resident up to its
-   * `capacity` — they share its slots, and the rest wait for a `release` to
-   * call `pump` again rather than being handed a lease the server would
-   * only queue internally with no visibility for this door. The first entry
-   * naming a different GGUF stalls the pump until the resident's in-flight
-   * count drains, then swaps, so a steady stream of same-model traffic
-   * queued behind a swap cannot starve it.
+   * Grants queued entries matching the resident up to its `capacity`; the rest wait for a
+   * `release` rather than be handed a lease the server would queue invisibly. The first entry
+   * naming a different GGUF stalls the pump until in-flight work drains, then swaps, so
+   * same-model traffic queued behind a swap cannot starve it.
    */
   private async pump(role: Role): Promise<void> {
     const state = this.roleState(role)
@@ -371,9 +324,7 @@ export class RoleScheduler {
     try {
       for (let front = state.queue[0]; ; front = state.queue[0]) {
         if (!front) {
-          // Re-check the queue after a re-warm rather than returning: a request
-          // arriving during the swap queues behind a pump that is already
-          // running, and would otherwise never be woken.
+          // Re-check the queue after a re-warm: a request arriving during the swap queues behind a running pump and would never be woken.
           if (await this.rewarmPinned(role, state)) {
             continue
           }
@@ -382,9 +333,7 @@ export class RoleScheduler {
         }
         if (state.activeModelId === front.modelId) {
           if (state.activeCount >= state.capacity) {
-            // At the door, not the queue: the front waiter stays put and the
-            // next `release` re-runs the pump, exactly as a swap stalls
-            // on `activeCount > 0` below.
+            // At the door, not the queue: the front waiter stays and the next `release` re-runs the pump.
             return
           }
           state.queue.shift()
@@ -410,19 +359,14 @@ export class RoleScheduler {
       }
     } finally {
       state.pumping = false
-      // A drained role is only a victim once its pump has stopped, so the
-      // wake that matters comes here rather than at `release`.
+      // A drained role is only a victim once its pump has stopped, so the wake happens here, not at `release`.
       if (state.activeCount === 0 && this.slotWaiters[0] !== role) {
         this.wakeSlotWaiter()
       }
     }
   }
 
-  /**
-   * Decides whether a role about to load may do so: a role already holding a
-   * slot always may, a slot-less one needs a free slot or an idle victim and
-   * must not overtake an earlier slot-waiter. `wait` has queued the role.
-   */
+  /** Whether a role about to load may: one holding a slot always may; a slot-less one needs a free slot or an idle victim and must not overtake an earlier slot-waiter. */
   private claimSlot(role: Role, state: RoleState): 'wait' | { victim?: Role } {
     if (state.activeModelId !== null) {
       return {}
@@ -440,13 +384,7 @@ export class RoleScheduler {
     return { victim }
   }
 
-  /**
-   * Swaps the resident to `front`'s GGUF and grants it the first slot; a failed
-   * swap rejects only `front`. With a `victim`, the swap unloads that idle
-   * role's model instead and the slot changes hands. The victim is forgotten
-   * even on failure: the unload may have happened, and a later request simply
-   * reloads it rather than trust a resident that may be gone.
-   */
+  /** Swaps the resident to `front`'s GGUF and grants it the first slot; a failure rejects only `front`. With a `victim`, that idle role's model is unloaded instead, and the victim is forgotten even on failure since the unload may have happened. */
   private async admitAfterSwap(
     role: Role,
     state: RoleState,

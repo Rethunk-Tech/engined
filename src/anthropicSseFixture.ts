@@ -1,10 +1,4 @@
-/**
- * One streamed Anthropic-wire reply, captured with `curl -N` from
- * OpenRouter's Anthropic gateway (`openrouter-anthropic`, `/api/v1/messages?beta=true`).
- * Real bytes, not invented: the keyless forwarder has to pass them through
- * unbuffered and unchanged. Each entry is one SSE event, blank-line terminator
- * included, so a fake upstream can hold back the rest after the first.
- */
+/** One streamed Anthropic-wire reply captured from OpenRouter's Anthropic gateway (`openrouter-anthropic`): real bytes, since the keyless forwarder must pass them through unbuffered and unchanged. Each entry is one SSE event with its blank-line terminator, so a fake upstream can hold back the rest. */
 export const ANTHROPIC_SSE_EVENTS: readonly string[] = [
   'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_bdrk_5jtdw3mnp2a73apobaabz3xjgfjanmjbdiyx2uewkyi5fbsxw3ga","type":"message","role":"assistant","container":null,"content":[],"model":"anthropic/claude-haiku-4.5","stop_reason":null,"stop_details":null,"stop_sequence":null,"usage":{"input_tokens":13,"output_tokens":1,"output_tokens_details":null,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"inference_geo":null,"server_tool_use":null,"service_tier":"standard","speed":"standard"},"provider":"Amazon Bedrock"}}\n\n',
   'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":"","citations":[]}}\n\n',

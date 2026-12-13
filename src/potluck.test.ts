@@ -84,9 +84,7 @@ headers = { "anthropic-version" = "2023-06-01" }
 })
 
 test('a spend save interrupted before its rename leaves the previous totals on disk', () => {
-  // The temp path is where an interrupted write leaves the torn bytes; making
-  // it undwritable is the same half-finished state, and the live file must
-  // still hold the totals that were actually persisted.
+  // The temp path is where an interrupted write leaves torn bytes; making it unwritable is that half-finished state, and the live file must keep the persisted totals.
   const dir = join(TEST_ROOT, 'torn-spend')
   mkdirSync(join(dir, 'donor-spend.json.tmp'), { recursive: true })
   const file = join(dir, 'donor-spend.json')
@@ -111,9 +109,7 @@ test('a costed call counts toward the cap at once and reaches disk on flush', ()
 })
 
 test('a spend file that does not parse neither lifts the ceiling nor gets overwritten', () => {
-  // A torn file is the one input that would turn the ceiling into zero spend:
-  // nothing proves this month's total, so a capped upstream is refused and the
-  // file is left alone for the operator to repair.
+  // A torn file would turn the ceiling into zero spend: nothing proves this month's total, so a capped upstream is refused and the file left for the operator.
   const dir = join(TEST_ROOT, 'corrupt-spend')
   mkdirSync(dir)
   const file = join(dir, 'donor-spend.json')

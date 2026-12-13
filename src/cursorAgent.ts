@@ -1,13 +1,8 @@
 /**
- * The `agent.v1.AgentService/Run` stream: one open h2 stream per turn, the
- * model on one side and cursor-agent's own tool executor on the other.
- *
- * This is a second listener rather than a route on the main door because the
- * RPC is bidirectional and needs HTTP/2, which the cleartext door does not
- * speak. It serves h2c with prior knowledge -- no ALPN, because a TLS
- * terminator in front is what negotiates protocols for real callers, and a
- * cleartext server that tried to serve both HTTP/1.1 and h2 on one port could
- * not tell them apart.
+ * The `agent.v1.AgentService/Run` stream: one open h2 stream per turn, the model on one side and
+ * cursor-agent's tool executor on the other. A second listener, not a door route: the RPC is
+ * bidirectional and needs HTTP/2, which the cleartext door does not speak. It serves h2c with
+ * prior knowledge (no ALPN: a cleartext server cannot tell HTTP/1.1 from h2 on one port).
  */
 
 import http2, { type ServerHttp2Stream } from 'node:http2'
@@ -54,26 +49,13 @@ const TURN_USAGE_INPUT = 1
 const TURN_USAGE_OUTPUT = 2
 const TURN_USAGE_CACHE_READ = 3
 
-/**
- * A local model can think for minutes on a long brief, and the client drops a
- * stream that goes quiet. Heartbeats hold it open without pretending to be
- * output.
- */
+/** A local model can think for minutes and the client drops a quiet stream; heartbeats hold it open without pretending to be output. */
 const HEARTBEAT_MS = 5000
 
-/**
- * One Connect frame per token delta floods the stream -- a 50k-token answer
- * is 50k frames -- and HTTP/2 flow control eventually drops the session.
- * Deltas are coalesced into this window instead, which the CLI renders the
- * same way at a fraction of the frames.
- */
+/** One frame per token delta floods the stream and HTTP/2 flow control eventually drops the session; deltas coalesce into this window. */
 const COALESCE_MS = 60
 
-/**
- * Stop a runaway model without cutting off real work: a multi-file build
- * legitimately runs dozens of rounds, and a turn that hits this ceiling
- * silently abandons whatever it had not yet committed.
- */
+/** Stops a runaway model without cutting off real work: a multi-file build runs dozens of rounds, and hitting the ceiling abandons uncommitted work. */
 const MAX_TOOL_ROUNDS = 150
 
 /** Rounds left when the model is told to wrap up, so it can still commit. */
@@ -82,12 +64,7 @@ const WRAP_UP_MARGIN = 8
 /** Consecutive completion failures before the turn gives up. */
 const MAX_COMPLETION_FAILURES = 2
 
-/**
- * Tool output goes into the history verbatim, so one `cat` of a large file
- * can push the next request past the route's context and the engine answers
- * 500 with nothing naming the cause. Truncating the middle keeps the head and
- * tail a model actually reasons over.
- */
+/** Tool output goes into the history verbatim, so one `cat` of a large file can push the next request past the route's context (the engine answers 500 naming no cause). Truncating the middle keeps the head and tail. */
 const MAX_TOOL_CHARS = 8000
 
 function clamp(text: string): string {
@@ -100,19 +77,11 @@ function clamp(text: string): string {
 }
 
 export interface AgentDeps {
-  /**
-   * Ask the local chat route for the next step, tools included. Text and
-   * reasoning arrive through the callbacks as the model produces them; the
-   * resolved reply carries the tool calls and the usage.
-   */
+  /** Asks the local chat route for the next step, tools included; text and reasoning arrive via callbacks, the reply carries tool calls and usage. */
   complete: (messages: ChatMessage[], on: StreamSink) => Promise<ChatReply>
   /** Extra `Host` names accepted, read per stream so a config reload applies. */
   allowedHosts?: () => readonly string[]
-  /**
-   * Bind failures (EADDRINUSE) are fatal: the door already exits 78, and a
-   * Cursor listener that printed and kept running would leave the daemon up
-   * with no Run stream.
-   */
+  /** Bind failures (EADDRINUSE) are fatal: a listener that printed and kept running would leave the daemon up with no Run stream. */
   onBindError?: (detail: string) => void
 }
 
@@ -141,22 +110,14 @@ export interface ChatReply {
   usage?: TurnUsage
 }
 
-/**
- * What the CLI reports as the turn's cost. It reads these off
- * `TurnEndedUpdate` and nowhere else -- an empty turn_ended is why a local
- * run shows no tokens at all.
- */
+/** The turn's cost as the CLI reports it, read from `TurnEndedUpdate` only; an empty turn_ended is why a local run shows no tokens. */
 interface TurnUsage {
   input: number
   output: number
   cacheRead: number
 }
 
-/**
- * Wrap one `InteractionUpdate`. The client's own constructors always set
- * `messageStartedAtMs`, so ours do too -- a frame without it is a frame the
- * CLI cannot place on its timeline.
- */
+/** Wraps one `InteractionUpdate`; it always sets `messageStartedAtMs` like the client's constructors, or the CLI cannot place the frame on its timeline. */
 function update(field: number, payload: Uint8Array): Uint8Array {
   return bytesField(
     INTERACTION_UPDATE,
@@ -188,11 +149,7 @@ function toolCallFrame(field: number, callId: string, call: Uint8Array): Uint8Ar
   )
 }
 
-/**
- * `PartialToolCallUpdate{1 call_id, 2 tool_call, 3 args_text_delta, 4 model_call_id}`:
- * the arguments as the model writes them, so a tool call renders while it is
- * still being composed instead of appearing whole at the end.
- */
+/** `PartialToolCallUpdate{1 call_id, 2 tool_call, 3 args_text_delta, 4 model_call_id}`: arguments as the model writes them, so a tool call renders while composed. */
 function partialToolCall(callId: string, argsDelta: string): Uint8Array {
   return update(
     PARTIAL_TOOL_CALL,
@@ -224,11 +181,7 @@ function turnEnded(usage: TurnUsage): Uint8Array {
   )
 }
 
-/**
- * The user's turn, three single-field wrappers deep inside the client's
- * conversation-action message. Walked rather than matched on bytes so a long
- * prompt, which changes every length prefix, reads the same as a short one.
- */
+/** The user's turn, three single-field wrappers deep in the conversation-action message; walked rather than matched on bytes since a long prompt changes every length prefix. */
 function userText(frame: Uint8Array): string | undefined {
   const action = fieldBytes(decode(frame), 1)
   if (action === undefined) {
@@ -241,11 +194,7 @@ function userText(frame: Uint8Array): string | undefined {
   return cursor === undefined ? undefined : fieldString(decode(cursor), 1)
 }
 
-/**
- * One turn. The model speaks, and whenever it calls a tool the request goes
- * to the CLI and the answer comes back on the same stream before the model is
- * asked again.
- */
+/** One turn: whenever the model calls a tool the request goes to the CLI and the answer returns on the same stream before the model is asked again. */
 interface Turn {
   deps: AgentDeps
   send: (frame: Uint8Array) => void
@@ -253,10 +202,7 @@ interface Turn {
   total: TurnUsage
 }
 
-/**
- * Collect deltas and emit them on a short timer, so a long answer costs tens
- * of frames rather than tens of thousands.
- */
+/** Collects deltas and emits them on a short timer: tens of frames, not tens of thousands. */
 function coalescer(emit: (text: string) => void): {
   push: (chunk: string) => void
   flush: () => void
@@ -303,8 +249,7 @@ async function runToolCalls(
       })
       continue
     }
-    // The CLI renders from ToolCall frames and executes from the exec
-    // message; sending only the latter runs the tool invisibly.
+    // The CLI renders from ToolCall frames and executes from the exec message; sending only the latter runs the tool invisibly.
     const rendered = toolCallMessage(name, args, call.id)
     if (rendered !== undefined) {
       send(envelope(toolCallFrame(TOOL_CALL_STARTED, call.id, rendered)))
@@ -372,8 +317,7 @@ async function runTurn(turn: Turn, prompt: string): Promise<void> {
         },
       })
     } catch (err) {
-      // One bad completion -- a timeout, a dropped engine -- should cost a
-      // round, not the turn's uncommitted work.
+      // One bad completion (a timeout, a dropped engine) should cost a round, not the turn's uncommitted work.
       clearInterval(beat)
       const detail = errMessage(err)
       if (failures >= MAX_COMPLETION_FAILURES) {
@@ -399,8 +343,7 @@ async function runTurn(turn: Turn, prompt: string): Promise<void> {
       total.output += reply.usage.output
       total.cacheRead += reply.usage.cacheRead
     }
-    // Only fall back to the whole answer when nothing streamed; otherwise
-    // the turn would print twice.
+    // Fall back to the whole answer only when nothing streamed, or the turn prints twice.
     if (!streamed && reply.text.length > 0) {
       send(envelope(textDelta(reply.text)))
     }
@@ -410,17 +353,11 @@ async function runTurn(turn: Turn, prompt: string): Promise<void> {
     history.push({ role: 'assistant', content: reply.text, tool_calls: reply.toolCalls })
     await runToolCalls(turn, round, reply.toolCalls, history)
   }
-  // Reaching the ceiling is a real outcome; saying nothing leaves the CLI
-  // showing a turn that simply stopped.
+  // Reaching the ceiling is a real outcome; silence leaves the CLI showing a turn that simply stopped.
   send(envelope(textDelta('engined: tool-call budget for this turn is exhausted.')))
 }
 
-/**
- * True when something already accepts connections on 127.0.0.1:port, where the
- * Cursor CLI dials. Windows binds without SO_EXCLUSIVEADDRUSE, so a wildcard
- * bind succeeds beside a loopback listener (and the reverse) instead of
- * failing EADDRINUSE, and the more specific socket then takes the traffic.
- */
+/** True when something already accepts connections on 127.0.0.1:port, where the CLI dials. Windows binds without SO_EXCLUSIVEADDRUSE, so a wildcard bind succeeds beside a loopback listener and the more specific socket takes the traffic. */
 export function loopbackHeld(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.connect({ host: '127.0.0.1', port })
@@ -439,16 +376,11 @@ export interface CursorAgentServer {
   listening: Promise<void>
 }
 
-/**
- * Serve the Run stream. The caller's `complete` owns how the route is dialled
- * and which tools it offers, so this module never has to know either.
- */
+/** Serves the Run stream; the caller's `complete` owns how the route is dialled and which tools it offers. */
 export function serveCursorAgent(port: number, deps: AgentDeps): CursorAgentServer {
   const server = http2.createServer()
   server.on('stream', async (stream: ServerHttp2Stream, headers) => {
-    // The same rule as main.ts's checkOrigin: a browser page that reached this
-    // port carries an Origin or a Sec-Fetch-Site other than `none`; the Cursor
-    // CLI sends neither.
+    // Same rule as main.ts's checkOrigin: a browser page carries an Origin or a Sec-Fetch-Site other than `none`; the Cursor CLI sends neither.
     const site = headers['sec-fetch-site']
     if (headers.origin !== undefined || (site !== undefined && site !== 'none')) {
       stream.respond({ ':status': STATUS_FORBIDDEN })

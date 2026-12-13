@@ -21,28 +21,11 @@ export interface RegistryOptions {
   comfyPollIntervalMs?: number
   /** Absent by default: an agentic-cli engine whose pin has never been proved stays `unavailable` until one is injected. */
   agenticProbeRunner?: AgenticProbeRunner
-  /**
-   * The door's own live launch nonces, which a round-trip probe's launch is
-   * registered in for as long as it runs. `createDoor` passes the set it
-   * checks requests against; a registry built without one still scopes the
-   * URL it hands a probe, but nothing is listening for that nonce, so a
-   * probe that calls back is refused as unknown.
-   */
+  /** The door's live launch nonces, in which a round-trip probe's launch is registered while it runs. A registry built without the set still scopes the probe's URL, but a probe calling back is refused as unknown. */
   launchNonces?: Set<string>
-  /**
-   * Overridable for tests: what `agenticStatus` treats as an agent's actual
-   * running version, checked against the proved one on every status poll.
-   * Defaults to `observeAgentVersion` (agentic.ts), which is a real
-   * subprocess call only for an agent that resolves its own binary (cursor)
-   * -- an npm-pinned agent (claude, opencode) never spawns anything here,
-   * since its `bunx` pin already IS the observed version.
-   */
+  /** Overridable for tests: an agent's actual running version, checked against the proved one on every status poll. Real subprocess only for an agent that resolves its own binary (cursor); an npm-pinned one's `bunx` pin is already the observed version. */
   observeAgentVersion?: (agent: string, configuredVersion: string) => Promise<ObservedVersion>
-  /**
-   * Defaults per-engine under the one writable state dir; tests always
-   * override this. Must be the same path the door hands `LlamaRouter` for a
-   * given engine id, since one writes the file the other mounts.
-   */
+  /** Defaults per-engine under the writable state dir; must be the path the door hands `LlamaRouter` for that engine id, since one writes the file the other mounts. Tests override. */
   presetHostPath?: string
   /** Provider catalog cache. Tests pass a pre-filled instance; production builds one in `createDoor`. */
   inventory?: Inventory

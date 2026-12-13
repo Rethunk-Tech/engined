@@ -1,10 +1,7 @@
 /** How an agent child's stdout and stderr are drained: stdout tee'd and trimmed to what the parser reads, stderr held only as a tail. */
 
 export const STDERR_TAIL_CHARS = 300
-// stderrTail only ever reads the final STDERR_TAIL_CHARS of what is captured
-// here, so keeping the whole run in memory -- a runaway agent's endless
-// retry log, say -- buys nothing but risk. Some slack over STDERR_TAIL_CHARS
-// covers whitespace that collapses away in stderrTail itself.
+// stderrTail reads only the final STDERR_TAIL_CHARS, so keeping a runaway agent's whole log buys only risk; slack covers whitespace that collapses in stderrTail.
 const STDERR_CAPTURE_SLACK_FACTOR = 4
 const STDERR_CAPTURE_CHARS = STDERR_TAIL_CHARS * STDERR_CAPTURE_SLACK_FACTOR
 

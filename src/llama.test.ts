@@ -117,9 +117,7 @@ async function warmUpAndCountLoads(
   return calls.filter((c) => c.path === LOAD_PATH).length
 }
 
-/** Wires `models` to a gated router, fires the first "a" chat, and waits
- * until it is in flight -- the shared opening every gated-lease test needs
- * before it can issue its own, distinguishing second request. */
+/** Wires `models` to a gated router, fires the first "a" chat and waits until it is in flight. */
 async function startGatedChat(
   e: EngineEntry,
   models: ResolvedRoute[],
@@ -230,8 +228,7 @@ describe('renderPresetIni', () => {
     const b = model({ id: 'b', filename: 'b.gguf', args: {} })
     const ini = renderPresetIni(e, [a, b])
     const sections = parseIniSections(ini)
-    // Structured, not substring: proves the exact key set each section
-    // carries, not merely that a wanted phrase appears somewhere in it.
+    // Structured, not substring: proves the exact key set each section carries.
     expect(sections.get('a')).toEqual({
       model: '/models/a.gguf',
       'spec-type': 'draft-mtp',
@@ -239,11 +236,7 @@ describe('renderPresetIni', () => {
     })
     expect(sections.get('b')).toEqual({ model: '/models/b.gguf' })
 
-    // Proves different *file content* only -- not that llama-server honours
-    // a per-model key rather than ignoring it. The run argv below is what
-    // connects that file to the child: `--models-preset` names the mounted
-    // path. Reading the child's real argv/`/slots` per flag needs a live
-    // container and belongs to a smoke test under test/local/.
+    // Proves different file content only, not that llama-server honours a per-model key; that needs a live container (test/local/).
     const spec = buildLlamaSpec(
       e,
       loadSpec(e, { enginesRoot: ENGINES_ROOT, bunx: BUNX }),
@@ -355,12 +348,7 @@ test('chat for model B while same-role model A is resident and idle: unload A, l
   await chatText(router, a, 'a')
   await chatText(router, b, 'b')
 
-  // Default fakeLlama mirrors the real b10354 handshake: a POST /models/load
-  // trigger, then a GET /v1/models poll for the "loaded" status -- the real
-  // ready signal, per the live probe -- before the swap proceeds. The list
-  // read that follows each chat is the provenance one, and it lands before
-  // the unload: taken under the same lease, so it cannot name B's model as
-  // what answered for A.
+  // Default fakeLlama mirrors the real handshake: POST /models/load, then a GET /v1/models poll for "loaded". The provenance list read lands before the unload, under the same lease.
   const paths = calls.map((c) => c.path)
   expect(paths).toEqual([
     LOAD_PATH,
@@ -382,8 +370,7 @@ test('the resident model reported for a hop is the one that served it, not a lat
 
   const first = await router.proxy(a, CHAT_PATH, chatInit('a'))
   await first.response.text()
-  // Swaps the role onto B. The hop above already carries its own answer, so
-  // this cannot retroactively change what it reported holding.
+  // Swaps the role onto B; the hop above already carries its own answer.
   await chatText(router, b, 'b')
 
   expect(first.modelResident).toBe('a')
@@ -474,9 +461,7 @@ test('a queued waiter whose caller aborts is dropped before the swap it would ha
 
   const controller = new AbortController()
   const res2 = router.proxy(b, CHAT_PATH, chatInit('b', { signal: controller.signal }))
-  // Let the pump run as far as it can while A's lease is still held, exactly
-  // as the mid-lease test above does, so B is genuinely queued (not merely
-  // still inside ensureStarted) before it aborts.
+  // Let the pump run as far as it can while A's lease is held, so B is genuinely queued before it aborts.
   await drainMicrotasks()
 
   controller.abort()
@@ -550,8 +535,7 @@ test("the role's lease is free after a failed load: a later request for the role
       lastLoad = call.body?.model
       return // default {success:true} answers the trigger
     }
-    // "a" never reports loaded; "b" falls through to the default fake's
-    // immediate "loaded" so the later request can prove the role recovered.
+    // "a" never reports loaded; "b" falls through to the default fake's "loaded" to prove the role recovered.
     return call.path === MODELS_LIST_PATH && lastLoad === 'a'
       ? modelsList([{ id: 'a', status: 'loading' }])
       : undefined
@@ -608,15 +592,9 @@ function routerModeLoadResponse(knownAtRun: Set<string>, requested: string | und
 }
 
 /**
- * A router-mode double that only "knows" the model ids present in the
- * preset file at the moment `docker run` fires -- matching the real b10354
- * behaviour, proven live against the actual container: rewriting the
- * mounted preset in place (confirmed visible inside the container
- * immediately -- a bind mount is the same inode) changed nothing. Even
- * reloading an ALREADY-resident id after the rewrite still launched with
- * the pre-rewrite args, and an id added only by the rewrite 404'd "File Not
- * Found" forever. `--models-preset` is parsed exactly once, at process
- * start.
+ * A router-mode double that only knows the model ids in the preset file at the moment
+ * `docker run` fires: the real router parses `--models-preset` once, at process start, so a
+ * rewritten file changes nothing and a new id 404s "File Not Found".
  */
 function fakeReloadableLlama(presetHostPath: string): {
   exec: Exec
@@ -697,35 +675,21 @@ test('a model added by config reload becomes genuinely servable, not just listed
   const { exec, client } = fakeReloadableLlama(presetHostPath)
   const lifecycle = new DockerLifecycle(exec, fakeProbe)
 
-  // Router 1: only "a" configured -- the pre-reload state. Drives the
-  // container to "running" the way a real first request would.
+  // Router 1: only "a" configured, driven to "running" by a first request.
   const router1 = new LlamaRouter(e, [a], lifecycle, { ...baseOpts(client), presetHostPath })
   expect(await text(chatHop(router1, a, 'a'))).toContain('"model":"a"')
 
-  // Router 2: what `main.ts`'s reload produces -- a NEW router over the SAME
-  // still-running container, with "b" newly added. The stale-router swap
-  // only ever hands off once router1's leases have drained to zero, which
-  // is already true here (its one request finished above), so this mirrors
-  // the real handoff, not a shortcut past it.
+  // Router 2: what `main.ts`'s reload produces, a new router over the same running container; the handoff happens once router1's leases drained, as here.
   const router2 = new LlamaRouter(e, [a, b], lifecycle, { ...baseOpts(client), presetHostPath })
   const { response: res } = await router2.proxy(b, CHAT_PATH, chatInit('b'))
   expect(res.status).toBe(200)
 })
 
-// Concurrent chat + vision decode needs a registered vision [[model]] against
-// a real GGUF, which does not exist in this repo. Do not alias a chat model
-// onto the vision role to make this runnable -- see the acceptance
-// criteria for this engine; the criterion is skipped, not faked.
+// Concurrent chat + vision decode needs a registered vision [[model]] against a real GGUF, which this repo lacks. Do not alias a chat model onto the vision role; the criterion is skipped, not faked.
 
-/**
- * The container dies from outside engined. Nothing else asks docker about an
- * `openai-http` engine between starts, so without reconciling on the failure
- * the router proxies to a dead port until the process restarts.
- */
+/** The container dies from outside engined; the router must reconcile on the failure rather than proxy to a dead port. */
 test('a request that cannot connect reconciles a dead container, restarts it and retries once', async () => {
-  // Only the proxied completion fails, and only the first time: the load and
-  // /v1/models polling the lease itself does must still succeed, or the
-  // failure under test is never reached.
+  // Only the first proxied completion fails; the lease's own load and /v1/models polling must succeed or the failure is never reached.
   const { client, count } = failFirstOn(CHAT_PATH)
   const res = await proxyGone(client)
 
@@ -733,14 +697,7 @@ test('a request that cannot connect reconciles a dead container, restarts it and
   expect(count()).toBe(2)
 })
 
-/**
- * The same death, seen one call earlier. A lease loads its GGUF before any
- * completion is proxied, so a container removed while the map still believes
- * it running fails at `/models/load` and never reaches the proxy. Loading
- * against a captured base URL instead of the reconciling one left that path
- * unable to recover: every later request failed in about a millisecond, for
- * the life of the process.
- */
+/** The same death seen one call earlier: it fails at `/models/load` and must recover through the reconciling base URL, not a captured one. */
 test('a load that cannot connect reconciles a dead container, restarts it and retries once', async () => {
   const { client, count } = failFirstOn(LOAD_PATH)
   const res = await proxyGone(client)
@@ -780,13 +737,9 @@ test('a request that cannot connect while the container is genuinely up rethrows
 })
 
 /**
- * Interleaving: a request holding the chat role's lease loses its connection,
- * so `fetchUpstreamOnce` reconciles a dead container and restarts it -- with
- * that lease still held and its retry still to come. A second request for the
- * same role arrives while the retry is in flight. The restart may forget what
- * the child had resident; it must not forget the requests this door still has
- * running against it, or four in-flight requests plus four newly admitted ride
- * four llama.cpp slots.
+ * A request holding the chat role's lease loses its connection, so `fetchUpstreamOnce` restarts
+ * the container with that lease still held. A second request for the role arrives mid-retry.
+ * The restart may forget what the child held, but not the requests still running against it.
  */
 test('a container restarted under a live lease still counts that lease: the next request waits rather than riding the same slots', async () => {
   const e = engine()
@@ -836,12 +789,7 @@ test('a container restarted under a live lease still counts that lease: the next
   expect(router.contention()).toEqual([])
 })
 
-/**
- * The desync this heals is not hypothetical: unloading ornith straight at the
- * router (`POST /models/unload`) left engined still believing it resident, so
- * the very next proxied request came back 400 "model is not loaded" in ~12ms
- * and the role never reloaded on its own. Reproduced live against b10637.
- */
+/** Unloading a model straight at the router left engined believing it resident; the next request came back 400 "model is not loaded" and the role never reloaded. */
 test("a model unloaded behind the router's back reloads once, instead of 400ing forever", async () => {
   const e = engine()
   const a = model({ id: 'a', filename: 'a.gguf' })
@@ -871,21 +819,15 @@ test("a model unloaded behind the router's back reloads once, instead of 400ing 
 })
 
 /**
- * The narrower half of the same desync, captured live: a request that reaches
- * the router inside the window where an unload has begun but not finished is
- * proxied to the dying child, and the router answers 500 with the plain-text
- * body "proxy error: Could not establish connection" -- 11ms after the unload
- * in the observed run. The trap is that the router still advertises the model
- * as loaded through that window, so reloading immediately is a no-op and the
- * retry lands on the same corpse.
+ * The narrower half: a request arriving while an unload has begun but not finished is proxied
+ * to the dying child (500 "proxy error"). The router still advertises the model loaded then,
+ * so an immediate reload is a no-op and the retry lands on the same corpse.
  */
 test('a child stopped mid-flight is waited out and reloaded, not surfaced as a 500', async () => {
   const e = engine()
   const a = model({ id: 'a', filename: 'a.gguf' })
   const lifecycle = new DockerLifecycle(fakeExec(), fakeProbe)
-  // An annotated holder rather than a bare `let`: read from the closure
-  // below, a boolean is narrowed to `false` where that closure is written and
-  // the flips further down never widen it back.
+  // An annotated holder rather than a bare `let`: a boolean read from the closure is narrowed to `false` and later flips never widen it.
   const child: { gone: boolean } = { gone: false }
   let staleAdvertisements = 2
   let served500s = 0
@@ -950,10 +892,7 @@ test('6 concurrent same-model requests against a parallel=2 role: active caps at
   await waitFor(() => inGate() === 2)
   const rest = [send(), send(), send(), send()]
 
-  // The other 4 must sit queued behind the cap, never reaching the gated
-  // upstream call -- this is the acceptance test's own shape: 6 fired,
-  // /engined/v1/engines' roles[] (backed by contention()) shows active
-  // capped at the role's parallel and the remainder waiting.
+  // The other 4 sit queued behind the cap and never reach the gated upstream call.
   await drainMicrotasks()
   expect(inGate()).toBe(2)
   expect(router.contention()).toEqual([{ role: 'chat', active: 2, waiting: 4, model: 'a' }])
@@ -966,10 +905,7 @@ test('6 concurrent same-model requests against a parallel=2 role: active caps at
   expect(router.contention()).toEqual([])
 })
 
-// `-1` and an unset key are the same instruction to llama.cpp -- take the
-// auto slot count -- so the door admits against that count instead of
-// without limit. A config buying the same cap by stating a positive
-// `parallel` would pay for it by splitting the child's unified KV pool.
+// `-1` and unset both mean llama.cpp's auto slot count, so the door admits against it; stating a positive `parallel` would split the child's unified KV pool.
 for (const [label, args] of [
   ["parallel = -1 (llama.cpp's own auto)", { parallel: -1 }],
   ['a route that never states parallel', {}],
@@ -998,11 +934,8 @@ test('a role nothing has touched is absent from contention rather than reported 
 })
 
 /**
- * Interleaving: "a" is resident and idle, so no lease is held and the queue is
- * empty. A request for "b" is shifted off the queue and parked inside
- * `swapResident`, which has already unloaded "a" -- but `activeModelId` still
- * reads "a", and the queue it emptied is still empty. A fresh request for "a"
- * then arrives and finds the same-GGUF bypass exactly true.
+ * "a" is resident and idle; a request for "b" is parked inside `swapResident` after unloading
+ * "a" while `activeModelId` still reads "a". A fresh request for "a" must not take the same-GGUF bypass.
  */
 test('a request for the resident model arriving while that GGUF is mid-unload queues instead of being admitted onto it', async () => {
   const { a, b, calls, release, started, router } = gatedUnloadPair()
@@ -1033,18 +966,11 @@ test('a request for the resident model arriving while that GGUF is mid-unload qu
   ])
 })
 
-/**
- * The same interleaving through `rewarmPinned`, which the pump reaches with an
- * empty queue rather than a waiter: "b" served and released, so the re-warm to
- * pinned "a" unloads "b" and parks -- `activeModelId` still "b", queue empty.
- * A request for "b" then arrives onto a GGUF the re-warm has already taken.
- */
+/** The same interleaving through `rewarmPinned`, reached with an empty queue: a request for "b" arrives onto a GGUF the re-warm already took. */
 test('a request for the resident model arriving while a keep_resident re-warm unloads it queues instead of being admitted onto it', async () => {
   const { b, calls, release, started, router } = gatedUnloadPair({ keep_resident: true })
 
-  // Nothing is resident yet, so serving "b" loads it without an unload; the
-  // release that follows is what starts the re-warm, and its unload is the
-  // first this client ever sees.
+  // Nothing is resident, so serving "b" loads without an unload; the release starts the re-warm, whose unload is the first this client sees.
   await chatText(router, b, 'b')
   await started
 
@@ -1096,8 +1022,7 @@ test('a keep_resident model is reloaded once its role drains', async () => {
   // b wins the swap -- keep_resident never blocks another model's request.
   await chatText(router, b, 'b')
 
-  // The re-warm is deliberately not awaited by the release that triggers it --
-  // a request must not wait for the next one's head start -- so poll for it.
+  // The re-warm is not awaited by the release that triggers it, so poll for it.
   await waitFor(() => router.residentModel('chat') === 'a')
 
   const loaded = calls.filter((c) => c.path === LOAD_PATH).map((c) => c.body?.model)
@@ -1261,13 +1186,7 @@ test('a stream still open across a restart keeps a lease on the new container', 
 })
 
 describe('cache-aware slot placement', () => {
-  /**
-   * A real, tiny GGUF vocab ("a" and "b" each their own token, no merges) so
-   * `classifyPrompt` tokenizes for real instead of falling back to chars/3 --
-   * a repeated-character prompt's token count is then exactly its length,
-   * and two prompts sharing a prefix share a fingerprint. `ceil(parallel/2)`
-   * reserves slot ids `[0, longCount)` LONG and the rest SHORT.
-   */
+  /** A tiny real GGUF vocab so `classifyPrompt` tokenizes for real; `ceil(parallel/2)` reserves slot ids `[0, longCount)` LONG and the rest SHORT. */
   function slotEngineAndRoute(
     parallel: number,
     thresholdTokens = 4,
@@ -1311,9 +1230,7 @@ describe('cache-aware slot placement', () => {
   })
 
   test('a repeated long prompt returns to the slot holding its matching prefix, not a virgin slot', async () => {
-    // parallel = 4 -> two long slots (0, 1), so a plain LRU pick would send
-    // the second identical prompt to slot 1 (never yet used) instead of back
-    // to slot 0 -- only the fingerprint match explains landing on 0 twice.
+    // parallel = 4 gives two long slots (0, 1); only a fingerprint match explains landing on 0 twice, where plain LRU would pick 1.
     const { e, r } = slotEngineAndRoute(4)
     const { calls, router } = routerFor(e, [r])
     await text(router.proxy(r, CHAT_PATH, { method: 'POST', body: chatBody('aaaa') }))
@@ -1363,9 +1280,7 @@ describe('cache-aware slot placement', () => {
       started = res
     })
     let firstChatSeen = false
-    // The first chat call hangs until the caller aborts it; every later call
-    // (including this same request's own load/poll plumbing) answers
-    // normally through the shared `fakeLlama()` double.
+    // The first chat call hangs until aborted; later calls (including load/poll plumbing) answer normally.
     const client: HttpClient = (input, init) => {
       const url = new URL(String(input))
       if (url.pathname === CHAT_PATH && !firstChatSeen) {

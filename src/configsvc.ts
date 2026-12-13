@@ -56,12 +56,7 @@ export interface StartedConfigsvc {
   stop: () => void
 }
 
-/**
- * A page on another origin, or a request addressed to a name that is not this
- * listener's, is refused. The listener is loopback, so the Host is a loopback
- * name at its port, or the bridge's own authority, which then must come with
- * an https Origin of that name. A matching Origin of this listener is allowed.
- */
+/** A page on another origin, or a request to a name that is not this listener's, is refused. The listener is loopback, so Host is a loopback name at its port, or the bridge's authority, which must come with an https Origin of that name. */
 function refuseForeign(
   req: Request,
   port: number,
@@ -96,12 +91,7 @@ function withHeaders(res: Response): Response {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
-/**
- * HTMLBundle only works as a route, which skips fetch (and Origin/XFO), so it is
- * served on a socket nothing else dials and GET / plus the hashed assets are
- * pulled through `get`. Windows has no reliable unix-socket server in Bun: an
- * ephemeral loopback port stands in there.
- */
+/** HTMLBundle works only as a route, which skips fetch (and Origin/XFO), so it is served on a socket nothing else dials and GET / plus the hashed assets are pulled through `get`. Windows has no reliable unix-socket server in Bun, so an ephemeral loopback port stands in. */
 function startUiServer(): { get: (pathname: string) => Promise<Response>; stop: () => void } {
   const sock =
     process.platform === 'win32'
@@ -221,8 +211,7 @@ export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): Sta
     idleTimeout: 0,
     // Development mode bundles on every request and injects Bun's hot-reload client; a release serves a fixed bundle.
     development: false,
-    // Bun 1.4 binds a second process to the same port when development is false unless this is spelled out,
-    // so a second config UI would share the port, and the token, with the first instead of failing.
+    // Bun 1.4 binds a second process to the same port when development is false unless this is spelled out, so a second config UI would share the port and token.
     reusePort: false,
     async fetch(req, srv) {
       try {

@@ -1,9 +1,4 @@
-/**
- * The primitives every table's parser is written against: the shapes a TOML
- * value must have, the key sets each table admits, and the refusal a wrong one
- * earns. Fatal at parse, because a daemon serving a config it cannot fully
- * trust is worse than one that refuses to start.
- */
+/** The primitives every table's parser uses: required value shapes, key sets per table, and the refusal a wrong one earns. Fatal at parse: a daemon serving a config it cannot fully trust is worse than one that refuses to start. */
 
 import { join } from 'node:path'
 import { argProblem } from './argRules.ts'
@@ -12,15 +7,7 @@ import { dataHome, expandTilde } from './paths.ts'
 import { isRecord } from './records.ts'
 import type { ModelCapabilities } from './types.ts'
 
-/**
- * `~/.local/share/` in a config path means "wherever engined's own data
- * lives" -- `dataHome()`, the base an `install.sh` install sits under -- not
- * literally the caller's home directory. Routing that one prefix through
- * `dataHome()` is what keeps a configured `models_dir` under the data home even
- * when `XDG_DATA_HOME` overrides where it lives; a bare `expandTilde` never
- * consults it and drifts to `$HOME/.local/share` regardless. Any other tilde
- * path is a literal home-directory reference and expands as one.
- */
+/** `~/.local/share/` in a config path means engined's data home (`dataHome()`), not the caller's home: it keeps `models_dir` under the data home when `XDG_DATA_HOME` overrides it, which a bare `expandTilde` would miss. Any other tilde path is a literal home reference. */
 const XDG_DATA_TILDE_PREFIX = '~/.local/share/'
 export function expandConfigPath(p: string): string {
   return p.startsWith(XDG_DATA_TILDE_PREFIX)
@@ -81,10 +68,7 @@ export function optionalPositive(v: unknown, label: string, file: string): numbe
   return n
 }
 
-/**
- * A duration that will be multiplied by 1000 and handed to `setTimeout`.
- * Values above `MAX_SETTIMEOUT_SECONDS` overflow that API and become 1 ms.
- */
+/** A duration multiplied by 1000 for `setTimeout`; above `MAX_SETTIMEOUT_SECONDS` it overflows and becomes 1 ms. */
 export function optionalTimeoutSeconds(
   v: unknown,
   label: string,
@@ -141,12 +125,7 @@ export function parseDisable(
   return optional(raw.disable, 'boolean', `${label} "disable"`, file) === true ? true : undefined
 }
 
-/**
- * Values must be scalar because every consumer renders them with `String(v)` --
- * `argvFromArgs` onto a command line, `iniLines` into the llama preset. A
- * nested table parses as valid TOML and would reach the engine as the literal
- * "[object Object]", so it is refused here rather than shipped silently.
- */
+/** Values must be scalar because consumers render them with `String(v)` (`argvFromArgs`, `iniLines`); a nested table would reach the engine as "[object Object]". */
 
 export function asArgs(v: unknown, site: string, file: string): Record<string, unknown> {
   if (v === undefined) {
@@ -190,13 +169,7 @@ export function asEnv(v: unknown, site: string, file: string): Record<string, st
   return out
 }
 
-/**
- * Every closed table is checked the same way, config and spec alike: a key
- * engined does not read is a typo, and dropping it silently defers the failure
- * to whatever the missing value was load-bearing for -- a misspelt
- * `images_workflow` surfaces as the door refusing an image request against an
- * engine that looks configured for one.
- */
+/** Every closed table is checked alike, config and spec: an unread key is a typo, and dropping it defers the failure (a misspelt `images_workflow` surfaces as a refused image request on an apparently configured engine). */
 export function assertKnownKeys(
   raw: Record<string, unknown>,
   site: string,

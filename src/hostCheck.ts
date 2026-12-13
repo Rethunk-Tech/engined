@@ -18,9 +18,7 @@ function bareHost(authority: string): string {
     return authority.replace(PORT_SUFFIX_RE, '').toLowerCase().replace(TRAILING_DOT_RE, '')
   }
   const close = authority.indexOf(']')
-  // `Host: [::1` has no close bracket. `slice(1, -1)` would then hand back
-  // `::`, which `isIP` accepts as a valid literal -- a malformed authority
-  // must not become one.
+  // `Host: [::1` has no close bracket; `slice(1, -1)` would give `::`, which `isIP` accepts, so a malformed authority must not become a literal.
   if (close === -1) {
     return ''
   }
@@ -69,15 +67,7 @@ function refreshTailnet(probe: TailnetProbe): Promise<string | undefined> {
   return inflight
 }
 
-/**
- * The tailnet MagicDNS name, when `tailscale` answers with one.
- *
- * The unit can boot before `tailscale` is up, so a probe that found nothing is
- * not the machine's final set of names. The cache is time-bounded rather than
- * final: past the cooldown the cached answer is still returned at once while
- * one background probe refreshes it, so a hostile `Host` costs one probe per
- * cooldown and no request waits on `tailscale` after the first.
- */
+/** The tailnet MagicDNS name when `tailscale` answers. The unit can boot before tailscale is up, so the cache is time-bounded: past the cooldown the cached answer returns at once while one background probe refreshes it, so a hostile `Host` costs one probe per cooldown. */
 function tailnetName(probe: TailnetProbe): string | undefined | Promise<string | undefined> {
   if (tailnet === undefined) {
     return refreshTailnet(probe)

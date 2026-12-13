@@ -50,11 +50,7 @@ function artifactFiles(artifacts: unknown, routeFile: boolean): string[] {
 const homed = (dir: string, modelsHome?: string): string =>
   modelsHome === undefined ? dir : join(modelsHome, basename(dir))
 
-/**
- * `modelsHome` replaces where `models_path` is read from, never the tilde
- * `models_dir` the config writes; a test points it at a scratch dir so the
- * operator's real downloads are not walked.
- */
+/** `modelsHome` replaces where `models_path` is read from, never the tilde `models_dir` the config writes; tests point it at a scratch dir. */
 export function shippedEngines(enginesRoot: string, modelsHome?: string): ShippedEngine[] {
   let ids: string[]
   try {

@@ -1,20 +1,13 @@
 /**
- * Per-container resource accounting, read from inside the container.
+ * Per-container resource accounting, read from inside the container. Attribution comes from the
+ * PID namespace: `/proc` in a container lists only its own processes, so a `docker exec` reading
+ * `/proc/<pid>/fdinfo` is already scoped to one engine.
  *
- * Attribution comes from the PID namespace rather than from matching host
- * PIDs back to containers: `/proc` inside a container lists only that
- * container's own processes, so a `docker exec` reading `/proc/<pid>/fdinfo`
- * there is already scoped to one engine with nothing to correlate.
+ * The exec is required: container processes run as root and `fdinfo` is readable only by the
+ * owning UID, so engined (a `systemd --user` unit) reading the host's `/proc` would skip every
+ * engine and see only desktop apps while the kernel's amdgpu counters report the engines' memory.
  *
- * The exec is not a stylistic choice. A container's processes run as root, and
- * `/proc/<pid>/fdinfo` is readable only by the owning UID -- engined is a
- * `systemd --user` unit, so reading the host's `/proc` would silently skip
- * every engine, and the host-side read would see only desktop applications
- * while the kernel's amdgpu counters report the engines' graphics memory.
- * Going through the containers reconciles with the kernel.
- *
- * Parsing is pure and takes strings, same contract as docker.ts -- the shell
- * snippet below is the only thing that needs a container.
+ * Parsing is pure and takes strings (as docker.ts); only the shell snippet needs a container.
  */
 
 import { KIBIBYTE } from './records.ts'
@@ -26,38 +19,21 @@ const DIGITS = /^\d+$/
 
 export interface EngineResources {
   /**
-   * The container's cgroup memory, in bytes. Null when the cgroup file is
-   * unreadable.
-   *
-   * Not a substitute for `graphics_bytes` and not comparable to it: a loaded
-   * model lands in GTT, which the cgroup does not account for, so a consumer
-   * showing only this number understates a busy engine by more than an order
-   * of magnitude.
-   *
-   * It also counts reclaimable page cache, so it spikes after a release and
-   * settles on its own: comfy read 8.30 GiB loaded, 33.74 GiB in the seconds
-   * after `/release`, then 8.18 GiB once reclaim caught up -- of which
-   * 6.67 GiB was cached safetensors, not anything the engine needs held. Read
-   * it as a live figure, never as "how much RAM this engine requires".
+   * The container's cgroup memory, in bytes; null when unreadable. Not comparable to
+   * `graphics_bytes`: a loaded model lands in GTT, which the cgroup does not account for. It also
+   * counts reclaimable page cache, so it spikes after a release and settles on its own; read it
+   * as a live figure, never as how much RAM the engine requires.
    */
   memory_bytes: number | null
   /**
-   * Graphics memory this container's processes hold, in bytes, or null when
-   * the container has no DRM device to account for at all.
-   *
-   * VRAM **and** GTT, summed. On an APU both come out of the same physical
-   * pool -- the BIOS carve-out is what gets called VRAM and GTT is the rest --
-   * so neither number alone describes the footprint: VRAM alone is a
-   * small fraction of what is actually held.
+   * Graphics memory this container's processes hold, in bytes, or null with no DRM device. VRAM
+   * **and** GTT, summed: on an APU both come from one physical pool (the BIOS carve-out is called
+   * VRAM), so neither alone describes the footprint.
    */
   graphics_bytes: number | null
 }
 
-/**
- * One shell command, because a status read should cost one `docker exec` and
- * not four. First line is the cgroup byte count, second says whether a DRM
- * device is present at all, and the rest is raw fdinfo for the parser below.
- */
+/** One shell command so a status read costs one `docker exec`: first line the cgroup byte count, second whether a DRM device exists, the rest raw fdinfo. */
 export const RESOURCE_PROBE_SH =
   'cat /sys/fs/cgroup/memory.current 2>/dev/null || echo -; ' +
   'if [ -d /dev/dri ]; then echo dri; else echo no-dri; fi; ' +
@@ -102,12 +78,7 @@ function foldLine(perFile: Map<string, FdEntry>, line: string): void {
   perFile.set(file, entry)
 }
 
-/**
- * Sums per DRM client, never per fd. One client appears once per open fd --
- * a single process can hold dozens -- and every copy repeats that client's
- * whole total, so adding fds up overcounts several-fold. Taking the largest observation per
- * `drm-client-id` reproduces the real figure.
- */
+/** Sums per DRM client, never per fd: a client appears once per open fd and each copy repeats its whole total, so the largest observation per `drm-client-id` is the real figure. */
 export function parseGraphicsBytes(fdinfo: string): number {
   const perFile = new Map<string, FdEntry>()
   for (const line of fdinfo.split('\n')) {
@@ -116,8 +87,7 @@ export function parseGraphicsBytes(fdinfo: string): number {
 
   const perClient = new Map<string, { vram: number; gtt: number }>()
   for (const [file, entry] of perFile) {
-    // An fd with no client id belongs to no client that can be deduplicated
-    // against, so it keys on its own path and is counted once.
+    // An fd with no client id cannot be deduplicated, so it keys on its own path and counts once.
     const key = entry.client ?? file
     const held = perClient.get(key)
     perClient.set(key, {

@@ -16,32 +16,20 @@ import type { Config } from './types.ts'
 const TEST_ROOT = makeTestRoot('engined-example-')
 
 /**
- * config.example.toml is the only committed, always-parsing reference for
- * how to configure this daemon -- this file is the only copy that is
- * pruning, not a promise it still parses. The real GGUFs it names are tens
- * of gigabytes each and live only on the box that downloaded them, so this
- * swaps llama's models_dir for a temp dir carrying empty placeholders
- * at the same relative paths (same pattern as config.test.ts's
- * `tempModelsDir`), rather than requiring a fresh clone to have real
- * weights on disk just to run the suite.
+ * config.example.toml is the only committed, always-parsing reference for configuring the
+ * daemon; this test keeps it parsing. Its real GGUFs are tens of gigabytes, so llama's
+ * models_dir is swapped for a temp dir of empty placeholders at the same relative paths
+ * (as config.test.ts's `tempModelsDir`), so a fresh clone needs no weights.
  */
 const LLAMA_MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/llm"/
 
-/**
- * EVERY engine's model tree, not llama's alone. Patching only llama left
- * whisper's routes validated against whatever weights the machine running the
- * suite happened to have downloaded -- green on this box, and a failure
- * naming a missing .bin on a fresh clone.
- */
+/** EVERY engine's model tree, not llama's alone: patching only llama left whisper's routes validated against whatever weights the machine had downloaded. */
 const MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/[a-z]+"/g
 const WIRE_MISMATCH_RE = /wire "anthropic".*speaks "openai"/
 /** The tilde form the committed file must keep saying, since that is what an operator copies. */
 const WHISPER_MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/whisper"/
 
-// Already alphabetised, so the assertion below can sort actual output the
-// same way without needing a matching compare function here too.
-// A disabled engine keeps its entry -- that is what lets GET /engined/v1/engines
-// report it as off -- so the list here is every engine the file declares.
+// Already alphabetised so the assertion can sort actual output the same way. A disabled engine keeps its entry (GET /engined/v1/engines reports it as off), so this is every declared engine.
 const EXPECTED_ENGINE_IDS = [
   'chatterbox-en',
   'chatterbox-multi',
@@ -58,22 +46,12 @@ const EXPECTED_ENGINE_IDS = [
   'whisper',
 ]
 
-// The example ships every off-box engine disabled, and a disabled engine's
-// routes are dropped: nothing here can be dispatched to.
+// Every off-box engine ships disabled and its routes are dropped: nothing here can be dispatched to.
 const EXPECTED_DISABLED_IDS = ['claude', 'cursor', 'elevenlabs', 'openai']
 
-// The example declares no [[model]] capability rows -- every model id below
-// comes from a route naming one, disabled or not. Every id here is the
-// address segment ("model"), never "wire_model" -- this list answers what a
-// caller dials, not what reaches an upstream.
-// "sonnet-5" appears twice: the ambient claude route and the claude route
-// onto openrouter-anthropic. The openrouter engine's own openai-wire alias
-// addresses a different model ("north-mini-code:free") than either, and the
-// catalog wildcard is the "*" row.
-// "ornith" appears twice for a different reason: the llama route that serves
-// it, and the opencode route that names the brain it thinks with. Those are
-// distinct addresses (`@/llama/ornith`, `@/opencode/ornith`) on distinct
-// engines, so neither shadows the other.
+// No [[model]] capability rows: every id comes from a route naming one, as the address segment ("model"), never "wire_model".
+// "sonnet-5" appears twice (the ambient claude route and the one onto openrouter-anthropic); the catalog wildcard is the "*" row.
+// "ornith" appears twice (the llama route and the opencode route naming its brain) at distinct addresses on distinct engines.
 const EXPECTED_ROUTE_MODEL_IDS = [
   '*',
   'composer-2.5',
@@ -97,14 +75,10 @@ const EXPECTED_ROUTE_MODEL_IDS = [
 ]
 
 /**
- * Empty placeholders at the same relative paths the example config's GGUFs
- * name, under a fresh scratch dir. Read out of the file itself rather than
- * listed here: a hand-kept list fails the whole suite the day a route is
- * added, naming a missing weight file instead of the list that fell behind.
- *
- * Deliberately matches commented-out `filename` lines too. An extra empty
- * placeholder no route names costs nothing, and the alternative is this
- * regex having to know TOML comment syntax to save nothing.
+ * Empty placeholders at the relative paths the example's GGUFs name, read out of the file
+ * itself (a hand-kept list fails the suite the day a route is added). Deliberately matches
+ * commented-out `filename` lines too: an extra placeholder costs nothing, and avoiding it
+ * would need TOML comment parsing.
  */
 const FILENAME_RE = /filename\s*=\s*"([^"]+)"/g
 
@@ -205,9 +179,7 @@ test('config.example.toml parses through the real loadConfig()', () => {
   expect(raw).toMatch(LLAMA_MODELS_DIR_RE)
 
   expect(sortedIds(config.engines, (e) => e.id)).toEqual(EXPECTED_ENGINE_IDS)
-  // Capabilities are consumed off the route -- the shape `/openai/v1/models`
-  // reports -- never off a [[model]] row. The one row here is folded into both
-  // routes naming it; the rest declare their own on the route.
+  // Capabilities are read off the route (what `/openai/v1/models` reports), never a [[model]] row; the one row is folded into both routes naming it.
   expect(
     sortedIds(
       config.routes.filter((r) => r.input !== undefined),
@@ -224,31 +196,20 @@ test('config.example.toml parses through the real loadConfig()', () => {
   ).toEqual(EXPECTED_DISABLED_IDS)
 
   expect(config.chains['chain-private']).toEqual(['@/llama/ornith'])
-  // Written with three remote/agentic hops after the local one; claude and
-  // openai are both disabled, so what survives parse is the local hop alone.
+  // Three remote/agentic hops follow the local one; claude and openai are disabled, so only the local hop survives parse.
   expect(config.chains['chain-public']).toEqual(['@/llama/ornith'])
 
-  // whisper's spec needs models_dir on the wire (its bind mount and
-  // artifact-fetch commands both use it) -- the exact gap the operator's
-  // real installed config was found missing before this file existed.
+  // whisper's spec needs models_dir on the wire (its bind mount and artifact-fetch commands use it).
   const whisper = config.engines.find((e) => e.id === 'whisper')
   expect(whisper?.models_dir).toBe(modelsDir)
-  // The tilde form is what the committed file must keep saying, since that is
-  // what an operator copies; that `~/.local/share/` then resolves through the
-  // XDG_DATA_HOME-aware dataHome() rather than a bare $HOME expansion is
-  // proven against this exact path in config.test.ts, not here -- this load
-  // has patched the line away.
+  // The committed file must keep the tilde form operators copy; its XDG_DATA_HOME-aware resolution is proven in config.test.ts, not here (this load patches the line away).
   expect(raw).toMatch(WHISPER_MODELS_DIR_RE)
   expect(config.routes.find((r) => r.engine === 'llama' && r.model === 'embed')?.log).toBe(
     'summary',
   )
 })
 
-// The [[model]] row's capabilities reach the route naming it, and inserting
-// that [[model]] row ahead of llama's own routes did not silently migrate
-// [route.args] onto the wrong one: TOML attaches a bare [route.args] to
-// whichever [[route]] was declared most recently, so ornith's own draft-MTP
-// args must still be ornith's.
+// The [[model]] row's capabilities reach its route, and inserting it ahead of llama's routes must not migrate [route.args] onto the wrong one: TOML attaches a bare [route.args] to the most recent [[route]].
 test("a [[model]] row reaches the route naming it without stealing a neighbour's [route.args]", () => {
   const { config } = loadExample()
   const sonnet5 = config.routes.find((r) => r.engine === 'claude' && r.model === 'sonnet-5')
@@ -258,18 +219,12 @@ test("a [[model]] row reaches the route naming it without stealing a neighbour's
   expect(ornith?.args['spec-type']).toBe('draft-mtp')
 })
 
-// A positive `parallel` turns off llama.cpp's kv_unified and divides
-// `ctx-size` across slots, so a route stating one without also stating the
-// ctx-size being divided silently serves a fraction of the engine-level
-// floor it was sized against. The door never needs that: `capacityFor` caps
-// an auto role at llama.cpp's own slot count regardless. This file is what
-// consumers copy, so the trap is worth pinning here.
+// A positive `parallel` turns off llama.cpp's kv_unified and divides `ctx-size` across slots, so a route stating one without the ctx-size silently serves a fraction of the engine floor. `capacityFor` caps an auto role anyway; consumers copy this file, so the trap is pinned here.
 test('no llama route splits an inherited ctx-size by stating parallel without its own ctx-size', () => {
   const { config } = loadExample()
   const llamaRoutes = config.routes.filter((r) => r.engine === 'llama')
   expect(llamaRoutes.length).toBeGreaterThan(0)
-  // Compared as a model list rather than per route, so a failure names every
-  // shrunk role instead of only the first one found.
+  // Compared as a model list so a failure names every shrunk role.
   const split = llamaRoutes.filter(
     (r) =>
       typeof r.args.parallel === 'number' &&
@@ -279,11 +234,7 @@ test('no llama route splits an inherited ctx-size by stating parallel without it
   expect(split.map((r) => r.model)).toEqual([])
 })
 
-// The remote STT engine's whole shape spans an engine, an upstream and a
-// route, none of which has a spec directory to carry any of it. A `kind`
-// lost to an edit would make it an engine of no kind, a lost route "model"
-// would send the door's own engine id upstream as a model, and a lost
-// secret would leave the upstream unable to authenticate at all.
+// The remote STT engine spans an engine, an upstream and a route with no spec directory: a lost `kind` makes an engine of no kind, a lost route "model" sends the engine id upstream as a model, a lost secret leaves it unauthenticated.
 test('the spec-less remote STT engine keeps its kind, route model and secret header', () => {
   const { config } = loadExample()
   const elevenlabs = config.engines.find((e) => e.id === 'elevenlabs')
@@ -295,9 +246,7 @@ test('the spec-less remote STT engine keeps its kind, route model and secret hea
   expect(elevenlabsUpstream?.secret?.header).toBe('xi-api-key')
 })
 
-// One provider, two wires, two upstreams -- the OpenAI-shaped one proven
-// live and on, the Anthropic gateway still off. The engine keeps a named
-// alias plus a catalog wildcard on the OpenAI-shaped upstream.
+// One provider, two wires, two upstreams (OpenAI-shaped on, Anthropic gateway off); the engine keeps a named alias plus a catalog wildcard on the OpenAI-shaped one.
 test("openrouter's openai wire is on and its anthropic wire is off, each with its own upstream", () => {
   const { config } = loadExample()
   const orOpenai = config.upstreams.find((u) => u.id === 'openrouter')
@@ -316,17 +265,14 @@ test("openrouter's openai wire is on and its anthropic wire is off, each with it
   const orDirectRoute = config.routes.find(
     (r) => r.engine === 'openrouter' && r.model === 'north-mini-code:free',
   )
-  // The address segment is slash-free; the real OpenRouter id lives in
-  // wire_model, sent on the wire in its place.
+  // The address segment is slash-free; the real OpenRouter id is sent as wire_model.
   expect(orDirectRoute?.model).toBe('north-mini-code:free')
   expect(orDirectRoute?.wire_model).toBe('cohere/north-mini-code:free')
   expect(orDirectRoute?.disabled).toBeUndefined()
   const orWildcard = config.routes.find((r) => r.engine === 'openrouter' && r.model === '*')
   expect(orWildcard?.upstream).toBe('openrouter')
   expect(orWildcard?.wire_model).toBeUndefined()
-  // "claude" itself is disabled (EXPECTED_DISABLED_IDS), so every route on
-  // it -- ambient, moonshot, and this one -- is disabled regardless of its
-  // own upstream's flag.
+  // "claude" is disabled (EXPECTED_DISABLED_IDS), so every route on it is disabled regardless of its upstream's flag.
   const orClaudeRoute = config.routes.find(
     (r) => r.engine === 'claude' && r.upstream === 'openrouter-anthropic',
   )
@@ -334,14 +280,11 @@ test("openrouter's openai wire is on and its anthropic wire is off, each with it
 })
 
 /**
- * The pairing this example deliberately does NOT declare: "opencode" speaks
- * openai wire natively, and forwards it to whatever upstream a route names
- * unchanged (no translation) -- pointed at "openrouter-anthropic" that is a
- * mismatch no request could ever survive. Caught at registry construction
- * (engines.ts's checkAgenticWire), not at loadConfig() parse, because the
- * agent's own wire comes from its spec, loaded a step later. Asked of an
- * ENABLED engine: the example's "claude" is disabled, and a disabled engine
- * is not held to checks it can never reach a request through.
+ * The pairing the example deliberately does NOT declare: "opencode" speaks openai wire and
+ * forwards it unchanged, so pointed at "openrouter-anthropic" no request could survive.
+ * Caught at registry construction (engines.ts's checkAgenticWire), not at parse, since the
+ * agent's wire comes from its spec. Asked of an ENABLED engine: a disabled one is not held to
+ * checks no request can reach.
  */
 test('opencode routed at an anthropic-wire upstream is refused at registry construction', () => {
   const { config } = loadExample(`

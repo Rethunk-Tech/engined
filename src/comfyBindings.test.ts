@@ -50,9 +50,7 @@ describe('expired', () => {
 
 describe('saveComfyBindings: a torn write keeps the last complete file', () => {
   test('a save interrupted before its rename leaves every stored binding on disk', () => {
-    // A directory where the temp path goes is the half-finished write: the
-    // live file must still parse to the bindings it held, or a restart drops
-    // outputs callers can still see on disk.
+    // A directory where the temp path goes is the half-finished write: the live file must still parse, or a restart drops outputs callers can still see.
     process.env.XDG_STATE_HOME = TEST_ROOT
     mkdirSync(dirname(comfyBindingsPath()), { recursive: true })
     const prior = JSON.stringify({ 'comfy local kept': { at: Date.now(), views: [] } })

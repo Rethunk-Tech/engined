@@ -16,17 +16,11 @@ export interface ObservedVersion {
 }
 
 /**
- * What an agent's binary reports RIGHT NOW, which a read-only floor proof
- * has to be checked against instead of the configured pin the moment
- * anything can update itself outside engined's control (agents.ts's
- * `resolveBinary`). An npm-pinned agent has no such gap -- `bunx` fetches
- * and pins in the same step, so its configured version already IS what
- * runs, and this returns that straight back with no process spawned at all.
- *
- * Never a model round trip: `--version` is a local, sub-second call with no
- * LLM in the loop, so `engines.ts`'s `agenticStatus` can afford to run this
- * on every status poll -- it is the (expensive, billed) probe re-run that is
- * gated on what this returns, never this itself.
+ * What an agent's binary reports RIGHT NOW, which a read-only floor proof must be checked against
+ * (not the configured pin) once anything can update itself outside engined (`resolveBinary`). An
+ * npm-pinned agent has no such gap: `bunx` fetches and pins together, so the pin is returned with
+ * no process spawned. Never a model round trip: `--version` is local and sub-second, so
+ * `agenticStatus` can run it every status poll; only the billed probe re-run is gated on it.
  */
 export async function observeAgentVersion(
   agent: string,

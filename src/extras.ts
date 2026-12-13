@@ -1,13 +1,8 @@
 /**
- * The llama.cpp extras proxy. In router mode, `/tokenize` and
- * `/apply-template` 400 with "model name is missing from the request" unless a
- * model is named — a video-production consumer of these endpoints sends none, so
- * the injection is the entire feature, not a passthrough. The door warms the
- * local chat route before calling here when none is resident.
- *
- * The door addresses these as `/engined/v1/engines/:id/<verb>`; llama-server
- * serves them bare. The caller passes the engine-side path, because forwarding
- * the door's own would ask llama.cpp for a route only this door knows.
+ * The llama.cpp extras proxy. In router mode `/tokenize` and `/apply-template` 400 unless a model
+ * is named; consumers send none, so the injection is the feature. The door warms the local chat
+ * route first. The caller passes the engine-side path: llama-server serves these bare, and the
+ * door's own path would ask for a route only this door knows.
  */
 import {
   CONTENT_TYPE,
@@ -38,12 +33,7 @@ interface ExtrasTarget {
   hold?: (work: () => Promise<Response>) => Promise<Response>
 }
 
-/**
- * Forwards one extras request to the resident llama-server, injecting the
- * resident model where router mode requires one. The body is capped so a
- * runaway llama-server cannot pin the door; an SSE body's `timings` fields
- * still reach the caller unmodified when they fit.
- */
+/** Forwards one extras request to the resident llama-server, injecting the resident model where router mode requires one. The body is capped so a runaway llama-server cannot pin the door. */
 export async function proxyExtras(
   req: Request,
   target: ExtrasTarget,

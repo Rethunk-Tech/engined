@@ -1,12 +1,4 @@
-/**
- * `POST /engined/v1/tokenize` and `/engined/v1/detokenize`: a token count or
- * the inverse join, answered from the GGUF's own vocab (`bpeVocab.ts` /
- * `bpeTokenize.ts`) rather than by asking llama-server, which in router mode
- * has to load the model's weights just to count. Only reachable for a local
- * route whose vocab this door can read without a container -- `ggufPathFor`
- * is the same check `modelsMenu.ts` runs to decide whether to advertise these
- * paths in `serves`.
- */
+/** `POST /engined/v1/tokenize` and `/detokenize`, answered from the GGUF's own vocab (`bpeVocab.ts`/`bpeTokenize.ts`), since router-mode llama-server loads the weights just to count. Reachable only for a local route whose vocab is readable without a container (`ggufPathFor`, the check `modelsMenu.ts` uses to advertise these in `serves`). */
 
 import { stat } from 'node:fs/promises'
 import { resolve as resolvePath } from 'node:path'

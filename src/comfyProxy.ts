@@ -78,7 +78,7 @@ export interface ComfyWsData {
   upstream?: WebSocket
 }
 
-/** `Bun.serve`'s own return type, parameterized on the one websocket payload this door ever mounts -- `bindDoor`'s real listeners and `Door.fetch`'s optional second argument must agree on it, or `server.upgrade`'s `data` stops typechecking. */
+/** `Bun.serve`'s return type for the one websocket payload this door mounts; `bindDoor` and `Door.fetch` must agree on it or `server.upgrade`'s `data` stops typechecking. */
 export type EnginedServer = ReturnType<typeof Bun.serve<ComfyWsData>>
 
 /** Every caller reaching this door reached it directly, so far; a federated hop will supply its own origin instead of this constant. */
@@ -149,13 +149,7 @@ export function comfyPromptId(text: string): string | undefined {
 /** How often a held submission re-asks the container whether it has drained. A render is seconds to minutes, so a tighter poll buys nothing and costs a round trip. */
 const COMFY_DRAIN_POLL_MS = 500
 
-/**
- * How long a submission waits for the container to drain when the engine does
- * not say. Not a render-length estimate: it is the ceiling that stops a wedged
- * container from parking every later submission on this door forever. A real
- * render that legitimately exceeds it answers 503 naming the engine and the
- * key to raise, which is recoverable; an unbounded wait is not.
- */
+/** How long a submission waits for the container to drain when the engine does not say: the ceiling that stops a wedged container parking every later submission forever. A legitimately longer render answers a recoverable 503 naming the key to raise. */
 const COMFY_DRAIN_TIMEOUT_MINUTES = 15
 const COMFY_DRAIN_TIMEOUT_MS = COMFY_DRAIN_TIMEOUT_MINUTES * MS_PER_MINUTE
 
@@ -165,13 +159,7 @@ function comfyDrainTimeoutMs(ctx: DoorContext, engineId: string): number {
   return seconds === undefined ? COMFY_DRAIN_TIMEOUT_MS : seconds * MS_PER_SECOND
 }
 
-/**
- * Runs `fn` with this engine's submission gate held, so the read-then-act
- * sequences that decide what the container is holding cannot interleave.
- *
- * The chain is kept alive across a rejection deliberately: a handler that
- * throws must not reject every later holder of the same gate.
- */
+/** Runs `fn` with this engine's submission gate held so the read-then-act sequences cannot interleave. The chain survives a rejection: a throwing handler must not reject every later holder. */
 export function withComfySlot<T>(
   ctx: DoorContext,
   engineId: string,
@@ -226,19 +214,12 @@ export async function proxyComfyPrompt(
 }
 
 /**
- * Forwards one `/prompt` with this engine's submission gate held, and hands
- * `onAnswered` whatever the container said.
- *
- * Shared by the mediated proxy and the OpenAI image verb, so both go through
- * the one gate: it is per engine and not per surface, and a second submission
- * path that did not take it would put a prompt in the container beside a
- * running one and quietly reopen the race `POST /cancel` depends on being
- * closed.
- *
- * Compare-and-swap rather than one long hold: the gate is taken only for the
- * drain check and the forward that follows it, so a `/cancel` -- which is how
- * a caller ends the render this is waiting on -- is never queued behind a
- * submission waiting for that same render to end.
+ * Forwards one `/prompt` with this engine's submission gate held and hands `onAnswered` what the
+ * container said. Shared by the mediated proxy and the OpenAI image verb: the gate is per engine,
+ * and a second path that skipped it would put a prompt beside a running one and reopen the race
+ * `POST /cancel` depends on being closed. Compare-and-swap, not one long hold: the gate covers
+ * only the drain check and forward, so a `/cancel` is never queued behind a submission waiting
+ * for the render it would end.
  */
 export interface ComfyPromptSubmission {
   ctx: DoorContext
@@ -261,9 +242,7 @@ export async function submitComfyPrompt({
 }: ComfyPromptSubmission): Promise<Response> {
   const timeoutMs = comfyDrainTimeoutMs(ctx, engineId)
   let forwarded: Response | undefined
-  // `pollUntil`'s order is what makes the smallest legal budget still buy a
-  // submission: attempt, then consult the deadline. Checking it first would
-  // 503 an idle container that would have accepted immediately.
+  // `pollUntil` attempts, then consults the deadline, so the smallest legal budget still buys a submission; checking first would 503 an idle container.
   await pollUntil(
     async () => {
       forwarded = await withComfySlot(ctx, engineId, async () => {
@@ -315,9 +294,7 @@ export async function proxyComfyUpload(
   const originalName = image instanceof File ? image.name : 'upload.png'
   const namespaced = namespacedComfyName(originalName)
   const outgoing = new FormData()
-  // Bun honours `FormData.append`'s third argument for a File as well as a
-  // Blob; a File already named for storage keeps `File.name` and that
-  // filename the same string.
+  // Bun honours `FormData.append`'s third argument for a File as for a Blob; a File already named for storage keeps `File.name` and that filename equal.
   outgoing.append('image', new File([image], namespaced, { type: image.type }))
   // temp is the only alternative: a caller that must leave nothing behind (sagaforge's playground)
   // asks for the folder comfy empties on every start. output, or anything else, still lands in input.
@@ -336,13 +313,8 @@ export async function proxyComfyUpload(
   return jsonForward(res, text)
 }
 
-/**
- * Whether some prompt this origin submitted to this engine actually
- * produced `filename`. Scoped to the pair, never engine-wide: another
- * origin's `/history` read must not make its outputs viewable here.
- */
-// ponytail: linear over the table, which COMFY_BINDINGS_MAX holds at a
-// thousand entries; index by filename only if that cap is ever raised.
+/** Whether a prompt this origin submitted to this engine produced `filename`. Scoped to the pair: another origin's `/history` read must not make its outputs viewable here. */
+// ponytail: linear over the table, capped at COMFY_BINDINGS_MAX; index by filename only if the cap rises.
 function comfyViewBound(
   ctx: DoorContext,
   engineId: string,
@@ -363,18 +335,12 @@ function comfyViewBound(
   return undefined
 }
 
-/** The one refusal `GET /view` ever answers with, for a filename this door never saw a completed job produce -- byte-identical whether that filename does not exist at all or simply was never surfaced to this caller, because this door checks its own known-filenames set and never comfy's disk either way. */
+/** The one refusal `GET /view` answers, byte-identical whether the file does not exist or was never surfaced to this caller (this door checks its own known-filenames set, never comfy's disk). */
 function comfyViewRefused(): Response {
   return jsonError(STATUS_NOT_FOUND, 'unknown filename')
 }
 
-/**
- * `GET /view`, mediated: only a filename that a completed `/history` read
- * actually surfaced for THIS engine ever reaches comfy. The path-traversal
- * guard this delivery needs today, and the caller-ownership guard the
- * door's design is heading toward -- comfy's output directory is shared,
- * and a caller-supplied filename must never become a URL on its own say-so.
- */
+/** `GET /view`, mediated: only a filename a completed `/history` read surfaced for THIS engine reaches comfy. Comfy's output directory is shared, so a caller-supplied filename must never become a URL on its own say-so. */
 export async function proxyComfyView(
   { ctx, engineId, origin, base, httpClient }: ComfyProxy,
   params: URLSearchParams,
@@ -421,11 +387,7 @@ function viewsInOutput(output: unknown): { filename: string; subfolder: string; 
   return views
 }
 
-/**
- * Every output filename a history entry names, across every node. `outputs`
- * is comfy's node-id table, so anything that is not one -- an array
- * included -- names nothing, and `/view` refuses what it never bound.
- */
+/** Every output filename a history entry names. `outputs` is comfy's node-id table; anything else (an array included) names nothing. */
 export function filenamesIn(entry: ComfyHistoryEntry | undefined): string[] {
   return viewsIn(entry).map((v) => v.filename)
 }
@@ -443,14 +405,7 @@ export function comfyHistoryEntry(text: string, promptId: string): ComfyHistoryE
   return isRecord(entry) ? entry : undefined
 }
 
-/**
- * `GET /history/{promptId}`, mediated: refused outright for a `promptId`
- * this door never bound via `/prompt` -- the bare form is the container's
- * entire global ledger, and even the scoped form would otherwise answer
- * with any other caller's completed job for a real id it did not itself
- * submit. A successful read seeds `views` with whatever this job
- * actually produced, which is what makes `/view` servable at all.
- */
+/** `GET /history/{promptId}`, mediated: refused for a `promptId` this door never bound, since the bare form is the container's whole ledger and the scoped form would answer another caller's job. A successful read seeds `views`, which is what makes `/view` servable. */
 export async function proxyComfyHistory(
   { ctx, engineId, origin, base, httpClient }: ComfyProxy,
   promptId: string,
@@ -462,8 +417,7 @@ export async function proxyComfyHistory(
   const res = await httpClient(`${base}/history/${encodeURIComponent(promptId)}`)
   const text = await res.text()
   if (res.ok) {
-    // A client polling a running prompt reads the same entry over and over,
-    // so the whole table is only rewritten when this read taught it something.
+    // A client polling a running prompt re-reads the same entry, so the table is rewritten only when this read taught it something.
     const found = viewsIn(comfyHistoryEntry(text, promptId))
     let changed = false
     for (const view of found) {

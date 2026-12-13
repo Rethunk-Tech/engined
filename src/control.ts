@@ -1,8 +1,4 @@
-/**
- * The `/engined/v1` control surface: what the door reports about its engines,
- * and the verbs that start, hold, release, stop, or read the logs of one.
- * Every one of them answers about engines rather than serving content.
- */
+/** The `/engined/v1` control surface: what the door reports about its engines and the verbs that start, hold, release, stop or read logs of one. */
 
 import { routeForChainHop } from './chain.ts'
 import { hopsOfChain, resolveQualified } from './dispatch.ts'
@@ -28,13 +24,7 @@ import {
 } from './routeAddress.ts'
 import type { ResolvedRoute } from './types.ts'
 
-/**
- * How long a hold stands without being renewed. Long enough for the slowest
- * local suite that loads llama or comfy, short enough that a run killed
- * mid-hold does not keep the engine out of service for an operator who never
- * asked for it -- the caller most likely to want a hold is a test run, which is
- * the caller most likely to die holding one.
- */
+/** How long a hold stands unrenewed: long enough for the slowest local suite that loads llama or comfy, short enough that a run killed mid-hold (the likeliest holder) does not keep the engine out of service. */
 const DEFAULT_HOLD_SECONDS = 1800
 const MAX_HOLD_SECONDS = 3600
 /** Enough to see a crash's stack without streaming a whole boot log by default. */
@@ -42,13 +32,9 @@ const DEFAULT_LOG_TAIL = 200
 const MAX_LOG_TAIL = 5000
 
 /**
- * Contention comes from the routers, which the door owns and the registry has
- * never heard of -- so it is added here rather than by giving `EngineRegistry`
- * a back-reference to the door. An engine no request has touched yet has no
- * router, and so reports no roles, which is the honest answer.
- *
- * Shared by `GET /engined/v1/engines` and the events snapshot/live frames so
- * a subscriber cannot see a quieter picture than a poller.
+ * Contention comes from the routers, which the door owns and the registry does not know, so it is
+ * added here. An engine no request has touched has no router and reports no roles. Shared by
+ * `GET /engined/v1/engines` and the events frames so a subscriber sees what a poller does.
  */
 export function attachLlamaRoles(ctx: DoorContext, engines: EngineStatus[]): void {
   for (const engine of engines) {
@@ -93,14 +79,7 @@ export async function handleEngines(
   return Response.json(listed)
 }
 
-/**
- * `/engined/v1/start`'s target: a chain name resolves to its FIRST hop only
- * (warming exists to avoid a cold first turn; starting every hop spins up
- * containers for requests the first hop will answer), a bare `@/<model>`
- * resolves to every route offering it -- one address can name more than one
- * engine, unlike the single-winner pick a chat dispatch makes -- and the
- * two/three-segment forms are already engine-specific.
- */
+/** `/engined/v1/start`'s target: a chain resolves to its FIRST hop only (starting every hop spins up containers the first will answer for); a bare `@/<model>` resolves to every route offering it; two/three-segment forms are already engine-specific. */
 function resolveStartRoutes(
   model: string,
   ctx: DoorContext,
@@ -132,30 +111,17 @@ function resolveStartRoutes(
   return resolved.ok ? { ok: true, routes: [resolved.route] } : resolved
 }
 
-/**
- * The canonical `@/...` a route answers for -- the same address
- * `GET /openai/v1/models` lists it under, never a URL. A start row reports
- * it; a chat dispatch walks it as the one hop `runChain` takes; an
- * answering-route header names it. `routes` is the table to break ties
- * against -- `addressForRoute`/`siblingRouteCount` in `routeAddress.ts`.
- */
+/** The canonical `@/...` a route answers for, as `GET /openai/v1/models` lists it; `routes` breaks ties (`addressForRoute`/`siblingRouteCount`). */
 export function routeAddress(route: ResolvedRoute, routes: readonly ResolvedRoute[]): string {
   return addressForRoute(route, siblingRouteCount(route, routes))
 }
 
 /**
- * One resolved route's action, by engine class:
- *  - the local llama router: `warm`, the only start path there is now.
- *  - a container engine with a per-model route (whisper): the stop-and-restart
- *    already in `EngineRegistry.start`, `model` carried through so its own
- *    409-on-held-leases applies.
- *  - anything else local (comfy, a container-less agentic-cli route): the
- *    same `EngineRegistry.start` call, which is already a plain availability
- *    check with nothing to start for a spec that runs no container.
- *  - a route whose upstream is not `"local"` at all: a no-op that says so,
- *    never an error -- warming a peer or provider is not this delivery's job.
- * Never routes a non-llama engine through `getLlamaRouter`: a whisper route
- * carries `filename` and no `role`, and `warm` throws on a roleless model.
+ * One resolved route's action by engine class: the local llama router `warm`s; a container
+ * engine with a per-model route (whisper) does the stop-and-restart in `EngineRegistry.start`
+ * with `model` carried through (its 409-on-held-leases applies); anything else local is that
+ * same availability check; a non-`"local"` upstream is a no-op that says so. A non-llama engine
+ * never goes through `getLlamaRouter`: a whisper route has no `role` and `warm` throws on one.
  */
 async function startRoute(ctx: DoorContext, route: ResolvedRoute): Promise<StartRow> {
   const address = routeAddress(route, ctx.getConfig().routes)
@@ -185,9 +151,7 @@ async function startRoute(ctx: DoorContext, route: ResolvedRoute): Promise<Start
       }
       return row
     }
-    // `warm` reports whether this call is the one that swapped the resident
-    // -- its own lease queue already knows, computed per caller -- so two
-    // concurrent starts on one cold model never both claim they started it.
+    // `warm` reports per caller whether this call swapped the resident, so two concurrent starts on one cold model never both claim it.
     const started = await getLlamaRouter(ctx, engineEntry).warm(route)
     const status = ctx.registry.get(engineId)
     const row = {
@@ -223,12 +187,7 @@ function keepForSeconds(value: unknown): number | undefined | Response {
   return Math.min(Math.trunc(value), MAX_HOLD_SECONDS)
 }
 
-/**
- * `POST /engined/v1/start`: a model address or a chain name, resolved to the
- * route(s) it names and started where "started" means something. Never hands
- * back a `url` -- reaching the engine is a separate request, to the door, by
- * address; this verb only answers what state it is in.
- */
+/** `POST /engined/v1/start`: a model address or chain name, started where "started" means something. Never returns a `url`; reaching the engine is a separate request to the door. */
 export async function handleStart(ctx: DoorContext, req: Request): Promise<Response> {
   const parsed = await readModelBody(req)
   if (parsed instanceof Response) {
@@ -267,14 +226,10 @@ export function holdSeconds(url: URL): number {
 }
 
 /**
- * `POST /engined/v1/engines/<id>/hold`: stop this engine and keep it stopped,
- * so a second process can load the same weights without racing the door for
- * the pool. comfy is ~42 GiB and llama ~30 GiB on this box; two copies of
- * either, or one of each, is what there is no room for.
- *
- * A hold degrades service deliberately -- a start refuses while it stands --
- * which is the trade it exists to make: a caller told "held" retries, where an
- * OOM takes the box and everything else running on it.
+ * `POST /engined/v1/engines/<id>/hold`: stops this engine and keeps it stopped so a second process
+ * can load the same weights without racing the door for the pool (two copies of comfy or llama
+ * do not fit). A start refuses while it stands: a caller told "held" retries, where an OOM takes
+ * the box.
  */
 export function handleHold(registry: EngineRegistry, id: string, url: URL): Promise<Response> {
   const seconds = holdSeconds(url)
@@ -304,11 +259,7 @@ async function answer(
   }
 }
 
-/**
- * `?tail=` is clamped rather than rejected: a consumer asking for more lines
- * than the door will serve wants as many as it can get, not a 400.
- * `?follow=true` streams instead of dumping: see `logFollow.ts`.
- */
+/** `?tail=` is clamped rather than rejected (asking for more than the door serves wants as many as it can get); `?follow=true` streams (`logFollow.ts`). */
 export async function handleLogs(
   ctx: DoorContext,
   id: string,

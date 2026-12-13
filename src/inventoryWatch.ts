@@ -1,8 +1,4 @@
-/**
- * The refresh timers behind every wildcard route's provider catalog, and the
- * last fetch failure per engine that an in-age cache is still being served
- * over, so the engine's status can name it.
- */
+/** The refresh timers behind every wildcard route's provider catalog, and the last fetch failure per engine whose in-age cache is still served, so its status can name it. */
 
 import { DEFAULT_INVENTORY_REFRESH_SECONDS } from './configKeys.ts'
 import type { Inventory } from './inventory.ts'
@@ -27,15 +23,11 @@ export class InventoryWatch {
     return this.timers.length
   }
 
-  /**
-   * Arm catalog timers and kick a fetch without waiting for it. Listen must
-   * not sit on the provider; the first menu after boot may still be empty.
-   */
+  /** Arms catalog timers and kicks a fetch without waiting: listen must not sit on the provider, so the first menu after boot may be empty. */
   start(config: Config): void {
     this.stop()
     this.config = config
-    // Only a refresh clears an engine's error, and an engine whose wildcard
-    // route is gone is never refreshed again.
+    // Only a refresh clears an engine's error, and an engine whose wildcard route is gone is never refreshed.
     const wildcardEngines = new Set(wildcardRoutes(config).map((r) => r.engine))
     for (const id of this.fetchErrors.keys()) {
       if (!wildcardEngines.has(id)) {
@@ -51,8 +43,7 @@ export class InventoryWatch {
       }, intervalMs(u)),
     )
     for (const u of upstreams) {
-      // A reload of an unchanged upstream keeps its cache (`forget` drops a
-      // changed one's), so a catalog younger than the interval is not refetched.
+      // A reload of an unchanged upstream keeps its cache (`forget` drops a changed one's), so a catalog younger than the interval is not refetched.
       if ((this.inventory.cacheAgeMs(u) ?? Number.POSITIVE_INFINITY) >= intervalMs(u)) {
         this.refreshOne(u).catch(() => undefined)
       }
@@ -66,12 +57,7 @@ export class InventoryWatch {
     this.timers = []
   }
 
-  /**
-   * Drops the cached catalog of every upstream whose entry changed or
-   * disappeared, and the fetch errors of engines routed to one under
-   * `previous` -- the config those errors were fetched for. An untouched
-   * upstream keeps both.
-   */
+  /** Drops the cached catalog of every upstream whose entry changed or vanished, and the fetch errors of engines routed to one under `previous`. An untouched upstream keeps both. */
   forget(changedUpstreamIds: ReadonlySet<string>, previous: Config): void {
     this.inventory.forget(changedUpstreamIds)
     for (const r of wildcardRoutes(previous)) {
@@ -100,8 +86,7 @@ export class InventoryWatch {
         ? `inventory: ${upstream.id}: found ${result.ids.length}\n`
         : `inventory: ${upstream.id}: refresh failed (${result.fetchError}); serving ${result.ids.length} cached\n`,
     )
-    // Read after the await: a reload while this fetch was out may have moved
-    // an engine off this upstream, and its error is no longer this one's.
+    // Read after the await: a reload mid-fetch may have moved an engine off this upstream.
     const engines = new Set(
       wildcardRoutes(this.config)
         .filter((r) => r.upstream === upstream.id)

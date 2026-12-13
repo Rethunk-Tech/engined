@@ -1,9 +1,4 @@
-/**
- * `engined --doctor`: one line per host check, each with the fix when it fails.
- * Every probe is an injected function with a real default, so a test drives
- * pass and fail without the host; the same runner can serve the report over
- * HTTP later. Nothing here reads or prints a secret.
- */
+/** `engined --doctor`: one line per host check, with the fix when it fails. Every probe is an injected function with a real default, so tests drive pass and fail without the host. Nothing here reads or prints a secret. */
 import { accessSync, constants, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { AGENT_IDS, agentCli } from './agents.ts'
@@ -130,11 +125,7 @@ interface AgentUse {
   claudeKeyed: boolean
 }
 
-/**
- * A spec that cannot be read demands every agent: a missing file must not hide
- * a real failure. An agent no engine names is neither demanded nor retired, so
- * the host check still runs.
- */
+/** A spec that cannot be read demands every agent, so a missing file cannot hide a failure; an agent no engine names is neither demanded nor retired, so the host check still runs. */
 function agentUse(deps: DoctorDeps, config: Config): AgentUse {
   let containers = false
   let buildkit = false

@@ -1,8 +1,4 @@
-/**
- * The llama router's side of the wire: every request it makes of the running
- * llama-server, the residency faults it reads back out of a failed answer,
- * and the pipe a streamed answer is handed to its caller through.
- */
+/** The llama router's side of the wire: its requests to llama-server, the residency faults read from a failed answer, and the pipe a streamed answer reaches its caller through. */
 
 import {
   CONTENT_TYPE,
@@ -15,12 +11,7 @@ import {
 } from './http.ts'
 import { isRecord, MS_PER_SECOND, parseRecord, pollUntil } from './records.ts'
 
-/**
- * The message bodies llama-server SENDS: the statuses they ride on are the
- * registry's in `http.ts`, only the wording is llama-server's own, so only
- * the wording is named here. This one is llama-server's answer once its own
- * residency disagrees with this router's.
- */
+/** The message bodies llama-server sends (statuses are the registry's in `http.ts`). This one is its answer once its residency disagrees with this router's. */
 const MODEL_NOT_LOADED_MESSAGE = 'model is not loaded'
 /** The router proxying to a child it has already begun stopping: accepted the unload, has not finished it. */
 const PROXY_UNREACHABLE_MESSAGE = 'Could not establish connection'
@@ -35,14 +26,10 @@ interface ListedModel {
 }
 
 /**
- * The consumer-driven half of `fetchStreamed`: chunks piped from the already
- * open upstream reader, and `release` called on whichever terminus arrives --
- * drain, error, the client cancelling, or the client stalling. The lease is
- * entirely `release`'s business.
- *
- * A stall is a chunk left unread for `stallSeconds`: a client that holds the
- * socket open but stops reading reaches no other terminus, and the door
- * listens with no idle timeout, so without this its lease is held forever.
+ * The consumer-driven half of `fetchStreamed`: chunks piped from the open upstream reader, with
+ * `release` called on whichever terminus arrives (drain, error, cancel, stall). A stall is a
+ * chunk left unread for `stallSeconds`: a client that holds the socket but stops reading hits no
+ * other terminus, and the door has no idle timeout, so its lease would be held forever.
  */
 export function pipeUpstream(
   reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
@@ -97,10 +84,7 @@ export function pipeUpstream(
     },
     cancel: (reason) => {
       settle()
-      // A client disconnecting mid-stream cancels this ReadableStream, but
-      // that alone leaves the upstream llama-server connection open (and its
-      // reader pending) until GC -- cancel it too so the socket closes now,
-      // not eventually.
+      // Cancelling this stream alone leaves the upstream connection open until GC; cancel the reader too.
       reader?.cancel(reason).catch(() => undefined)
     },
   })
@@ -145,13 +129,7 @@ export class LlamaUpstream {
     return `http://${url}`
   }
 
-  /**
-   * A refused unload is the one failure a swap must not ride past: the caller
-   * would load the incoming GGUF beside a ~25 GB one the child still holds,
-   * and `admitAfterSwap` would record the newcomer as the resident either way.
-   * Throwing fails only the request that asked for the swap and leaves the
-   * role's belief matching what the child actually holds.
-   */
+  /** A refused unload must not be ridden past: loading the incoming GGUF beside the ~25 GB one the child still holds would record the newcomer as resident either way. Throwing fails only the swap's request. */
   async unload(modelId: string): Promise<void> {
     const res = await this.fetchOnce('/models/unload', {
       method: 'POST',
@@ -167,22 +145,12 @@ export class LlamaUpstream {
   }
 
   /**
-   * `/models/load` is asynchronous, but not the way it looks from the docs,
-   * and its own response is not the ready signal either -- both probed live
-   * against b10354. It never returns `{"status":"loaded"}`: a not-yet-
-   * resident model answers `{"success":true}` (accepted) and a call for an
-   * already-resident one 400s `{"error":{"message":"model is already
-   * running"}}`. That 400 looked like readiness and is not: on a 23 GB GGUF
-   * it fired ~0.25s after the trigger call, while the child was still on
-   * `text_model` stage 0 of its load, and a request proxied at that point
-   * 503'd. The real signal is `GET /v1/models`'s per-model
-   * `data[].status.value`, which transitions `unloaded -> loading -> loaded`
-   * and only reaches `loaded` once the child is actually able to serve --
-   * confirmed against the same GGUF, ~8s cold. Bounded by `readyTimeoutS` --
-   * the same per-engine budget the container readiness poll uses, since both
-   * are "wait for the engine to become able to serve." A load that never
-   * reaches `loaded` within it throws, so the caller's lease request rejects
-   * instead of wedging the role's pump forever.
+   * `/models/load` is asynchronous, and its response is not the ready signal. It never returns
+   * `{"status":"loaded"}`: a not-yet-resident model answers `{"success":true}` and an
+   * already-resident one 400s "model is already running", which fired while the child was still
+   * loading and a proxied request 503'd. The real signal is `GET /v1/models`'s
+   * `data[].status.value` reaching `loaded`. Bounded by `readyTimeoutS`; a load that never gets
+   * there throws, so the lease rejects instead of wedging the role's pump.
    */
   async loadAndWait(modelId: string): Promise<void> {
     const deadline = Date.now() + this.readyTimeoutS * MS_PER_SECOND
@@ -198,8 +166,7 @@ export class LlamaUpstream {
       if (message !== 'model is already running') {
         throw new Error(`${modelId}: load failed: ${message.slice(0, ENGINE_ERROR_CHARS) || '400'}`)
       }
-      // Already running by another caller's race -- fall through to confirm
-      // real readiness via /v1/models rather than trusting this 400 alone.
+      // Already running by another caller's race: confirm readiness via /v1/models rather than trust this 400.
     } else if (triggerRes.ok) {
       await discardBody(triggerRes)
     } else {
@@ -233,29 +200,18 @@ export class LlamaUpstream {
   }
 
   /**
-   * A container killed from outside engined leaves `state: running` and a
-   * `private_url` nothing listens on. Nothing else ever asks docker about an
-   * `openai-http` engine between starts -- `DockerLifecycle.start` returns
-   * early while it believes the engine is up -- so without this the router
-   * proxies to a dead port for the rest of the process's life, and only a
-   * restart clears it.
-   *
-   * Reconciling here costs a `docker inspect` only once a request has already
-   * failed; doing it before every request would tax every healthy one. Docker
-   * decides, so a genuine upstream error against a live container rethrows
-   * untouched rather than provoking a pointless restart.
-   *
-   * The retry re-sends `init` as given, which every caller builds with a
-   * string body (`main.ts` stringifies the JSON it forwards). A streamed
-   * request body would already be consumed and must not be retried here.
+   * A container killed from outside engined leaves `state: running` and a dead `private_url`;
+   * nothing else asks docker about an `openai-http` engine between starts, so the router would
+   * proxy to a dead port until restart. Reconciling costs a `docker inspect` only after a request
+   * failed, and docker decides: a genuine upstream error against a live container rethrows.
+   * The retry re-sends `init`, so callers must build it with a string body; a consumed stream
+   * cannot be retried.
    */
   async fetchOnce(path: string, init: RequestInit): Promise<Response> {
     try {
       return await this.httpClient(`${this.baseUrl()}${path}`, init)
     } catch (err) {
-      // A cancelled request is the door's own timeout budget expiring, not a
-      // container that went away: retrying it would outlive the budget that
-      // just fired, and turn a chain's 503 into a late 200.
+      // A cancelled request is the door's own timeout expiring, not a vanished container; retrying would outlive the budget and turn a 503 into a late 200.
       if (init.signal?.aborted === true) {
         throw err
       }
@@ -269,24 +225,13 @@ export class LlamaUpstream {
   }
 
   /**
-   * `activeModelId` records what this router last commanded, not what the
-   * engine actually holds, and the two come apart whenever anything unloads
-   * behind it -- an operator poking `/models/unload`, or a router-side
-   * eviction. The lease layer then sees its own belief satisfied, skips the
-   * swap, and proxies to a child that answers 400 "model is not loaded" for
-   * the rest of the process's life: the role never reloads, because nothing
-   * in the request path ever asks the engine who is resident.
-   *
-   * So the 400 is the trigger to reconcile, exactly as a transport failure is
-   * the trigger to reconcile the container in `fetchOnce`. Both pay
-   * only once a request has already failed rather than taxing healthy ones,
-   * and both re-send `init` as given -- safe because every caller builds it
-   * with a string body, and a consumed stream must never be retried here.
-   *
-   * `loadAndWait` is the whole repair: the belief is already correct about
-   * WHICH model belongs here, so nothing needs unloading first, and its
-   * `/v1/models` poll is what makes the retry wait for real readiness
-   * instead of racing the child's load.
+   * `activeModelId` records what this router commanded, not what the engine holds; they diverge
+   * when anything unloads behind it (`/models/unload`, a router-side eviction). The lease layer
+   * then skips the swap and proxies to a child answering 400 "model is not loaded" forever. So the
+   * 400 triggers reconciliation, as a transport failure does in `fetchOnce`, paying only after a
+   * failure and re-sending `init` (string body only). `loadAndWait` is the whole repair: the
+   * belief about WHICH model belongs is right, so nothing is unloaded first, and its `/v1/models`
+   * poll makes the retry wait for real readiness.
    */
   async fetch(path: string, init: RequestInit, modelId?: string): Promise<Response> {
     const res = await this.fetchOnce(path, init)
@@ -297,10 +242,7 @@ export class LlamaUpstream {
     if (fault === 'none') {
       return res
     }
-    // An unreachable child is one the router is still advertising as loaded,
-    // so reloading first would be a no-op and the retry would land on the same
-    // dying process. Waiting for the router to admit the instance is gone is
-    // what makes the reload real.
+    // An unreachable child is one the router still advertises as loaded, so reloading first is a no-op; wait for the router to drop the instance.
     if (fault === 'unreachable') {
       await this.awaitInstanceGone(modelId)
     }
@@ -308,14 +250,7 @@ export class LlamaUpstream {
     return await this.fetchOnce(path, init)
   }
 
-  /**
-   * Both faults mean "the child that should serve this is not there", and
-   * both are reached only after a request has already failed. They are kept
-   * apart because they need different repairs, and because neither may be
-   * widened into "retry any 5xx": re-sending a request a live child genuinely
-   * failed turns one bad answer into two. Reads a clone so the caller still
-   * owns an unconsumed body on every path.
-   */
+  /** Both faults mean "the child that should serve this is not there", reached only after a failure. Kept apart because they need different repairs and neither may widen to "retry any 5xx". Reads a clone so the caller keeps an unconsumed body. */
   private async residencyFault(res: Response): Promise<'none' | 'not-loaded' | 'unreachable'> {
     if (res.ok) {
       return 'none'
@@ -334,12 +269,7 @@ export class LlamaUpstream {
     return isRecord(error) && error.message === MODEL_NOT_LOADED_MESSAGE ? 'not-loaded' : 'none'
   }
 
-  /**
-   * Bounded by the same `readyTimeoutS` every other "wait for the engine to be
-   * able to serve" uses. Giving up returns rather than throws: the reload and
-   * its own poll follow, and they are better placed to fail with a real reason
-   * than a timeout here would be.
-   */
+  /** Bounded by `readyTimeoutS`. Giving up returns rather than throws: the reload and its poll are better placed to fail with a real reason. */
   private async awaitInstanceGone(modelId: string): Promise<void> {
     await pollUntil(
       async () => (await this.modelStatus(modelId)) !== 'loaded',

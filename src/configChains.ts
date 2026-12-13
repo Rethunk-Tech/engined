@@ -7,11 +7,7 @@ import { type ConfigPath, ParseError } from './errors/parse.ts'
 import { qualifiedSegments, WILDCARD_MODEL } from './routeAddress.ts'
 import type { EngineEntry, ResolvedRoute } from './types.ts'
 
-/**
- * One chain's hops, minus any whose resolved (engine, upstream, model)
- * address is disabled -- through the engine, the upstream, or the route
- * itself. Split out of `parseChains` so each half is one job.
- */
+/** One chain's hops, minus any whose resolved (engine, upstream, model) address is disabled through the engine, upstream or route. */
 function parseChainHops({
   name,
   hops,
@@ -41,8 +37,7 @@ function parseChainHops({
         { ...at, key: 'hops' },
       )
     }
-    // `local` is a real upstream id, never an engine one: a hop names an
-    // engine by its actual id, same as every other address form.
+    // `local` is a real upstream id, never an engine one: a hop names an engine by its actual id.
     const { engine: engineId, model, upstream } = parseHop(hop)
     if (!engines.some((e) => e.id === engineId)) {
       throw new ParseError(`chain hop "${hop}": engine "${engineId}" does not exist`, {
@@ -59,11 +54,7 @@ function parseChainHops({
     const { candidates: declared, modelless } = chainHopRoutes(routes, hop)
     const route = routeForChainHop(routes, hop)
     if (route === undefined) {
-      // A hop onto a disabled engine, upstream or route drops out rather than
-      // failing parse: the point of disabling one is that the chains naming it
-      // keep working on what is left. An address that names nothing at all,
-      // or resolves to nothing served for any other reason, is still a parse
-      // error.
+      // A hop onto a disabled engine, upstream or route drops out rather than failing parse, so chains naming it keep working on what is left. An address naming nothing, or resolving to nothing served for another reason, is still a parse error.
       if (declared.length > 0 && declared.every((r) => r.disabled === true)) {
         continue
       }
@@ -105,11 +96,7 @@ export function parseChainRaw(value: unknown, index: number, file: string): RawC
   return { id, hops, disabled: parseDisable(raw, site, file) === true }
 }
 
-/**
- * Hop strings as written on a served chain, in order, including
- * `@/<chain-id>`. A list that was never parsed (a hand-built config) has
- * no separate writing, so the leaves are what was written.
- */
+/** Hop strings as written on a served chain, including `@/<chain-id>`; a never-parsed (hand-built) list has no separate writing, so the leaves are it. */
 export function declaredHops(hops: readonly string[]): readonly string[] {
   if (!Object.hasOwn(hops, 'declared_hops')) {
     return hops
@@ -175,11 +162,7 @@ export function buildChains(
       },
     })
     stack.pop()
-    // The array is the expanded leaves dispatch walks. The strings the
-    // operator wrote, including `@/<chain-id>`, stay on it so the models
-    // menu can show a nested hop without making runtime walk one again.
-    // Non-enumerable: equality and any key walk of the array still see
-    // only the leaves.
+    // The expanded leaves are what dispatch walks; the strings the operator wrote (including `@/<chain-id>`) stay on it, non-enumerable, so the models menu can show a nested hop while equality and key walks see only the leaves.
     Object.defineProperty(hops, 'declared_hops', {
       value: [...chain.hops],
       enumerable: false,
@@ -190,14 +173,12 @@ export function buildChains(
 
   const chains: Record<string, string[]> = Object.create(null)
   for (const c of rawChains) {
-    // A disabled chain is not served at all -- its own top-level flag, not a
-    // resolved-hop question the way an engine/upstream/route's is.
+    // A disabled chain is not served: its own top-level flag, not a resolved-hop question.
     if (c.disabled) {
       continue
     }
     const hops = expand(c.id)
-    // Nothing left to route to: the chain goes with its hops rather than
-    // resolving to an empty list a request would fall off the end of.
+    // Nothing left to route to: the chain goes with its hops rather than resolve to an empty list a request falls off.
     if (hops.length > 0) {
       chains[c.id] = hops
     }

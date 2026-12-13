@@ -57,12 +57,7 @@ function startBehaviorUpstream(behaviors: Record<string, Behavior>) {
   return up
 }
 
-/**
- * A raw socket, not `Bun.serve`: emits one chunked-encoding frame with no
- * terminating `0\r\n\r\n` and cuts the connection, the same truncated-body
- * shape a dropped upstream connection leaves. `Bun.serve` recomputes
- * `content-length` from what a stream actually sends, so it cannot fake this.
- */
+/** A raw socket, not `Bun.serve` (which recomputes `content-length`): emits one chunked frame with no terminator and cuts the connection, the truncated body a dropped upstream leaves. */
 function startFlakyStreamUpstream(): { base: string; stop: () => void } {
   const chunk = 'data: partial\n\n'
   const chunkLen = new TextEncoder().encode(chunk).length
@@ -116,19 +111,13 @@ function baseOpts(
     egressOf: () => 'remote',
     timeoutMs: () => DEFAULT_TIMEOUT_MS,
     stallMs: DEFAULT_STALL_MS,
-    // Without this every runChain here writes its provenance line to the real
-    // stdout; a test that asserts on the line passes its own collector.
+    // Without this every runChain writes its provenance line to real stdout; a test asserting on it passes its own collector.
     record: (record) => recordCall(record, write ?? (() => undefined)),
     ...rest,
   }
 }
 
-// model_reported/model_resident and version pass-through are not covered
-// here: chain.ts's HopResult -> Attempt step is an unconditional object
-// spread with no branching, and the values themselves are already proven at
-// llama.test.ts (the derived model_reported/model_resident computation),
-// provenance.test.ts (recordCall's serialization of both fields and of
-// version) and dispatch.test.ts (the door's end-to-end provenance line).
+// model_reported/model_resident and version pass-through are covered elsewhere: chain.ts's HopResult -> Attempt step is an unconditional spread (llama.test.ts, provenance.test.ts, dispatch.test.ts).
 
 test('parseHop reads the parsed shape by segment count, not a slash-joined model', () => {
   expect(parseHop('@/llama/ornith')).toEqual({ engine: 'llama', model: 'ornith' })
@@ -170,9 +159,7 @@ test('what an engine reported it cost reaches the provenance line', async () => 
   })
 })
 
-// A field the engine did not send stays absent. Zero is a number a sum
-// trusts, so defaulting to it would report a month of embeddings as having
-// generated tokens it never did.
+// A field the engine did not send stays absent; defaulting to zero would report a month of embeddings as generated tokens.
 test('a half-reported usage records only what was reported, never a zero for the rest', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = () =>
@@ -221,14 +208,7 @@ function sseStream(frames: string[]): ReadableStream<Uint8Array> {
 const DELTA = '{"choices":[{"delta":{"content":"ok"}}]}'
 const DELTA_FRAME = `data: ${DELTA}\n\n`
 
-/**
- * Captured verbatim from llama-server b10637-39817c476 through this door:
- * `stream: true` with `stream_options: {include_usage: true}`, five tokens
- * generated. The nested `prompt_tokens_details` and the whole `timings`
- * object are exactly what the engine sends, and both must be walked past
- * rather than tripped over. Only the completion id is shortened, because the
- * real one reads as a credential to the secret scanner; nothing reads it.
- */
+/** Captured from llama-server b10637 through this door (`stream_options: {include_usage: true}`, five tokens): the nested `prompt_tokens_details` and `timings` must be walked past. Only the completion id is shortened, since the real one reads as a credential to the secret scanner. */
 const LLAMA_USAGE_FRAME =
   'data: {"choices":[],"created":1788969062,"id":"chatcmpl-x","model":"ornith","system_fingerprint":"b10637-39817c476","object":"chat.completion.chunk","usage":{"completion_tokens":5,"prompt_tokens":12,"total_tokens":17,"prompt_tokens_details":{"cached_tokens":8}},"timings":{"cache_n":8,"prompt_n":4,"prompt_ms":91.635,"predicted_n":5,"predicted_ms":91.273,"draft_n":2,"draft_n_accepted":2}}'
 
@@ -248,9 +228,7 @@ test("a real llama-server usage frame is read as the attempt's cost", async () =
 
   await drainSingleHop(exec, write)
 
-  // prompt_tokens is 12 -- the whole prompt. `timings.prompt_n` in the same
-  // frame is 4, the uncached remainder after an 8-token cache hit, which is
-  // why that field is not what this reads.
+  // prompt_tokens is 12, the whole prompt; `timings.prompt_n` is 4 (the uncached remainder), which is why that is not what this reads.
   expect(hopAttempt(lines)?.usage).toEqual({
     prompt_tokens: 12,
     completion_tokens: 5,
@@ -277,8 +255,7 @@ test("a streamed reply's cost is read out of its own frames", async () => {
   expect(attempt?.usage).toEqual({ prompt_tokens: 12, completion_tokens: 5, total_tokens: 17 })
 })
 
-// A frame split across two chunks is the normal case on a real socket, not an
-// edge one: the scan keeps the partial line rather than dropping the frame.
+// A frame split across chunks is the normal case on a real socket: the scan keeps the partial line.
 test('a usage frame split across chunk boundaries is still read', async () => {
   const { lines, write } = collectLines()
   const encoder = new TextEncoder()
@@ -300,8 +277,7 @@ test('a usage frame split across chunk boundaries is still read', async () => {
   expect(hopAttempt(lines)?.usage).toEqual({ total_tokens: 41 })
 })
 
-// An upstream that restates a running total every frame ends on the total,
-// not on the first figure it happened to send.
+// An upstream that restates a running total every frame ends on the total, not the first figure.
 test('the last usage frame wins', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = () =>
@@ -327,9 +303,7 @@ test('a stream that dies after stating its cost still records it, as a failure',
   const exec: HopExec = () =>
     Promise.resolve({
       status: 200,
-      // Enqueued and errored in one `start` would deliver nothing at all --
-      // `error()` discards the queue -- so the frame goes out on its own pull
-      // first, the way a socket delivers bytes before it drops.
+      // Enqueued and errored in one `start` would deliver nothing (`error()` discards the queue), so the frame goes out on its own pull first, as a socket does.
       stream: new ReadableStream<Uint8Array>({
         pull: (c) => {
           if (sent) {
@@ -349,8 +323,7 @@ test('a stream that dies after stating its cost still records it, as a failure',
   expect(attempt?.usage).toEqual({ total_tokens: 7 })
 })
 
-// The guard that keeps the scan off the hot path must not also make it miss
-// a real frame: ordinary content mentioning the word is not a usage record.
+// The guard keeping the scan off the hot path must not miss a real frame; ordinary content mentioning the word is not a usage record.
 test('content that merely says usage is not mistaken for a cost', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = () =>
@@ -364,8 +337,7 @@ test('content that merely says usage is not mistaken for a cost', async () => {
   expect(hopAttempt(lines)?.usage).toBeUndefined()
 })
 
-// The one thing that separates "cost nothing" from "cost unknown": an
-// upstream that states no cost in its frames.
+// What separates "cost nothing" from "cost unknown": an upstream that states no cost.
 test('a streamed attempt is marked streamed and carries no usage', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = () =>
@@ -378,8 +350,7 @@ test('a streamed attempt is marked streamed and carries no usage', async () => {
       }),
     })
 
-  // The line for a streamed reply is written when the stream ends, so it does
-  // not exist until something has read it to completion.
+  // A streamed reply's line is written when the stream ends, so it does not exist until read to completion.
   await drainSingleHop(exec, write)
 
   const attempt = hopAttempt(lines)
@@ -387,8 +358,7 @@ test('a streamed attempt is marked streamed and carries no usage', async () => {
   expect(attempt?.usage).toBeUndefined()
 })
 
-// `Number("1234")` would turn a provider's string into a figure someone sums,
-// and nothing downstream could tell it from a number the provider sent.
+// `Number("1234")` would turn a provider's string into a figure someone sums, indistinguishable from a number the provider sent.
 test('a non-numeric usage field is dropped, not coerced', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = () =>
@@ -415,10 +385,7 @@ test('a 4xx on hop 1 does not advance: hop 2 is never invoked', async () => {
   expect(up.requestLog).not.toContain('/unused')
 })
 
-// A key rejection is a property of THIS hop's credential, not of the
-// caller's request -- a second engine can plausibly still answer, where a
-// plain 400 (the caller's own malformed request) cannot be fixed by trying
-// a different upstream.
+// A key rejection is a property of THIS hop's credential, so another engine may still answer; a plain 400 (the caller's own malformed request) cannot be fixed by another upstream.
 test('a 401 on hop 1 advances to hop 2; a 400 on hop 1 does not', async () => {
   const advancing = startBehaviorUpstream({
     unauthed: { status: 401, body: 'no key', contentType: 'text/plain' },
@@ -599,12 +566,7 @@ test('max_egress: none drops every hop over the ceiling, wherever it sits in the
   expect(up.requestLog).not.toContain('/remote2')
 })
 
-// The boundary the bare-comparison trap gets wrong: alphabetically
-// "lan" < "none", so `egressOf(hop) <= maxEgress` as a plain string compare
-// would admit this hop under a "none" ceiling. Asserted by name, with a real
-// "lan" upstream, rather than folded into the "remote" case above -- a
-// remote-only test passes even with the broken comparator this guards
-// against.
+// Alphabetically "lan" < "none", so a plain string compare `egressOf(hop) <= maxEgress` would admit this hop under a "none" ceiling. Asserted with a real "lan" upstream: a remote-only test passes with the broken comparator.
 test('max_egress: "none" refuses a "lan" hop, not just a "remote" one', async () => {
   const result = await runChain(
     ['@/lanengine/model'],
@@ -621,10 +583,7 @@ test('max_egress: "none" refuses a "lan" hop, not just a "remote" one', async ()
   expect(JSON.stringify(result.body)).toContain('max_egress')
 })
 
-// The failure actually seen against the deployed door: a chain whose only
-// hop resolves to a local upstream must be SERVED under a "none" ceiling,
-// not refused -- the fixture that let a broken egressOf always answer
-// "remote" is exactly what let this regress silently.
+// A chain whose only hop resolves to a local upstream must be SERVED under a "none" ceiling; a fixture that always answered "remote" let this regress silently.
 test('max_egress: "none" serves a chain whose only hop is local', async () => {
   const up = startBehaviorUpstream({
     localengine: { status: 200, body: 'local answer', contentType: 'text/plain' },
@@ -731,8 +690,7 @@ test('a stream whose source fails while the client is reading nothing still emit
       body: null,
       stream: new ReadableStream<Uint8Array>({
         start(controller) {
-          // One chunk fills the wrapper's own queue, so no pull of its own is
-          // pending when the source fails -- what a client reading nothing leaves.
+          // One chunk fills the wrapper's queue, so no pull is pending when the source fails: what a client reading nothing leaves.
           controller.enqueue(new TextEncoder().encode('data: chunk\n\n'))
           fail = (err) => controller.error(err)
         },
@@ -756,8 +714,7 @@ test('a remote stream whose client reads nothing is released at the stall budget
       status: 200,
       stream: new ReadableStream<Uint8Array>({
         start(controller) {
-          // One chunk fills the wrapper's own queue, which is the state a
-          // client that stopped reading leaves its stream in.
+          // One chunk fills the wrapper's queue: the state a client that stopped reading leaves its stream in.
           controller.enqueue(new TextEncoder().encode('data: chunk\n\n'))
         },
         cancel() {
@@ -769,8 +726,7 @@ test('a remote stream whose client reads nothing is released at the stall budget
   await runChain(['@/e1/m'], baseOpts({ exec, write, stallMs: 20 }))
   await Bun.sleep(80)
 
-  // Without a stall deadline this line is never written: the socket stays
-  // open and the spend it already incurred is never recorded.
+  // Without a stall deadline this line is never written: the socket stays open and the spend is never recorded.
   const record = soleProvenanceRecord(lines)
   expect(record.attempts[0]?.ok).toBe(false)
   expect(record.attempts[0]?.failure).toContain('client stalled')
@@ -794,8 +750,7 @@ test('a client abort stops the chain instead of advancing and billing the next p
   )
 
   expect(result.status).toBe(499)
-  // The whole point: a 502 normally advances, so `second` would have been
-  // called. requestLog is the only proof it was not.
+  // A 502 normally advances so `second` would be called; requestLog is the only proof it was not.
   expect(up.requestLog).toEqual(['/slow'])
   up.stop()
 })
@@ -839,10 +794,7 @@ test("a hop whose body carries a child agent's words records the status alone", 
   expect(lines.join('')).not.toContain('CHILD_AGENT_PARSE_WORDS')
 })
 
-// `x-engined-queue-ms` (`hop.ts`'s own llama hop sets it via `HopResult.headers`)
-// merges onto the answering-route set in `finalizeTerminal`, same as every
-// other per-hop header -- so a chain reports the hop that actually answered,
-// never the one that failed first, even though that one ran too.
+// `x-engined-queue-ms` (set by the llama hop via `HopResult.headers`) merges onto the answering-route set in `finalizeTerminal` like any per-hop header, so a chain reports the hop that answered, not the one that failed first.
 test('a chain reports the queue time of the hop that answered, not the one that failed first', async () => {
   const { lines, write } = collectLines()
   const exec: HopExec = (hop) =>
@@ -872,12 +824,7 @@ serves = ["/openai/v1/chat/completions"]
 env = ["HOME"]
 `
 
-/**
- * The mark above only holds if the hop that actually builds this body sets
- * it, so this drives the real door: a failed pin probe's `detail` is the
- * child's own parsed stdout and stderr tail, and `proveAgenticPin` is the
- * one site that puts it on a `HopResult`.
- */
+/** Drives the real door: a failed pin probe's `detail` is the child's parsed stdout and stderr tail, and `proveAgenticPin` is the one site that puts it on a `HopResult`. */
 test("a failed pin probe's detail never reaches the provenance line", async () => {
   const id = 'claude-leaky'
   clearVerifiedVersion(id)

@@ -4,16 +4,7 @@ import { homedir } from 'node:os'
 import { join, posix, win32 } from 'node:path'
 import { ambientEnv, pathSearchPath } from './env.ts'
 
-/**
- * Where cursor's own installer and self-updater keep every version it has
- * ever unpacked, newest last once sorted by name: `YYYY.MM.DD-hash`.
- *
- * `$HOME` literally, not `dataHome()`. This is cursor's directory, so the
- * base is whatever cursor's installer picked; routing it through engined's
- * own XDG resolution would point the lookup at engined's data root the
- * moment `XDG_DATA_HOME` is set and find nothing there. The opposite rule
- * from `config.ts`'s `~/.local/share/` prefix, which IS engined's own data.
- */
+/** Where cursor's installer and self-updater keep every unpacked version (`YYYY.MM.DD-hash`, newest last once sorted). `$HOME` literally, not `dataHome()`: this is cursor's directory, and engined's XDG resolution would miss it when `XDG_DATA_HOME` is set (the opposite of `config.ts`'s `~/.local/share/`, which is engined's own data). */
 export function cursorInstallFor(
   platform: NodeJS.Platform,
   home: string,
@@ -49,15 +40,7 @@ export function grokAgentHost(
     : posix.join(grokHome || posix.join(home, '.grok'), 'bin', 'agent-host')
 }
 
-/**
- * Where the Cursor CLI and its Grok rename put the binary -- `cursor-agent`
- * on PATH (the installers' own link; never the bare `agent` both also claim,
- * which may be either), then Grok's `agent-host`, then Cursor's versions
- * directory, the last two for a shell whose PATH does not carry
- * `~/.local/bin` (a `--user` systemd unit, say). An absent binary throws,
- * naming where this looked, rather than returning a bare name a spawned
- * child's own PATH might resolve to nothing, or to some other program.
- */
+/** Where the Cursor CLI and Grok rename put the binary: `cursor-agent` on PATH (never the bare `agent` both claim), then Grok's `agent-host`, then Cursor's versions directory, for a shell without `~/.local/bin` (a `--user` unit). An absent binary throws naming where it looked, rather than return a bare name a child's PATH might resolve to some other program. */
 export function resolveCursorBinary(
   // `Bun.which` alone searches the PATH the process started with, not the one it has now.
   which: (cmd: string) => string | null = (cmd) => Bun.which(cmd, { PATH: pathSearchPath() }),
@@ -75,8 +58,7 @@ export function resolveCursorBinary(
   try {
     versions = readdirSync(versionsDir).sort()
   } catch {
-    // No installer directory either -- versions stays empty, and the
-    // throw below reports both lookups failed.
+    // No installer directory either: versions stays empty and the throw below reports both lookups failed.
   }
   const newest = versions.at(-1)
   const binary = newest === undefined ? undefined : join(versionsDir, newest, exe)

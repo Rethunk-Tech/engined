@@ -155,8 +155,7 @@ describe('buildRunArgs', () => {
     expect(argv).toContain('--volume=/:/host')
     expect(argv).toContain('/bin/sh -c')
     expect(argv).toContain('; rm -rf /')
-    // Nothing was split: every value is exactly one element, so docker sees no
-    // new flag and no shell ever parses the string.
+    // Nothing was split: every value is one element, so docker sees no new flag and no shell parses it.
     expect(argv.some((arg) => arg.includes(' '))).toBe(true)
     expect(argv.filter((arg) => arg === '--volumes')).toEqual([])
     // The entrypoint's remaining words and the command follow the image.

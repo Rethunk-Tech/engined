@@ -1,18 +1,11 @@
 import { DEFAULT_IDLE_STOP_SECONDS } from './engineEntries.ts'
 /**
- * `POST /openai/v1/images/generations`: the fifth modality, on the same
- * OpenAI shape as chat, embeddings, speech and transcription.
+ * `POST /openai/v1/images/generations`: the fifth modality on the OpenAI shape. It does not
+ * replace the mediated comfy proxy: node graphs, custom samplers and video jobs are not
+ * expressible as an OpenAI image request and still go through `/engined/v1/comfy/...`.
  *
- * It does not replace the mediated comfy proxy and is not meant to. A node
- * graph, a custom sampler, a video job -- none of those is expressible as an
- * OpenAI image request, and a consumer that needs them still speaks comfy
- * through `/engined/v1/comfy/...`. This is for the caller that wants a prompt
- * turned into an image and should not have to learn a workflow format to get
- * one.
- *
- * The graph is the engine's own (`images_workflow` in its spec), because its
- * wiring is what fails silently. Only the checkpoint filenames vary by
- * install, and those come from the comfy route's `[route.args]`.
+ * The graph is the engine's own (`images_workflow` in its spec) because its wiring fails silently;
+ * only the checkpoint filenames vary by install, from the comfy route's `[route.args]`.
  */
 
 import { readFileSync } from 'node:fs'
@@ -70,14 +63,7 @@ const IMAGE_EDGE_ALIGNMENT_PX = 8
 const sizeDim = (n: number): boolean =>
   n >= MIN_IMAGE_EDGE_PX && n <= MAX_IMAGE_EDGE_PX && n % IMAGE_EDGE_ALIGNMENT_PX === 0
 
-/**
- * Replaces every `${name}` in the graph with `values[name]`, keeping the
- * value's own type -- `${width}` becomes a number, not `"512"`.
- *
- * A placeholder with no value throws rather than being sent: a graph edit that
- * names something the door does not supply is a broken render, and comfy
- * would answer for it with a shape error naming a node instead of the graph.
- */
+/** Replaces every `${name}` in the graph with `values[name]`, keeping its type (`${width}` becomes a number). A placeholder with no value throws: comfy would answer with a shape error naming a node, not the graph. */
 export function fillWorkflow(node: unknown, values: Record<string, unknown>): unknown {
   if (typeof node === 'string') {
     const placeholder: RegExpExecArray | null = PLACEHOLDER.exec(node)
@@ -95,8 +81,7 @@ export function fillWorkflow(node: unknown, values: Record<string, unknown>): un
   }
   if (isRecord(node)) {
     return Object.fromEntries(
-      // `_comment` is the graph's own prose. Sending it would have comfy
-      // reject the whole prompt for an unknown node.
+      // `_comment` is the graph's own prose; sending it makes comfy reject the prompt for an unknown node.
       Object.entries(node)
         .filter(([key]) => key !== '_comment')
         .map(([key, value]) => [key, fillWorkflow(value, values)]),
@@ -137,8 +122,7 @@ function parseImageRequest(body: Record<string, unknown>): ImageRequest | Respon
     width,
     height,
     n,
-    // A fixed seed makes every request for one prompt the same image, which is
-    // not what a caller asking twice wants. Honoured when given.
+    // A fixed seed makes every request for one prompt the same image; honoured only when given.
     seed: typeof body.seed === 'number' ? body.seed : Math.floor(Math.random() * SEED_MAX),
   }
 }
@@ -156,11 +140,7 @@ function checkpointArgs(route: ResolvedRoute): Record<string, unknown> | Respons
   return Object.fromEntries(required.map((key) => [key, route.args[key]]))
 }
 
-/**
- * The values every graph takes, whichever verb is rendering. The two differ
- * only in what they add: generations supplies the empty latent's dimensions,
- * edits the uploaded filename and how much of it to keep.
- */
+/** The values every graph takes, whichever verb renders: generations adds the latent's dimensions, edits the uploaded filename and how much of it to keep. */
 export function commonValues(
   request: { prompt: string; negative: string; seed: number },
   checkpoints: Record<string, unknown>,
@@ -201,9 +181,7 @@ async function submitOne({
   /** Set only while a caller is listening for progress, so comfy addresses frames to that socket. */
   clientId?: string
 }): Promise<string | Refusal> {
-  // One prompt per image rather than a batch: the door submits one at a time
-  // anyway, and a batch that fails half way answers with neither an image
-  // nor a count a caller can act on.
+  // One prompt per image rather than a batch: the door submits one at a time and a half-failed batch yields neither an image nor a usable count.
   const filled = fillWorkflow(workflow, values(index))
   let promptId: string | undefined
   const answered = await submitComfyPrompt({
@@ -267,20 +245,12 @@ function openImageEventStream(ctx: DoorContext, job: ImageJob): Response {
 }
 
 /**
- * One render, whichever verb asked for it: lease the engine, submit `n`
- * prompts, wait for each, and write the one provenance line. A comfy engine
- * with no lease idle-stops out from under a job it is still running -- the
- * mediated proxy never had this problem, since a consumer polling `/history`
- * keeps touching the door.
- *
- * `plan` runs inside the lease and after the address is known, because an
- * edit has to upload its image to that container before it can name it in a
- * graph. It answers with the per-image values, or the refusal that ends the
- * call.
- *
- * `Accept: text/event-stream` answers with progress while that wait runs, then
- * one `image` event carrying the same JSON a buffered call returns. Every
- * other request is that JSON response itself.
+ * One render, whichever verb asked: lease the engine, submit `n` prompts, wait for each, and write
+ * the one provenance line. The lease matters because a comfy engine idle-stops under a running job
+ * (the mediated proxy's `/history` polling keeps touching the door). `plan` runs inside the lease
+ * once the address is known, since an edit uploads its image to that container first, and answers
+ * with per-image values or the refusal. `Accept: text/event-stream` streams progress then one
+ * `image` event with the buffered JSON.
  */
 export function renderWith(ctx: DoorContext, job: ImageJob): Promise<Response> {
   return wantsImageEvents(job.request)
@@ -294,11 +264,7 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
   const startedAt = Date.now()
   let leased = false
   let stopProgress: (() => void) | undefined
-  /**
-   * Every failure return goes through `refuse`, so the line written below names
-   * the same words the caller was given rather than reporting a render that
-   * never happened as a success.
-   */
+  /** Every failure return goes through `refuse`, so the line written below names what the caller was told. */
   let refusal: Refusal | undefined
   const refuse = (r: Refusal): Response => {
     refusal = r
@@ -333,8 +299,7 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
     }
     const deadline = Date.now() + ctx.getConfig().chat_timeout_seconds * MS_PER_SECOND
     const rendered: RenderedImage[] = []
-    // Image i+1 is submitted once /history shows image i done, so the GPU is
-    // never left waiting for the container's queue check to come round.
+    // Image i+1 is submitted once /history shows image i done, so the GPU never waits on the queue check.
     for (let index = 0; index < n; index++) {
       const id = await submitOne({
         ctx,
@@ -385,8 +350,7 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
       ctx.lifecycle.endLease(route.engine, entry?.idle_stop_seconds ?? DEFAULT_IDLE_STOP_SECONDS)
     }
     const ok = refusal === undefined
-    // One place words a failure, so an image refusal reads in journald exactly
-    // as a chat hop's or an audio call's does.
+    // One place words a failure, so an image refusal reads in journald as a chat hop's or audio call's does.
     const failure =
       refusal === undefined
         ? undefined
@@ -400,8 +364,7 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
       attempts: [
         {
           engine: route.engine,
-          // A comfy route is modelless, so the engine id is the whole
-          // address a provenance reader can match on.
+          // A comfy route is modelless, so the engine id is the whole address a provenance reader can match.
           model: route.engine,
           ok,
           ...(failure === undefined ? {} : { failure }),
@@ -409,8 +372,7 @@ async function renderImage(ctx: DoorContext, job: ImageJob, emit?: ImageEmit): P
           upstream_used: route.upstream ?? undefined,
         },
       ],
-      // The record's fields name what actually answered, so both are null
-      // when nothing did; the attempt above keeps the resolved ids either way.
+      // Both are null when nothing answered; the attempt above keeps the resolved ids.
       engine_used: ok ? route.engine : null,
       upstream_used: ok ? (route.upstream ?? null) : null,
     }

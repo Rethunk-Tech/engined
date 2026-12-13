@@ -41,12 +41,7 @@ const posixTest = process.platform === 'win32' ? test.skip : test
 
 const TEST_ROOT = makeTestRoot('engined-door-test-')
 
-/**
- * `model_reported` is what the engine echoed in the body; `model_resident` is
- * what its own `GET /v1/models` says answered. Asserting they DIFFER is the
- * point of every caller: equal values would pass a weaker check while proving
- * nothing about which of the two a field actually came from.
- */
+/** `model_reported` is the engine's body echo; `model_resident` is what its `GET /v1/models` says answered. Callers assert they DIFFER: equal values would prove nothing about which a field came from. */
 function reportedAndResident(lines: string[]) {
   const { attempts } = soleProvenanceRecord(lines)
   return {
@@ -89,8 +84,7 @@ describe('the door: answering-route headers', () => {
       llamaHttpClient: makeStreamingReportedHttpClient(chunks),
       write: () => undefined,
     })
-    // Headers are already on the `Response` before the stream is read at
-    // all -- the whole point of committing to a hop before the body flows.
+    // Headers are on the `Response` before the stream is read: the point of committing to a hop before the body flows.
     expect(res.headers.get('x-engined-route')).toBe('@/local-llama/ornith')
     expect(res.headers.get('x-engined-egress')).toBe('none')
     await res.text()
@@ -154,14 +148,7 @@ describe('the door: answering-route headers', () => {
   )
 })
 
-/**
- * `/models/load` and `/models/unload` always succeed; `/openai/v1/models` reports whichever id last
- * loaded: "ornith" while `loadAndWait` is still polling, so the proxy can
- * proceed, and "ornith-real" once the chat has answered -- standing in for the
- * GGUF that actually served it, read fresh per attempt rather than copied from
- * what the chat response echoed. `undefined` means the url is the chat call
- * itself, for the caller to answer.
- */
+/** `/models/load` and `/models/unload` always succeed; `/openai/v1/models` reports "ornith" while `loadAndWait` polls and "ornith-real" once the chat has answered (the GGUF that served it, read fresh per attempt). `undefined` means the url is the chat call. */
 
 function twoEngineFailoverDoor(llamaHttpClient: HttpClient) {
   const { cfg: base, root } = twoEngineDoorConfig(TEST_ROOT)
@@ -224,20 +211,14 @@ function makeStaleReportedHttpClient(): HttpClient {
       return Promise.resolve(lifecycle)
     }
     chatAnswered = true
-    // The engine echoes the router id it was given back in `model` -- the
-    // INI section name, never the GGUF that actually answered.
+    // The engine echoes the router id it was given (the INI section name), never the GGUF that answered.
     return Promise.resolve(
       Response.json({ id: 'resp-1', model: 'ornith', choices: [{ message: { content: 'hi' } }] }),
     )
   }
 }
 
-/**
- * Mirrors `makeStaleReportedHttpClient`, but the chat call answers as a
- * chunked SSE stream instead of one JSON body -- each element of `chunks` is
- * enqueued as its own `ReadableStream` write, so a frame split across chunk
- * boundaries is exercised the same way a real upstream would split it.
- */
+/** As `makeStaleReportedHttpClient`, but the chat answers as chunked SSE; each chunk is its own write so frames split across chunks as a real upstream splits them. */
 function makeStreamingReportedHttpClient(chunks: string[]): HttpClient {
   let chatAnswered = false
   return (url: string) => {
@@ -360,8 +341,7 @@ describe('the door: provenance model fields', () => {
     const res = await door.fetch(
       chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content: 'hi' }] }),
     )
-    // Draining the body is what completes the underlying stream and fires
-    // the deferred provenance line, same as a real consumer reading it.
+    // Draining the body completes the stream and fires the deferred provenance line, as a real consumer does.
     await res.json()
     expect(reportedAndResident(lines)).toEqual(ORNITH_REPORTED_AND_RESIDENT)
   })
@@ -389,10 +369,7 @@ describe('the door: extras injects the resident model for the right role', () =>
       write: () => undefined,
     })
 
-    // Warm both roles: chat first, then vision *last* — a door-side "last
-    // model proxied to this engine, any role" approximation would report
-    // vision here, since it was the most recent call. Asking the router for
-    // the chat role specifically must still report the chat model.
+    // Warm chat first, then vision last: a door-side "last model proxied" approximation would report vision, but the chat role must still report the chat model.
     await (
       await door.fetch(
         chatRequest({ model: '@/local-llama/ornith', messages: [{ role: 'user', content: 'hi' }] }),
@@ -443,12 +420,7 @@ function llamaDoorConfigWithComfy(): { cfg: Config; root: string } {
 }
 
 describe('the door: extras address one named engine, and refuse any other', () => {
-  /**
-   * `:id` is a raw engine id, so a comfy-shaped engine carrying `models_dir`
-   * alongside local-llama is not ambiguous -- it is simply a
-   * different id. What matters is that naming it is refused rather than
-   * starting that container and posting a chat body into it.
-   */
+  /** `:id` is a raw engine id, so a comfy-shaped engine with `models_dir` beside local-llama is just another id; naming it must be refused rather than start the container and post a chat body into it. */
   test('tokenize against the named llama engine reaches it, and against a comfy-shaped engine 400s', async () => {
     const { cfg, root } = llamaDoorConfigWithComfy()
     const recorded: { body: string }[] = []
@@ -478,10 +450,7 @@ describe('the door: extras address one named engine, and refuse any other', () =
 })
 
 describe('no response ever carries a container address', () => {
-  // Grepping the raw JSON text, not typed field access: a field the wire
-  // TYPE no longer declares would still typecheck clean even if some call
-  // site smuggled it back in through a spread -- only the actual bytes on
-  // the wire prove it is gone.
+  // Grep the raw JSON text, not typed access: a field the wire type dropped would still typecheck if smuggled back through a spread; only the bytes prove it gone.
   test('GET /engined/v1/engines, with a running llama and a running comfy, mentions no private_url anywhere', async () => {
     const { cfg: base, root } = llamaDoorConfigWithComfy()
     const cfg: Config = {
@@ -663,10 +632,7 @@ describe('wire_model: the id sent upstream can differ from the address segment',
     )
     const { status, sent } = await outgoingModelFor(cfg, '@/hosted/glm-5.2:free')
     expect(status).toBe(200)
-    // The config's own address segment must never leak onto the wire once
-    // a wire_model is configured -- the config-read trap this exists to
-    // catch is a test that asserts the route's `model` field and calls it
-    // proof of what was actually sent.
+    // The config's address segment must not leak onto the wire once a wire_model is configured; asserting the route's `model` field would not prove what was sent.
     expect(sent).toBe('z-ai/glm-5.2:free')
     expect(sent).not.toBe('glm-5.2:free')
   })

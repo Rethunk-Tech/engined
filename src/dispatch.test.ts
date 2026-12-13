@@ -27,13 +27,7 @@ const TRANSCRIPTIONS = '/openai/v1/audio/transcriptions'
 const EMBEDDINGS = '/openai/v1/embeddings'
 const RERANK = '/openai/v1/rerank'
 
-/**
- * A spec-less, model-bearing engine that serves chat. Stands in wherever a
- * test needs "some engine with a route on it" and does not care which kind
- * -- `openai-http` because, unlike `agentic-cli`, a spec-less engine of this
- * kind has a real built-in spec (an agentic-cli one has no built-in launch
- * to fall back to and refuses at registry construction).
- */
+/** A spec-less, model-bearing chat engine for tests that need "some engine with a route". `openai-http` because an `agentic-cli` engine has no built-in launch and refuses at registry construction. */
 function remoteOpenaiHttp(id: string): EngineEntry {
   return engine({ id, kind: 'openai-http' })
 }
@@ -48,9 +42,7 @@ function registry(cfg: Config, enginesRoot = '/nonexistent'): EngineRegistry {
 }
 
 describe('disabled engines', () => {
-  // Config parse drops a disabled engine's routes and chain hops, so the
-  // reachable route is a fully-qualified request naming it directly --
-  // which resolves, and then must be refused as disabled rather than missing.
+  // Config parse drops a disabled engine's routes and hops, so the reachable route is a fully-qualified request naming it, which must be refused as disabled rather than missing.
   test('a qualified request onto one is refused as disabled, not as nonexistent', () => {
     const cfg = config({
       engines: [remoteOpenaiHttp('engineA'), { ...remoteOpenaiHttp('off'), disabled: true }],
@@ -205,10 +197,7 @@ describe('modelless engine addressing', () => {
   test("comfy's serves names no OpenAI endpoint: its route resolves but no content endpoint accepts it", () => {
     const cfg = comfyLocalConfig()
     const reg = registry(cfg, ENGINES_ROOT)
-    // The route itself is found (a different failure than "no such route"
-    // below would report), and only the endpoint gate refuses it -- comfy's
-    // real `serves` is its own mediated proxy paths, none of them this
-    // door's OpenAI-shaped chat endpoint.
+    // The route is found (not "no such route"); only the endpoint gate refuses it, since comfy's `serves` is its own proxy paths.
     const result = resolveModel('@/comfy/local', CHAT, { config: cfg, registry: reg })
     expect(result.ok).toBe(false)
     expect(!result.ok && result.error).toContain('does not serve')
@@ -307,9 +296,7 @@ describe('segment count decides the reading', () => {
   })
 
   test('a one-segment address resolves to exactly one route and does not walk on failure', () => {
-    // "near" is the lowest-egress candidate but does not serve chat -- the
-    // resolver commits to it and reports the endpoint mismatch rather than
-    // falling through to "far", which does serve it.
+    // "near" is the lowest-egress candidate but does not serve chat; the resolver commits to it and reports the mismatch rather than fall through to "far".
     const cfg = farAndNearConfig(remoteTts('near'))
     const result = resolveModel('@/ornith', CHAT, { config: cfg, registry: registry(cfg) })
     expect(result.ok).toBe(false)
@@ -411,12 +398,7 @@ describe('chains', () => {
   })
 })
 
-/**
- * A role that claims a door path answers it and nothing else, and every role
- * that claims none answers everything unclaimed. The pairs below are the
- * whole property: each claiming role refuses the other's path as well as
- * chat, which a two-way embedding-vs-everything split could not express.
- */
+/** A role claiming a door path answers it and nothing else; roles claiming none answer everything unclaimed. Each claiming role refuses the other's path as well as chat, which a two-way split could not express. */
 describe("a role's claimed endpoint", () => {
   const Claimed: readonly [Role, string][] = [
     ['embedding', EMBEDDINGS],
@@ -450,15 +432,7 @@ describe("a role's claimed endpoint", () => {
   })
 })
 
-/**
- * Translations is the one path a role cannot decide: whisper's own spec
- * offers it, and whether a given route may answer depends on an explicit
- * opt-in, not on the route merely existing. The default (key absent) does
- * not serve the path. `translate = true` serves it and is still not a claim
- * the English is right. Tested against `routeServes` directly because no
- * spec-less engine serves the path -- only whisper's shipped spec does, so a
- * fixture engine cannot express the question.
- */
+/** Translations is the one path a role cannot decide: whisper's spec offers it and a route must opt in (`translate = true`, still no claim the English is right). Tested against `routeServes` directly since only whisper's shipped spec serves it. */
 describe("a route's translate declaration", () => {
   const WhisperServes = [CONTENT_ENDPOINT_TRANSCRIPTIONS, CONTENT_ENDPOINT_TRANSLATIONS]
 
@@ -466,8 +440,7 @@ describe("a route's translate declaration", () => {
     expect(routeServes({}, WhisperServes)).toEqual([CONTENT_ENDPOINT_TRANSCRIPTIONS])
   })
 
-  // `translate = false` is a declaration that this model cannot, and must read
-  // the same as saying nothing -- not as "the key is present, so allow it".
+  // `translate = false` declares the model cannot, and must read as saying nothing, not "key present, so allow".
   test('translate = false is refused exactly as an absent key is', () => {
     expect(routeServes({ translate: false }, WhisperServes)).toEqual([
       CONTENT_ENDPOINT_TRANSCRIPTIONS,
@@ -478,8 +451,7 @@ describe("a route's translate declaration", () => {
     expect(routeServes({ translate: true }, WhisperServes)).toEqual(WhisperServes)
   })
 
-  // The gating is subtractive, so an engine that never offered the path is
-  // not handed one by a route declaring the key.
+  // Gating is subtractive: an engine that never offered the path is not handed one by a route declaring the key.
   test("declaring it does not invent a path the engine's spec does not serve", () => {
     expect(routeServes({ translate: true }, [CONTENT_ENDPOINT_TRANSCRIPTIONS])).toEqual([
       CONTENT_ENDPOINT_TRANSCRIPTIONS,
@@ -493,8 +465,7 @@ describe('routeForHop', () => {
 
   test('a disabled route is never the resolved hop', () => {
     const routes = [AmbientOff, LocalOn]
-    // Ambient outranks local among served routes -- but this ambient one is
-    // not served, so local is the whole served set.
+    // Ambient outranks local among served routes, but this ambient one is not served.
     expect(routeForHop(routes, 'e', 'm')?.upstream).toBe('local')
     expect(routeForHop(routes, 'e', 'm', 'local')?.upstream).toBe('local')
   })

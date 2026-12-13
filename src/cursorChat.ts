@@ -34,12 +34,7 @@ interface ChatChunk {
   }
 }
 
-/**
- * Ask the local route for the next step. Streaming is what lets the CLI show
- * an answer as it is written rather than after a local model has thought for
- * a minute, and it is the only way reasoning reaches the thinking frames at
- * all -- a buffered reply has already lost the ordering.
- */
+/** Asks the local route for the next step. Streaming lets the CLI show an answer as written and is the only way reasoning reaches the thinking frames; a buffered reply has lost the ordering. */
 export async function completeLocally(
   ctx: DoorContext,
   messages: ChatMessage[],
@@ -113,11 +108,7 @@ function stitchToolCalls(calls: ToolCallSlot[], parts: ToolCallDelta[], on: Stre
   }
 }
 
-/**
- * Read an OpenAI-shaped SSE completion. Tool calls arrive as indexed deltas
- * that have to be stitched back together before they mean anything, and the
- * usage block only appears on the final chunk.
- */
+/** Reads an OpenAI-shaped SSE completion: tool calls arrive as indexed deltas to stitch back together, and usage appears only on the final chunk. */
 async function readChatStream(
   body: ReadableStream<Uint8Array>,
   on: StreamSink,

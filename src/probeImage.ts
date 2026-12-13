@@ -1,9 +1,4 @@
-/**
- * The two images a vision probe asks a model about, synthesised here rather
- * than shipped as fixtures: a split-colour field, and rendered digits the
- * model must read back. A PNG encoder small enough to carry is cheaper than a
- * binary asset nothing else needs.
- */
+/** The two images a vision probe asks about, synthesised rather than shipped: a split-colour field and rendered digits to read back. A small PNG encoder is cheaper than an asset nothing else needs. */
 
 import { crc32, deflateSync } from 'node:zlib'
 
@@ -64,19 +59,13 @@ function pngChunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 /**
- * A minimal PNG encoder rather than a fixture file: no image library is
- * installed in node_modules (checked). `deflateSync` (node:zlib) already
- * produces the zlib-wrapped stream IDAT requires; `Bun.deflateSync` does not
- * -- it emits raw deflate with no header/adler32, confirmed by a failed
- * `inflateSync` round trip, which is why this uses the node import.
+ * A minimal PNG encoder rather than a fixture: no image library is installed. It uses
+ * `deflateSync` from node:zlib because `Bun.deflateSync` emits raw deflate with no zlib header,
+ * which IDAT requires.
  *
- * Two vertical halves, not one flat colour. The defect this image exists to
- * catch returns a confident, plausible, WRONG description, and against a
- * single colour a wrong answer still lands on the expected word often enough
- * to pass: there are only a handful of words a model reaches for, so the
- * check is barely better than a coin flip. Naming two colours AND their order
- * is something a description that did not read the image cannot get right by
- * reaching for a likely word.
+ * Two vertical halves, not one flat colour: the defect this image catches returns a confident,
+ * plausible WRONG description, and against one colour a wrong answer often lands on the expected
+ * word. Naming two colours AND their order cannot be done by reaching for a likely word.
  */
 export function splitColorPng(
   size: number,
@@ -104,12 +93,7 @@ function encodePng(width: number, height: number, raw: Buffer): Uint8Array {
   ])
 }
 
-/**
- * A 5x7 bitmap per digit, one string per scanline. Digits only, and that is
- * the point: a `read` probe needs a string no model could have memorised, so
- * it is generated per run, and ten glyphs is the whole alphabet that needs.
- * Letters would add glyphs without adding proof.
- */
+/** A 5x7 bitmap per digit, one string per scanline. Digits only: a `read` probe needs a per-run string no model could have memorised, and ten glyphs suffice. */
 const DIGIT_GLYPHS: readonly string[][] = [
   ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
   ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -135,15 +119,7 @@ const MARGIN = 2
 const INK = 0
 const PAPER = 255
 
-/**
- * The digit string rendered black on white, big enough to read.
- *
- * A `read` route recognises characters rather than describing a scene, so the
- * two-colour image proves nothing about it -- asked to name colours,
- * PaddleOCR-VL answers with degenerate repetition. This is the
- * same idea as that image (ground truth this code created, so the right answer
- * is known) aimed at what the model actually does.
- */
+/** The digit string rendered black on white. A `read` route recognises characters, so the two-colour image proves nothing about it (PaddleOCR-VL answers colour questions with degenerate repetition); same idea, aimed at what the model does. */
 export function digitsPng(text: string): Uint8Array {
   const cells = text.length * (GLYPH_WIDTH + GLYPH_GAP) - GLYPH_GAP + MARGIN * 2
   const width = cells * GLYPH_SCALE

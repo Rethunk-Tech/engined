@@ -58,12 +58,7 @@ function tempModelsDir(...files: string[]): string {
   return dir
 }
 
-/**
- * A minimal llama-shaped engine + one chat route whose GGUF actually exists.
- * `kind = "openai-http"` makes the engine spec-less, so `loadConfig` never
- * reads a spec file off disk to learn its upstream trait -- these tests are
- * about the five tables, not about what happens to be installed.
- */
+/** A minimal llama-shaped engine and one chat route whose GGUF exists. `kind = "openai-http"` makes the engine spec-less, so `loadConfig` reads no spec file. */
 function llamaEngineAndRoute(): string {
   const dir = tempModelsDir('ornith.gguf')
   return `
@@ -181,12 +176,7 @@ function writeSpecDir(lines: readonly string[]): string {
   return specDir
 }
 
-/**
- * The worked config, five tables: an [[upstream]] a route names explicitly
- * ("local"), a second upstream a route redirects to ("moonshot"), every
- * shipped-shape engine given `kind` so parsing never reads a spec file off
- * disk, and both chains config.example.toml carries.
- */
+/** The worked config, five tables: an explicit "local" upstream, a "moonshot" redirect upstream, shipped-shape engines given `kind` (no spec read), and both chains config.example.toml carries. */
 function workedConfig(): string {
   const ornithFile = 'gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTPv2-25G-ICE.gguf'
   const embedFile = 'Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf'
@@ -320,9 +310,7 @@ test('the worked config parses clean', () => {
   expect(cfg.engines).toHaveLength(EXPECTED_ENGINE_COUNT)
   expect(cfg.routes).toHaveLength(EXPECTED_ROUTE_COUNT)
   expect(cfg.upstreams.map((u) => u.id)).toEqual(['local', 'moonshot'])
-  // Capabilities are consumed off the route, never off a [[model]] row: the
-  // row is folded in at parse, and a route declaring its own carries them the
-  // same way. Both sources land here, and nothing else carries any.
+  // Capabilities are read off the route, never a [[model]] row: the row is folded in at parse.
   expect(cfg.routes.filter((r) => r.input !== undefined).map((r) => r.model)).toEqual([
     'ornith',
     'vision',
@@ -581,9 +569,7 @@ test('a disabled chain drops it while its engines and routes stay served', () =>
 
 test("tilde in a route's filename is expanded to an absolute path", () => {
   const toml = `${LLAMA_ENGINE}\n[[route]]\nengine = "local-llama"\nupstream = "local"\nmodel = "x"\nfilename = "y.gguf"\nrole = "chat"\n`
-  // No file on disk -- the escape check passes (tilde expanded, still under
-  // the dir) and the existence check is what should fire, naming an absolute
-  // path rather than the literal "~".
+  // No file on disk: the escape check passes (tilde expanded, under the dir) and the existence check must fire, naming an absolute path rather than "~".
   expect(() => loadConfig(writeConfig(toml))).toThrow(RX_ABSOLUTE_MODELS_DIR)
 })
 
@@ -794,9 +780,7 @@ describe('chain hops', () => {
   })
 
   test("a hop naming a model that exists only on a different engine fails at parse, not silently at the wrong engine's default", () => {
-    // "ornith" is real -- just not on "claude". A flat model-name check
-    // would have let this hop through clean and run claude's default model
-    // at runtime; the pair check refuses it here instead.
+    // "ornith" is real, just not on "claude": a flat model-name check would let this hop run claude's default model; the pair check refuses it.
     const message = parseMessage(
       `${llamaEngineAndRoute()}\n[[engine]]\nid = "claude"\nkind = "agentic-cli"\n\n[[chain]]\nid = "c"\nhops = ["@/claude/ornith"]\n`,
     )
@@ -805,9 +789,7 @@ describe('chain hops', () => {
   })
 
   test('a modelless engine is a chain hop by its upstream, which is the only address it has', () => {
-    // Every TTS route declares no model, so "@/piper/local" names an upstream
-    // in its second segment. Read as a model it resolves to nothing, and no
-    // audio engine could be a hop at all.
+    // Every TTS route declares no model, so "@/piper/local" names an upstream in its second segment; read as a model it resolves to nothing.
     const cfg = loadConfig(
       writeConfig(
         `${LOCAL_UPSTREAM}\n[[engine]]\nid = "piper"\nkind = "tts"\n\n[[route]]\nengine = "piper"\nupstream = "local"\n\n[[chain]]\nid = "chain-speech"\nhops = ["@/piper/local"]\n`,
@@ -911,11 +893,7 @@ filename = "should-not-be-here.gguf"
     expect(() => loadConfig(writeConfig(toml))).toThrow(RX_MUST_NOT_FILENAME)
   })
 
-  // `vision` says what a vision model DOES with an image -- describes a scene,
-  // or reads the characters in one -- which nothing else on a route says. On a
-  // route that is not a vision route it means nothing, and a key that means
-  // nothing must not be quietly accepted: someone wrote it believing it did
-  // something.
+  // `vision` says what a vision model does with an image (describe or read), which nothing else on a route says; on a non-vision route it must not be quietly accepted.
   test('a "vision" on a route that is not role = "vision" is fatal, not ignored', () => {
     const toml = `
 [[engine]]
@@ -930,9 +908,7 @@ vision = "read"
     expect(() => loadConfig(writeConfig(toml))).toThrow(RX_VISION_WITHOUT_ROLE)
   })
 
-  // Defaulting to "describe" is the wrong answer for half the vision routes on
-  // this box: a reader sent the describe check fails it while working
-  // correctly, and nothing in that failure says the config is at fault.
+  // Defaulting to "describe" is wrong for half the vision routes: a reader fails the describe check while working correctly, and nothing says the config is at fault.
   test('a vision route that does not say which kind it is refuses to parse', () => {
     const toml = `
 [[engine]]
@@ -977,9 +953,7 @@ role = "chat"
     expect(() => loadConfig(writeConfig(toml))).toThrow(RX_MUST_NOT_ROLE)
   })
 
-  // A route proxied to a real upstream (not this box's "local") has no local
-  // file to describe, whatever kind its engine is -- the message must not
-  // guess at a reason that assumes agentic.
+  // A route proxied to a real upstream has no local file to describe whatever its engine kind; the message must not assume agentic.
   test('a route proxied to a real upstream must not declare filename, and the message does not call it agentic', () => {
     const message = parseMessage(`
 [[upstream]]
@@ -1002,11 +976,7 @@ filename = "should-not-be-here.gguf"
     expect(message).not.toContain('agentic')
   })
 
-  // [route.args] reaches argv only via llama.ts's preset-INI renderer, gated
-  // on the same parse-tier boundary as filename/role. A route on an engine
-  // with no local model store had its args parsed and forbidden-flag-checked
-  // but then simply never read again -- the same accept-and-drop failure the
-  // closed key sets exist to prevent.
+  // [route.args] reaches argv only via llama.ts's preset-INI renderer, gated on the same parse-tier boundary as filename/role; otherwise args are parsed, flag-checked, then never read (the accept-and-drop failure closed key sets prevent).
   test('[route.args] on an engine with no models_dir is rejected -- nothing ever reads it', () => {
     const message = parseMessage(`
 [[engine]]
@@ -1322,20 +1292,13 @@ describe('engine/upstream required/forbidden fields', () => {
     expect(() => loadConfig(writeConfig(toml))).toThrow(RX_MISSING_EGRESS)
   })
 
-  // The list is rendered from EGRESS_RANK rather than written out, so an
-  // added egress level reaches the operator's error without a second edit --
-  // asserting the literal is what proves the rendering, not the intent.
+  // The list is rendered from EGRESS_RANK so a new level reaches the error without a second edit; asserting the literal proves the rendering.
   test('an egress that is not one refuses at parse, naming every value that is', () => {
     const toml = `[[upstream]]\nid = "x"\negress = "internet"\n`
     expect(() => loadConfig(writeConfig(toml))).toThrow(EGRESS_MUST_BE_ONE_OF)
   })
 
-  /**
-   * `local` names this box everywhere it appears -- `defaultUpstreamFor`
-   * and `localFileForbiddenReason` both read it as such. A config that
-   * pointed it off-machine would make both of them lie, so the refusal is
-   * at parse, before route defaulting ever reads the literal.
-   */
+  /** `local` names this box everywhere (`defaultUpstreamFor`, `localFileForbiddenReason`); an off-machine `local` would make both lie, so it is refused at parse. */
   test('the reserved id local cannot carry a base_url or a secret', () => {
     const withUrl = `[[upstream]]\nid = "local"\negress = "none"\nbase_url = "https://elsewhere"\n`
     const withSecret = `[[upstream]]\nid = "local"\negress = "remote"\n\n  [upstream.secret]\n  keyring = "x"\n`
@@ -1346,10 +1309,7 @@ describe('engine/upstream required/forbidden fields', () => {
     ).not.toThrow()
   })
 
-  // A remote, non-agentic engine's [engine.args] are wire parameters rather
-  // than process flags -- remote.ts hands them to whichever dialect the door
-  // is speaking (ElevenLabs' model_id is the first). They parse and survive
-  // regardless of whether the engine's own routes proxy anywhere.
+  // A remote, non-agentic engine's [engine.args] are wire parameters (remote.ts hands them to the dialect, e.g. ElevenLabs' model_id) and survive whether or not its routes proxy anywhere.
   test("an engine's [engine.args] parse and survive to the entry", () => {
     const toml = `
 [[engine]]
@@ -1526,10 +1486,7 @@ vision = "describe"
   expect(() => loadConfig(writeConfig(toml))).toThrow(RX_MODELS_MAX_ROLES)
 })
 
-// Both config sites validate KEYS, so every one of these declares its flag
-// the only way a config can -- as a key -- and gives it the value that would
-// be most tempting to wave through. A value beside the key must not change
-// the verdict at either site.
+// Both config sites validate KEYS, so each flag is declared as a key with the most tempting value; a value beside the key must not change either verdict.
 describe('a forbidden agentic flag is fatal by its key alone', () => {
   for (const flag of FORBIDDEN_AGENTIC_FLAGS) {
     const key = flag.slice('--'.length)
@@ -1565,9 +1522,7 @@ model = "sonnet-5"
 })
 
 test('a flag engined prepends in code is refused in [engine.args], floor or not', () => {
-  // Neither key is in FORBIDDEN_AGENTIC_FLAGS: both are refused only because
-  // an agent's own prepended argv names them, which is what makes adding a
-  // flag there enough on its own.
+  // Neither key is in FORBIDDEN_AGENTIC_FLAGS: both are refused only because an agent's prepended argv names them.
   for (const key of ['output-format', 'trust']) {
     const toml = `
 [[engine]]
@@ -1602,8 +1557,7 @@ const RX_ENGINE_NOT_ARRAY = /"engine" must be an array of tables/
 const RX_ROUTE_NOT_ARRAY = /"route" must be an array of tables/
 
 describe('a scalar where an array of tables belongs', () => {
-  // A daemon that starts with zero engines is worse than one that refuses to
-  // start: it serves 404s that read like a routing bug rather than a config one.
+  // A daemon with zero engines serves 404s that read like a routing bug, so refusing to start is better.
   test('engine as a scalar is fatal rather than zero engines', () => {
     expect(() => loadConfig(writeConfig('engine = "oops"\n'))).toThrow(RX_ENGINE_NOT_ARRAY)
   })
@@ -1621,9 +1575,7 @@ describe('a scalar where an array of tables belongs', () => {
 const RX_FLOOR_REFUSAL = /dangerously-skip-permissions/
 
 describe('the read-only floor is checked by key, not by rendered value', () => {
-  // A forbidden flag is refused because the config may not decide it at all.
-  // Writing it `= false` is still the config deciding it, so it stays fatal
-  // even though a false-valued arg renders to no argv token at run time.
+  // A forbidden flag is refused because config may not decide it; `= false` is still deciding it, so it stays fatal though it renders no argv token.
   test('a forbidden flag written false is still fatal at parse', () => {
     const toml = [
       'listen_port = 39218',
@@ -2071,9 +2023,7 @@ describe('config.d fragments', () => {
 id = "local"
 egress = "none"
 `)
-    // "b" is written first on disk but sorts after "a" -- if merge order
-    // followed write order instead of the filename, "a"'s route would fail
-    // to resolve "frag-engine" at all.
+    // "b" is written first but sorts after "a": merge by filename, or "a"'s route would fail to resolve "frag-engine".
     writeConfigD(path, {
       'b-route.toml': `
 [[route]]

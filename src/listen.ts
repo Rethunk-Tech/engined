@@ -7,21 +7,13 @@ import { jsonError, STATUS_INTERNAL_SERVER_ERROR } from './http.ts'
 import type { Door } from './main.ts'
 import { errMessage } from './records.ts'
 
-/**
- * The door's real listeners: every interface, both families, on one port.
- * Exported so a test binds through this exact code rather than a hand-rolled
- * `Bun.serve` that would pass even if a family were dropped here.
- */
+/** The door's real listeners: every interface, both families, one port. Exported so a test binds through this code, not a hand-rolled `Bun.serve` that would pass with a family dropped. */
 export function bindDoor(
   fetch: Door['fetch'],
   port: number,
   serve: typeof Bun.serve = Bun.serve,
 ): EnginedServer[] {
-  // Bun's default 10s timer closes with no body; it also rejects a value
-  // above 255. 255s bounds a stalled header read; once a request reaches the
-  // handler the timer is off for it, because a non-streaming hop may sit
-  // silent for `chat_timeout_seconds` (default 600) and the hop budget is
-  // engined's. `websocket` is the comfy proxy upgrade only.
+  // Bun's default 10s timer closes with no body and rejects values above 255. 255s bounds a stalled header read; once a request reaches the handler the timer is off, since a non-streaming hop may sit silent for `chat_timeout_seconds` and the hop budget is engined's. `websocket` is the comfy proxy upgrade only.
   const serveOpts = {
     fetch: ((req, server) => {
       server?.timeout(req, 0)
@@ -47,8 +39,7 @@ export function bindDoor(
     return [serve<ComfyWsData>({ hostname: '0.0.0.0', port, ...serveOpts })]
   }
   try {
-    // A dual-stack `::` already takes IPv4 and refuses this bind; only a host
-    // with `bindv6only` set needs the second listener.
+    // A dual-stack `::` already takes IPv4 and refuses this bind; only a host with `bindv6only` needs the second listener.
     return [v6, serve<ComfyWsData>({ hostname: '0.0.0.0', port: v6.port, ...serveOpts })]
   } catch (err) {
     if (errorCode(err) !== 'EADDRINUSE') {
@@ -61,11 +52,7 @@ export function bindDoor(
 
 const STACK_FRAME_RE = /^\s+at /
 
-/**
- * An unhandled error's message can quote the request, so neither the caller
- * nor the journal sees it: the caller gets an id, the journal the id, the
- * error's name and its stack frames.
- */
+/** An unhandled error's message can quote the request, so neither caller nor journal sees it: the caller gets an id, the journal the id, the error's name and stack frames. */
 function internalError(err: unknown): Response {
   const id = randomUUID()
   const name = err instanceof Error ? err.name : typeof err

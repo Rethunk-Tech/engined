@@ -1,14 +1,9 @@
 /**
- * The llama.cpp router: one container, one `llama-server` in router mode,
- * one resident GGUF per role. Composes `DockerLifecycle` for the container
- * itself, `loadSpec` for the spec and precedence rules, `RoleScheduler` for
- * per-role occupancy and `LlamaUpstream` for the calls into llama-server;
- * this file owns the lease/proxy sequence; `llamaSpec.ts` owns the presets INI.
+ * The llama.cpp router: one container, one `llama-server` in router mode, one resident GGUF per
+ * role. This file owns the lease/proxy sequence; `llamaSpec.ts` owns the presets INI.
  *
- * `--models-preset` is the only channel proven to reach a child's argv — a
- * `POST /models/load` with an `args` array left argv unchanged in the probe
- * that established this design. Every per-model flag therefore goes through
- * the INI, never through the load call's body.
+ * `--models-preset` is the only channel proven to reach a child's argv (a `POST /models/load`
+ * `args` array left argv unchanged), so every per-model flag goes through the INI.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -31,9 +26,8 @@ import { ggufPath } from './tokenizeRoute.ts'
 import type { EngineEntry, ResolvedRoute, Role } from './types.ts'
 
 /**
- * The `model` field a chat/embeddings response body echoes back: the INI
- * section name engined itself wrote, which proves the request reached the
- * engine and not which GGUF answered. Provenance's `model_reported`.
+ * The `model` a chat/embeddings response echoes: the INI section name engined wrote, which proves
+ * the request reached the engine, not which GGUF answered. Provenance's `model_reported`.
  */
 export function reportedModelFrom(body: unknown): string | undefined {
   if (!isRecord(body)) {
@@ -49,20 +43,13 @@ export function reportedModelFrom(body: unknown): string | undefined {
 
 /** Fixed and internal: not configuration, so no operator ever sees or names it. */
 const DEFAULT_POLL_INTERVAL_MS = 250
-/**
- * One hop's answer, with the GGUF the engine reported holding for the role
- * while that answer was being served. Read under the same lease, so it cannot
- * name a model promoted after the fact.
- */
+/** One hop's answer, with the GGUF the engine reported holding for the role, read under the same lease. */
 export interface LlamaHop {
   response: Response
   modelResident: string | undefined
   /**
-   * Time spent waiting for this role's lease once the container was already
-   * up -- `x-engined-queue-ms`'s source. 0 when nothing was waited on: an
-   * idle role is granted synchronously. A cold container start (first
-   * request, or a preset change that forces a recreate) is not counted here;
-   * it still shows up in the request's total latency.
+   * Time spent waiting for this role's lease once the container was up (`x-engined-queue-ms`);
+   * 0 for an idle role. A cold container start is not counted here.
    */
   queueMs: number
   /** How long this call's own container launch took; absent when it found the container up or joined a launch already in flight. */
@@ -93,11 +80,7 @@ export interface LlamaRouterOptions {
   streamStallSeconds: () => number
 }
 
-/**
- * Body-parses defensively: a warming comment is only valid inside an SSE
- * stream, and injecting it ahead of a non-streaming JSON response would
- * corrupt that response instead of merely being ignored.
- */
+/** A warming comment is valid only inside an SSE stream; injecting it into a JSON response would corrupt it. */
 function wantsStream(init: RequestInit): boolean {
   const { body } = init
   return typeof body === 'string' && parseRecord(body)?.stream === true
@@ -108,7 +91,7 @@ export class LlamaRouter {
   private readonly upstream: LlamaUpstream
   private readonly presetHostPath: string
   private totalActive = 0
-  /** De-dupes concurrent first-requests the same way `DockerLifecycle.start`'s own `startPromise` does: `ensureStarted` has a recreate step that isn't safe to double-fire. */
+  /** De-dupes concurrent first-requests: `ensureStarted` has a recreate step that is not safe to double-fire. */
   private ensureStartedPromise: Promise<void> | null = null
   /** See `pinContainer`: at most one, held for the life of the router. */
   private containerLease: 'none' | 'held' = 'none'
@@ -117,7 +100,7 @@ export class LlamaRouter {
   private readonly routes: readonly ResolvedRoute[]
   private readonly lifecycle: DockerLifecycle
   private readonly opts: LlamaRouterOptions
-  /** One slot table per resident model id -- see `placeSlot`. Rebuilt (losing its history) if a config reload changes that model's merged `parallel`. */
+  /** One slot table per resident model id (`placeSlot`); rebuilt, losing history, if a reload changes that model's `parallel`. */
   private readonly slotTables = new Map<string, LlamaSlotTable>()
 
   constructor(
@@ -156,21 +139,15 @@ export class LlamaRouter {
     return this.opts.now?.() ?? Date.now()
   }
 
-  /**
-   * The model id currently resident for `role`, or `null` if none is —
-   * occupancy is per role, so a caller asking "the" resident model without
-   * naming one is asking the wrong question.
-   */
+  /** The model id resident for `role`, or `null`; occupancy is per role. */
   residentModel(role: Role): string | null {
     return this.scheduler.residentModel(role)
   }
 
   /**
-   * A `keep_resident` model is pointless if idle-stop takes the container out
-   * from under it -- idle-stop stops the container, it does not unload a
-   * model. So an engine with one holds a single lifecycle lease that is never
-   * released, which is the same mechanism a live request uses to keep the
-   * container up. Taken on the first lease, and again on each fresh start.
+   * A `keep_resident` model needs the container to stay up, and idle-stop stops the container
+   * without unloading. So the engine holds one never-released lifecycle lease, taken on the first
+   * lease and again on each fresh start.
    */
   private pinContainer(): void {
     if (this.containerLease === 'held') {
@@ -183,11 +160,7 @@ export class LlamaRouter {
     this.lifecycle.beginLease(this.engine.id)
   }
 
-  /**
-   * Ends the keep_resident pin. A config reload that retires this router must
-   * call this, or the pin outlives the routes that justified it and idle-stop
-   * never fires.
-   */
+  /** Ends the keep_resident pin; a reload that retires this router must call it, or idle-stop never fires. */
   dispose(): void {
     if (this.containerLease !== 'held') {
       return
@@ -205,15 +178,9 @@ export class LlamaRouter {
   }
 
   /**
-   * Makes `route` the resident one for its role and then lets go, so the next
-   * real request finds it already loaded instead of paying the cold load.
-   *
-   * Deliberately routed through the ordinary lease rather than calling the
-   * swap directly: a warm must not jump the queue, and it must obey the same
-   * one-model-per-role occupancy every request does. It is exactly a request
-   * that does no work. The lease is released immediately, so idle-stop is
-   * armed as usual and this buys a head start rather than permanent
-   * residency -- `keep_resident` is what makes residency survive.
+   * Makes `route` resident for its role and lets go, so the next request skips the cold load.
+   * Goes through the ordinary lease so a warm cannot jump the queue or break one-model-per-role
+   * occupancy; idle-stop is armed as usual, `keep_resident` is what makes residency last.
    */
   async warm(route: ResolvedRoute, signal?: AbortSignal | null): Promise<boolean> {
     const { role, model } = route
@@ -237,28 +204,18 @@ export class LlamaRouter {
   }
 
   /**
-   * True while any request this router has already started is still holding
-   * a lease (buffered or mid-stream). The signal a config reload needs
-   * before it is safe to stop routing new requests through this instance: a
-   * second, freshly-constructed router for the same container has no idea
-   * what this one still has resident, so swapping it in while a lease is
-   * outstanding is two independent occupancy trackers over one llama-server.
+   * True while any started request still holds a lease. A reload must not swap this router out
+   * then: a new router for the same container would be a second occupancy tracker over one llama-server.
    */
   hasOutstandingLeases(): boolean {
     return this.totalActive > 0
   }
 
   /**
-   * A merged `parallel` of `<= 0` -- llama.cpp's `-1` auto, or the key
-   * never set -- is not the absence of a ceiling; the child still admits a
-   * fixed number of slots, so the door caps at `AUTO_PARALLEL` rather than
-   * forwarding a burst to queue invisibly inside llama-server's scheduler.
-   * Capping here is the only place that cap belongs: writing a positive
-   * `parallel` into config to get one instead turns off the child's
-   * `kv_unified` and divides `ctx-size` across its slots, unless `kv-unified`
-   * is itself set to keep the whole pool shared regardless of slot count
-   * (`modelsMenu.ts`'s `derivedContextIn`) -- either way the slot count this
-   * caps at is `parallel`'s own, so that override changes nothing here.
+   * A merged `parallel` of `<= 0` (llama.cpp's `-1` auto, or unset) still admits a fixed number of
+   * slots, so the door caps at `AUTO_PARALLEL` rather than let a burst queue invisibly in
+   * llama-server. Writing a positive `parallel` into config instead turns off the child's
+   * `kv_unified` and divides `ctx-size` across slots (`modelsMenu.ts`'s `derivedContextIn`).
    */
   private capacityFor(role: Role, modelId: string): number {
     const route = this.routes.find(
@@ -277,7 +234,7 @@ export class LlamaRouter {
     return launching ? this.clock() - began : undefined
   }
 
-  /** Shared by every caller in-flight at once -- see `ensureStartedPromise`'s own comment. */
+  /** Shared by every caller in flight; see `ensureStartedPromise`. */
   private ensureStarted(): Promise<void> {
     if (!this.ensureStartedPromise) {
       this.ensureStartedPromise = this.doEnsureStarted().finally(() => {
@@ -288,24 +245,11 @@ export class LlamaRouter {
   }
 
   /**
-   * A container that was not already running has nothing loaded by
-   * construction (`--no-models-autoload`), so a fresh start is the common
-   * case below. The other case a config reload creates: a NEW router (a new
-   * `this.engine`/`this.routes`, per `main.ts`'s stale-router swap) whose
-   * container is nonetheless still running the OLD one's preset -- router-
-   * mode llama-server was proven live to parse `--models-preset` exactly
-   * once, at its own process start, and never again. Rewriting the mounted
-   * file in place (confirmed visible inside the container immediately,
-   * bind-mounts are the same inode) changed nothing: reloading even an
-   * ALREADY-resident model id after the rewrite still launched with the
-   * pre-rewrite args, and a model id added only by the rewrite 404'd
-   * "File Not Found" forever, never picked up. So a changed preset -- new
-   * model, removed model, or just different args on an existing id -- has
-   * exactly one lever: recreate the container. `removeEngine` is safe to
-   * reach for here because it is only ever this call path, and by the time
-   * THIS router's `ensureStarted` runs at all, `main.ts` has already held
-   * the outgoing router in service until its leases drained to zero -- no
-   * in-flight lease exists on the container for this engine when this fires.
+   * A container not already running has nothing loaded (`--no-models-autoload`). A reload can also
+   * create a NEW router whose container still runs the OLD preset: router-mode llama-server parses
+   * `--models-preset` once, at process start. Rewriting the mounted file changed nothing, so a
+   * changed preset has one lever, recreating the container. Safe because `main.ts` holds the
+   * outgoing router until its leases drain to zero.
    */
   private async doEnsureStarted(): Promise<void> {
     const nextPreset = renderPresetIni(this.engine, this.routes)
@@ -332,19 +276,10 @@ export class LlamaRouter {
   }
 
   /**
-   * Independent proof of which GGUF actually answered for `role`: read fresh
-   * from `GET /v1/models` on this engine rather than trusted from
-   * `residentModel`'s own bookkeeping, which records what this router last
-   * commanded and not what the engine itself reports holding. Provenance's
-   * `model_resident`, read per attempt.
-   *
-   * Read while the role's lease is still held, so a waiter promoted for a
-   * different model cannot swap occupancy between the answer and this read.
-   *
-   * Costs a round-trip to the engine on every roled attempt.
-   * The round trip is negligible next to the request it rides on, so it is
-   * not worth caching. The independence from
-   * `residentModel` is the point, and caching would dissolve it.
+   * Independent proof of which GGUF answered for `role`, read from `GET /v1/models` rather than
+   * trusted from `residentModel`, which records what this router commanded. Provenance's
+   * `model_resident`. Read while the lease is held so a promoted waiter cannot swap occupancy
+   * in between. Not cached: the independence is the point.
    */
   async residentModelId(role: Role): Promise<string | undefined> {
     const listed = await this.upstream.listedModels()
@@ -355,18 +290,12 @@ export class LlamaRouter {
   }
 
   /**
-   * Starts the container if needed, waits for this role's lease (unloading
-   * and loading as the occupancy rule requires), then proxies. A cold wait
-   * gets an SSE `: warming` comment ahead of the first real byte, only for a
-   * request that is itself streaming -- see `wantsStream`.
+   * Starts the container if needed, waits for this role's lease, then proxies. A cold wait gets an
+   * SSE `: warming` comment before the first real byte, only for a streaming request.
    *
-   * Both paths carry the upstream's real status: `runChain` advances on a
-   * 5xx and must not advance on a 4xx, and neither rule is reachable if a
-   * hop's `Response` is committed before the upstream has actually answered.
-   * Streaming (SSE) still streams -- `fetchStreamed` awaits start/lease/fetch
-   * first (mirroring `fetchBuffered`'s ordering) and only then constructs the
-   * `Response`, piping the already-open upstream body through rather than
-   * buffering it.
+   * Both paths carry the upstream's real status: `runChain` advances on a 5xx but not a 4xx, so
+   * a hop's `Response` must not be committed before the upstream answers. `fetchStreamed` awaits
+   * start/lease/fetch first, then pipes the open body through.
    */
   proxy(route: ResolvedRoute, path: string, init: RequestInit): Promise<LlamaHop> {
     const { role, model } = route
@@ -377,7 +306,7 @@ export class LlamaRouter {
     return wantsStream(init) ? this.fetchStreamed(call) : this.fetchBuffered(call)
   }
 
-  /** Rebuilt whenever a config reload changes this model's merged `parallel` -- rare, and a slot table starting cold on that edge is far cheaper than tracking a table shape nothing asks to persist. */
+  /** Rebuilt when a reload changes this model's merged `parallel`; a cold slot table is cheaper than tracking one. */
   private slotTableFor(modelId: string, parallel: number): LlamaSlotTable {
     const existing = this.slotTables.get(modelId)
     if (existing !== undefined && existing.parallel === parallel) {
@@ -389,13 +318,9 @@ export class LlamaRouter {
   }
 
   /**
-   * Folds a chosen `id_slot` into `init`'s body, when there is one to choose --
-   * see `llamaSlots.ts`. Every one of these is the reason there is nothing to
-   * place, in which case `init` comes back untouched and `release` is a no-op:
-   * this route's merged `parallel` is not a positive integer `>= 2`; the body
-   * is not JSON or already names `id_slot` itself, which always wins untouched;
-   * or no slot in the prompt's own size class is idle right now, in which case
-   * llama-server decides exactly as it did before this existed.
+   * Folds a chosen `id_slot` into `init`'s body (`llamaSlots.ts`). `init` comes back untouched and
+   * `release` is a no-op when `parallel` is not an integer `>= 2`, the body is not JSON or already
+   * names `id_slot` (which wins), or no slot in the prompt's size class is idle.
    */
   private async placeSlot(
     route: ResolvedRoute,
@@ -431,14 +356,9 @@ export class LlamaRouter {
   }
 
   /**
-   * The acquire half of a lease. Paired with `finishLease`, which every path
-   * must call exactly once however it ends. Resolves to `acquireLease`'s own
-   * answer: whether this call is the one that swapped the resident.
-   *
-   * Callers must `ensureStarted()` themselves first, outside whatever window
-   * they time as queue wait -- a cold container start (or a preset-change
-   * recreate) is real latency but not lease contention, and folding it in
-   * here would put it back under `x-engined-queue-ms`.
+   * The acquire half of a lease; pair with `finishLease`, called exactly once on every path.
+   * Callers `ensureStarted()` first, outside their queue-wait timing: a cold start is not lease
+   * contention and must not land in `x-engined-queue-ms`.
    */
   private async beginLease(
     role: Role,
@@ -462,12 +382,7 @@ export class LlamaRouter {
     }
   }
 
-  /**
-   * Ensures the container, takes this role's lease, runs `fn` against the
-   * live upstream with the time it waited for that lease, then releases.
-   * The start runs before the queue timer, so `queueMs` is lease contention
-   * only, as `LlamaHop.queueMs` promises.
-   */
+  /** Ensures the container, takes the lease, runs `fn` with the time waited, then releases; the start precedes the queue timer. */
   async withLease<T>(
     role: Role,
     modelId: string,
@@ -484,7 +399,7 @@ export class LlamaRouter {
     }
   }
 
-  /** Buffered so the lease stays held until the whole body is read, same as the streaming path holds it until the stream ends. Slot placement runs inside the same lease, so a route on a slot table that was never touched never pays for one. */
+  /** Buffered so the lease stays held until the whole body is read. Slot placement runs inside the lease, so an untouched slot table costs nothing. */
   private fetchBuffered({ role, modelId, path, init, route }: HopCall): Promise<LlamaHop> {
     return this.withLease(role, modelId, init.signal, async (queueMs, startMs) => {
       const { init: placed, release: releaseSlot } = await this.placeSlot(route, modelId, init)
@@ -504,17 +419,10 @@ export class LlamaRouter {
   }
 
   /**
-   * Mirrors `fetchBuffered`'s ordering so a streaming request commits to a
-   * hop only once the upstream has actually answered: start/lease/fetch all
-   * run and are awaited before the `Response` (and its real status) is
-   * built, so `runChain` sees a genuine 5xx/4xx instead of an unconditional
-   * 200. Only the body stays lazy -- piped chunk by chunk from the
-   * already-open upstream reader -- so a streaming request never buffers its
-   * answer. `: warming` is still emitted (the caller's cold-swap wait ended
-   * the moment `beginLease` resolved, before this ever runs), but it can no
-   * longer be what commits the response: that already happened above. The
-   * lease itself is released only once the pipe ends, fails, or is
-   * cancelled -- never at `beginLease` -- matching `withLease`'s contract.
+   * Mirrors `fetchBuffered`'s ordering: start/lease/fetch are awaited before the `Response` is built,
+   * so `runChain` sees the real status. Only the body stays lazy. `: warming` is emitted but can
+   * no longer be what commits the response. The lease is released only when the pipe ends, fails
+   * or is cancelled.
    */
   private async fetchStreamed({ role, modelId, path, init, route }: HopCall): Promise<LlamaHop> {
     const startMs = await this.startTimed()
@@ -532,10 +440,7 @@ export class LlamaRouter {
       },
       releaseSlot,
     )
-    // Everything between the lease and the `Response` can throw -- the fetch
-    // itself, and the provenance read, whose `res.json()` rejects on any
-    // non-JSON body llama-server writes. Without this the lease is never
-    // released and the engine's idle-stop is never armed again.
+    // Anything between the lease and the `Response` can throw (the fetch, or `res.json()` on a non-JSON body); without this the lease is never released and idle-stop never re-arms.
     try {
       const upstream = await this.upstream.fetch(path, placed, modelId)
       reader = upstream.body?.getReader() as ReadableStreamDefaultReader<Uint8Array> | undefined
@@ -562,16 +467,10 @@ export class LlamaRouter {
   }
 
   /**
-   * The one release a streamed hop's lease has, idempotent so whichever
-   * terminus arrives first is the one that counts: the stream draining,
-   * erroring or being cancelled, a throw before the stream exists, or the
-   * caller aborting.
-   *
-   * The abort listener is why this is not simply `withLease`'s `finally`: the
-   * other release paths are driven by the stream's consumer -- `pull` on
-   * drain, `cancel` on disconnect -- and a client that goes away without the
-   * runtime pulling or cancelling reaches none of them. The abort signal is
-   * the one signal that does not depend on the consumer.
+   * The one idempotent release of a streamed hop's lease; whichever terminus arrives first counts
+   * (drain, error, cancel, a throw before the stream exists, or abort). The abort listener is
+   * needed because a client that vanishes without the runtime pulling or cancelling reaches none
+   * of the consumer-driven paths.
    */
   private streamRelease(
     role: Role,

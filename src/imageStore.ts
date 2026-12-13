@@ -1,8 +1,4 @@
-/**
- * Bounded on-disk store for OpenAI image `response_format: "url"`: the door
- * names every file, so a caller string never becomes a path, and a GET that
- * does not match IMAGE_ID_RE is 404 rather than a traversal.
- */
+/** Bounded on-disk store for image `response_format: "url"`: the door names every file, so no caller string becomes a path, and a GET not matching IMAGE_ID_RE is 404, not a traversal. */
 import { randomBytes } from 'node:crypto'
 import {
   closeSync,
@@ -31,12 +27,7 @@ import {
 import { imagesDir } from './paths.ts'
 import { errMessage, MEBIBYTE, MS_PER_DAY, pollUntil } from './records.ts'
 
-/**
- * A refusal on its way out: the status and the words a `jsonError` will carry,
- * kept as data because provenance needs those words and a Response body reads
- * exactly once -- classifying by re-reading it would hand the caller a drained
- * body.
- */
+/** A refusal on its way out, kept as data: provenance needs its words and a Response body reads once, so re-reading it would hand the caller a drained body. */
 export interface Refusal {
   status: number
   error: string
@@ -100,10 +91,7 @@ function extOf(filename: string): string {
   return IMAGE_EXT_RE.test(ext) ? ext : 'png'
 }
 
-/**
- * Absent means the historical default this verb already shipped: b64_json.
- * `"url"` is opt-in so a caller that never sent the field still gets bytes.
- */
+/** Absent means the shipped default, b64_json; `"url"` is opt-in so a caller that never sent the field still gets bytes. */
 export function parseImageResponseFormat(value: unknown): ImageResponseFormat | Response {
   if (value === undefined || value === null || value === '') {
     return 'b64_json'
@@ -124,8 +112,7 @@ function imagePublicUrl(req: Request, id: string): string {
   if (host !== null && host !== '') {
     url.host = host
   }
-  // Only `https` is honoured, so the header can upgrade the URL a TLS bridge hands out but never pick
-  // another scheme or downgrade it.
+  // Only `https` is honoured: the header can upgrade a TLS bridge's URL but never pick another scheme or downgrade it.
   if (req.headers.get('x-forwarded-proto') === 'https') {
     url.protocol = 'https:'
   }
@@ -144,11 +131,7 @@ function listedRenders(dir: string): { name: string; mtimeMs: number; size: numb
     })
 }
 
-/**
- * Drops expired files first, then oldest-written until count and bytes fit.
- * Failure is reported and swallowed: the store that follows has already
- * succeeded, and refusing it afterwards would lose the caller's image.
- */
+/** Drops expired files, then oldest-written until count and bytes fit. Failure is swallowed: the store already succeeded and refusing it would lose the caller's image. */
 export function evictImages(bounds?: ImageStoreBounds): void {
   try {
     const dir = storeDir(bounds)
@@ -192,12 +175,7 @@ export function storeRenderedImage(
   return id
 }
 
-/**
- * Whole-store eviction (two directory listings plus a stat per file) stays
- * on `storeRenderedImage`; a GET only ever needs one file's own age, checked
- * against the same TTL, so it reads one `stat` rather than paying for a
- * sweep of the whole directory on every fetch.
- */
+/** Whole-store eviction stays on `storeRenderedImage`; a GET checks one file's age against the same TTL with one `stat`, not a directory sweep. */
 export function handleStoredImageGet(id: string, bounds?: ImageStoreBounds): Response {
   if (!IMAGE_ID_RE.test(id)) {
     return jsonError(STATUS_NOT_FOUND, 'unknown image')
@@ -218,10 +196,7 @@ export function handleStoredImageGet(id: string, bounds?: ImageStoreBounds): Res
     return jsonError(STATUS_NOT_FOUND, 'unknown image')
   }
   if (expired) {
-    // The read is the one place that sees this file age out, so it is also what
-    // removes it: without this an expired render nobody fetches again keeps its
-    // bytes against the store cap until the next write, which may never come.
-    // `force` covers the store sweep or a concurrent GET getting there first.
+    // The read is the one place that sees a file age out, so it removes it: otherwise an unfetched expired render holds bytes against the cap until a write that may never come. `force` covers a sweep or concurrent GET getting there first.
     rmSync(path, { force: true })
     return jsonError(STATUS_NOT_FOUND, 'unknown image')
   }
