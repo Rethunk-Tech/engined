@@ -80,5 +80,7 @@ COPY --from=builder /usr/lib64/libllama.so* /usr/lib64/libllama-common.so* /usr/
   /usr/lib64/libggml*.so* /usr/lib64/libmtmd*.so* /usr/lib64/
 RUN ldconfig
 
+# The fork's default port moved off 8080; engined reads the port from EXPOSE, so the image pins both.
+ENV LLAMA_ARG_PORT=8080
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/llama-server"]
