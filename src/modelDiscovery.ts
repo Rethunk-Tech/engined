@@ -39,12 +39,7 @@ import type {
 
 const CACHE_VERSION = 1
 
-/**
- * The capabilities of a Claude family, for a declared route the provider has
- * not described (offline, nothing cached yet). Source: Anthropic's models
- * overview ("All current models support text and image input, text output")
- * and `GET /v1/models`'s `image_input.supported`. A new line is absent here until its capabilities are read.
- */
+/** Capabilities of a Claude family for a declared route the provider has not described (offline, nothing cached). Source: Anthropic's models overview ("All current models support text and image input, text output") and `GET /v1/models` `image_input.supported`; a new line is absent until its capabilities are read. */
 const CLAUDE_FAMILY_CAPABILITIES: Record<string, ModelCapabilities> = {
   opus: { input: ['text', 'image'], output: ['text'] },
   sonnet: { input: ['text', 'image'], output: ['text'] },

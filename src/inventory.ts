@@ -142,10 +142,7 @@ export class Inventory {
     }
   }
 
-  /**
-   * In-age ids with no network. Empty when nothing has been fetched yet, or
-   * the file is past max age (and then the file is removed).
-   */
+  /** In-age ids with no network; empty when nothing was fetched or the file is past max age (and then removed). */
   peek(upstream: Upstream): string[] {
     return kept(upstream, this.loadFresh(upstream)?.ids ?? [])
   }

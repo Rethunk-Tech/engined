@@ -1,9 +1,4 @@
-/**
- * `POST /openai/v1/completions`: request mapping onto llama-server's
- * `/infill`, response mapping back (buffered and streamed), and the refusal
- * a route not opted in with `fim` gets. Against a fake upstream per
- * AGENTS.md -- no mocks, a real door, a real `LlamaRouter`.
- */
+/** `POST /openai/v1/completions`: request mapping onto llama-server's `/infill`, response mapping back (buffered and streamed), and the refusal for a route without `fim`. Fake upstream, real door and `LlamaRouter` (no mocks, per AGENTS.md). */
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -356,9 +351,7 @@ describe('POST /openai/v1/completions: response mapping', () => {
   test('a caller that hangs up while the infill is in flight records "client disconnected", not "connection failed"', async () => {
     const { cfg, root } = fimDoorConfig(TEST_ROOT, true)
     const { lines, write } = collectLines()
-    // Whatever error a dropped connection surfaces as, the caller's own
-    // aborted signal is what should decide the recorded reason -- not the
-    // error's own shape.
+    // Whatever error a dropped connection surfaces as, the caller's aborted signal decides the recorded reason.
     const httpClient: HttpClient = withLlamaControl(
       (_url, init) =>
         new Promise((_resolve, reject) => {

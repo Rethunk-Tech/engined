@@ -123,10 +123,7 @@ function buildSubs(
   opts: SpecLoadOptions,
   specDir: string,
 ): Record<string, string> {
-  // `state_dir` needs no config key: it is the daemon's own writable
-  // directory, the same one every engine's state already lives under, so a
-  // spec that mounts a door-owned directory names it rather than being
-  // configured with a host path an operator could point anywhere.
+  // `state_dir` needs no config key: it is the daemon's own writable directory, so a spec mounting it names it rather than taking a host path an operator could point anywhere.
   const subs: Record<string, string> = {
     spec_dir: specDir,
     bunx: opts.bunx,
@@ -149,12 +146,7 @@ function hasUnresolved(s: string, subs: Record<string, string>): boolean {
   return [...s.matchAll(PLACEHOLDER_RE)].some((m) => subs[m[1] as string] === undefined)
 }
 
-/**
- * An optional volume, and a `route_file` artifact, that name a placeholder
- * this engine cannot supply are dropped rather than fatal: with no
- * `models_dir` there is no model store to mount and no route may name a file
- * in it (the parse tier refuses `filename` there), so neither could be used.
- */
+/** An optional volume or `route_file` artifact naming a placeholder this engine cannot supply is dropped, not fatal: with no `models_dir` there is no store to mount and the parse tier refuses `filename`. */
 function dropUnresolvable(spec: ContainerSpec, subs: Record<string, string>): ContainerSpec {
   return {
     ...spec,
@@ -188,13 +180,7 @@ function substitute(
   })
 }
 
-/**
- * Substitutes every string value anywhere in a parsed spec, so no field can
- * carry an unresolved placeholder past parse. Mirrors `assertNoPortKey`'s
- * traversal deliberately: a hand-list of which fields to substitute leaves
- * whatever it forgets (image, obtain, serves, env, devices, artifact.path,
- * ...) silently unscanned.
- */
+/** Substitutes every string value in a parsed spec so no field carries an unresolved placeholder; mirrors `assertNoPortKey`'s traversal, since a hand-list silently misses fields (image, obtain, serves, env, devices, artifact.path...). */
 function substituteDeep<T>(
   value: T,
   subs: Record<string, string>,
@@ -253,10 +239,7 @@ function requireStringArray(v: unknown, field: string, file: string): string[] {
   return v as string[]
 }
 
-/**
- * Every spec must declare its own trait: a spec-full engine has no other
- * source of truth for how it gets an upstream when a route names none.
- */
+/** Every spec declares its own trait: a spec-full engine has no other source for how it gets an upstream when a route names none. */
 function requireUpstreamTrait(raw: Record<string, unknown>, file: string): UpstreamTrait {
   const { upstream } = raw
   if (upstream !== 'self' && upstream !== 'optional' && upstream !== 'required') {
@@ -401,17 +384,9 @@ function parseArtifacts(raw: unknown, file: string): Artifact[] {
 }
 
 /**
- * Every container kind's own [engine.args]. llama does not come through
- * here at all -- its builder routes them into the preset INI instead, because
- * a CLI flag would override the preset for every model. `buildRunArgs` renders as
- * `image, ...entrypoint, ...command`, so an empty `command` means "run the
- * image's own baked-in CMD unmodified" (chatterbox/kokoro's real shape: it
- * is already correct, nothing to extend) and appending flags to it does not
- * extend that CMD, it REPLACES "use the image's own" with "run these flags
- * as the command" -- silently corrupting the launch, not merely leaving the
- * args unused. That is rejected here instead: an operator who sets
- * `[engine.args]` gets its effect or an error, the same contract
- * config.ts's own closed key sets hold one layer up.
+ * Every container kind's own [engine.args]; llama routes them into the preset INI instead (a CLI flag would override the preset for every model).
+ * `buildRunArgs` renders `image, ...entrypoint, ...command`, so an empty `command` runs the image's baked-in CMD (chatterbox/kokoro) and appending
+ * flags REPLACES it with just those flags, corrupting the launch. Rejected here so an operator gets the effect or an error, as config.ts's closed key sets do.
  */
 export function applyEngineArgs(engine: EngineEntry, spec: ContainerSpec): ContainerSpec {
   const argv = argvFromArgs(engine.args)

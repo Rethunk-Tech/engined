@@ -1,10 +1,4 @@
-/**
- * llama-server router-double fixtures, shared by llama.test.ts and
- * llamaStream.test.ts. A `presetHostPath` is always taken as a parameter,
- * never defaulted from a shared temp root: each test file owns its own root
- * via its own `makeTestRoot()` call, whose `afterAll` cleanup fires on that
- * file's own schedule, not on whichever file happens to import this one.
- */
+/** llama-server router-double fixtures shared by llama.test.ts and llamaStream.test.ts. `presetHostPath` is always a parameter: each test file owns its root via `makeTestRoot()`, whose `afterAll` fires on that file's schedule. */
 import { DockerLifecycle, type Probe } from './docker.ts'
 import type { Exec } from './exec.ts'
 import type { HttpClient } from './http.ts'
@@ -78,12 +72,7 @@ export interface LlamaRecordedCall {
   body: { model?: string; stream?: boolean; id_slot?: number } | undefined
 }
 
-/** Matches the real b10354 contract, probed live: `/models/load` never returns
- * `{status:"loaded"}` -- a not-yet-resident model answers `{success:true}`
- * (accepted) and an already-resident one 400s "model is already running".
- * That 400 is not readiness either -- probed live, it fired while a 23 GB
- * GGUF was still on load stage 0. The real signal is `GET /v1/models`'s
- * per-model `status.value`, which transitions unloaded -> loading -> loaded. */
+/** Matches the real b10354 contract, probed live: `/models/load` never returns `{status:"loaded"}`; a not-yet-resident model answers `{success:true}` and a resident one 400s "model is already running", which is not readiness either (it fired mid load stage 0 of a 23 GB GGUF). The real signal is `GET /v1/models` `status.value`: unloaded -> loading -> loaded. */
 export function llamaModelsList(entries: Array<{ id: string; status: string }>): Response {
   return Response.json({ data: entries.map((e) => ({ id: e.id, status: { value: e.status } })) })
 }
@@ -138,16 +127,7 @@ export function llamaRouterWithClient(
   return new LlamaRouter(e, models, lifecycle, llamaBaseOpts(httpClient, presetHostPath))
 }
 
-/**
- * `llamaFakeClient()` with its calls to `path` parked at a gate, so a caller can
- * prove work is genuinely in flight rather than already finished: `started`
- * resolves once the first call is parked, `inGate` counts how many are parked,
- * and `release` lets them all through. `once` gates only the first call, which
- * is what holding one request open behind a second, distinguishing one needs;
- * gating every call is what admission-control tests need, where several must
- * be in flight together. `inGate` counts entries and never decrements -- every
- * caller reads it before releasing.
- */
+/** `llamaFakeClient()` with calls to `path` parked at a gate: `started` resolves on the first parked call, `inGate` counts entries (never decrements), `release` lets all through. `once` gates only the first call (holding one request behind a second); gating every call is for admission-control tests. */
 export function llamaGatedClient(
   path: string,
   { once = false }: { once?: boolean } = {},

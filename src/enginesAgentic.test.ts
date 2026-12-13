@@ -66,12 +66,7 @@ describe('spec-less engines: no secret gate, just an optimistic installed', () =
   })
 })
 
-/**
- * Which shape an engine speaks comes from its agent, and the agent id comes
- * from the spec -- specs load after `loadConfig()`, so a wrong pairing can
- * only be caught here, at registry construction, never as a `config.test.ts`
- * `ParseError`.
- */
+/** The engine's shape comes from its agent, and the agent id from the spec, which loads after `loadConfig()`: a wrong pairing is caught at registry construction, never as a `config.test.ts` `ParseError`. */
 describe("an agent's wire is checked against its route's upstream at registry construction", () => {
   test('claude (anthropic) routed at an openai-wire upstream fails at startup, naming both wires', () => {
     const root = newEnginesRoot()
@@ -107,11 +102,7 @@ describe("an agent's wire is checked against its route's upstream at registry co
   })
 })
 
-/**
- * A `self`-trait engine has no LLM-completions wire of its own, so the only
- * upstream it can validly proxy to besides `local` is a peer's own `local`
- * -- never a `wire`-declaring, and therefore always-foreign, provider.
- */
+/** A `self`-trait engine has no LLM-completions wire, so besides `local` it may only proxy to a peer's own `local`, never a `wire`-declaring (always foreign) provider. */
 describe('a self-trait engine may proxy to a peer, never to a wire-shaped provider', () => {
   test("a self engine's route naming a wire-declaring upstream fails at startup", () => {
     const root = newEnginesRoot()
@@ -239,10 +230,7 @@ describe("agentic engines: the round-trip probe target follows the route's own e
     const cfg = config({
       listen_port: 39_200,
       engines: [agenticEngine(localId, '1.0.0'), agenticEngine(ambientId, '1.0.0')],
-      // AGENTIC's fixture agent is "claude" (anthropic wire) regardless of
-      // engine id, so "local" needs a matching wire here or registry
-      // construction's own wire check refuses the pairing before this
-      // test ever reaches the probe it is actually about.
+      // AGENTIC's fixture agent is "claude" (anthropic wire) whatever the engine id, so "local" needs a matching wire or the registry's wire check refuses the pairing first.
       upstreams: [upstream({ id: 'local', wire: 'anthropic' })],
       routes: [
         route({ engine: localId, model: 'code', upstream: 'local' }),
@@ -257,14 +245,11 @@ describe("agentic engines: the round-trip probe target follows the route's own e
     expect(calls).toHaveLength(2)
     const dialed = calls.find((c) => c !== undefined)
     expect(dialed?.model).toBe('code')
-    // The launch-scoped surface, not the plain one: a probe spawns a real
-    // agent, so what it dials back on is bounded like any other launch.
+    // The launch-scoped surface: a probe spawns a real agent, so its dial-back is bounded like any launch.
     expect(dialed?.baseUrl).toMatch(RX_LAUNCH_SCOPED_DIAL)
-    // A billed/remote route (claude's ambient shape here) never gets a
-    // dial target -- a status poll must never pay for one.
+    // A billed/remote route never gets a dial target; a status poll must never pay for one.
     expect(calls).toContain(undefined)
-    // Live for the runner's own window and no longer: registered before the
-    // probe is called, gone once it returns.
+    // Live only for the runner's window: registered before the probe, gone once it returns.
     expect(liveDuringProbe).toContain(true)
     expect(nonces.size).toBe(0)
 
@@ -293,12 +278,7 @@ function freshAgenticPin(id: string): {
   return { root, passingRunner, calls }
 }
 
-/**
- * Proves "1.0.0" for `id` exactly as any ordinary first proof would, then
- * builds a second registry over the same state whose binary now reports
- * "1.0.1" -- readVerifiedVersion still says "1.0.0", so this is a real
- * mismatch -- with whatever probe runner (or none) the caller wires in.
- */
+/** Proves "1.0.0" for `id` as an ordinary first proof, then builds a second registry over the same state whose binary reports "1.0.1" (a real mismatch with readVerifiedVersion), with whatever probe runner the caller wires in. */
 async function proveThenDrift(
   id: string,
   driftRunner: AgenticProbeRunner | undefined,
@@ -472,9 +452,7 @@ describe('a listing never blocks on the version observation; a launch always doe
     expect(observations).toEqual(['1.0.0'])
     expect(provedVersion(id)).toBe('1.0.0')
 
-    // A self-update the door has not observed yet: the listing answers from
-    // the version it knows rather than waiting, so the proof on file is still
-    // the old one even though the refresh it kicked has seen the new one.
+    // A self-update not yet observed: the listing answers from the known version, so the proof on file is still the old one though the kicked refresh saw the new.
     observed = '1.0.1'
     await reg.list()
     expect(provedVersion(id)).toBe('1.0.0')

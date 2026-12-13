@@ -1,9 +1,4 @@
-/**
- * What the door does to the text it carries in either direction: the markup a
- * TTS engine would otherwise vocalize, and the bias vocabulary whisper's
- * window cannot hold -- decided once for every consumer rather than once per
- * consumer, differently.
- */
+/** What the door does to text it carries both ways: markup a TTS engine would vocalize, and whisper bias vocabulary its window cannot hold, decided once for every consumer. */
 import { expect, test } from 'bun:test'
 import { handleSpeech, resetSpeechCache } from './audioSpeech.ts'
 import { handleTranscription } from './audioTranscribe.ts'
@@ -24,13 +19,7 @@ function startFakeTts(): { base: string; texts: string[]; stop: () => void } {
   return { base: `127.0.0.1:${fake.port}`, texts, stop: fake.stop }
 }
 
-/**
- * The one text the fake engine was sent. Resets the synthesis cache first: two
- * inputs that differ only in markup are one utterance after normalization, so
- * the second would be served from the first's rendition and reach no engine at
- * all -- which is the cache working, and would leave this helper with nothing
- * to report.
- */
+/** The one text the fake engine was sent. Resets the synthesis cache first: inputs differing only in markup are one utterance, so the second would be a cache hit that reaches no engine. */
 async function spokenText(input: string): Promise<string> {
   resetSpeechCache()
   const fake = startFakeTts()
@@ -58,8 +47,7 @@ test('a heading or list marker is markup, and the words after it are not', async
 test('already-plain text reaches the engine byte-identical, so a caller that normalizes is not normalized twice', async () => {
   const plain = 'Priya asked about some_var and `npm run build` at 3.5 percent.'
   expect(await spokenText(plain)).toBe(plain)
-  // The pass is idempotent: what a first pass produces is what a second one
-  // would, so the door and a normalizing caller cannot disagree.
+  // Idempotent: a second pass yields what the first did, so the door and a normalizing caller cannot disagree.
   expect(await spokenText('See https://example.com for **the rest**')).toBe(
     await spokenText('See example dot com for the rest'),
   )
@@ -171,8 +159,7 @@ test('markup is not a second utterance: what normalizes alike shares one renditi
   await say({ input: 'Ready.' })
   stop()
 
-  // The key is the normalized text, so these are one utterance -- the pair
-  // `speakableText` exists to make identical would otherwise miss each other.
+  // The key is the normalized text, so the pair `speakableText` makes identical would otherwise miss each other.
   expect(calls()).toBe(1)
 })
 

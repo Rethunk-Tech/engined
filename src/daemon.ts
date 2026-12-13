@@ -31,9 +31,7 @@ function buildDoor(
   createDoor: (config: Config, registryOpts: RegistryOptions, doorOpts?: DoorOptions) => Door,
 ): Door {
   const bunx = resolveBunx()
-  // The mount source a chatterbox spec names must exist before any
-  // container starts: docker creates a missing bind source itself, owned by
-  // root, and the door would then never be able to write an upload into it.
+  // The mount source a chatterbox spec names must exist before any container starts: docker would create it root-owned, and the door could never write an upload into it.
   mkdirSync(voicesDir(), { recursive: true })
   const registryOpts = {
     enginesRoot: `${installDir()}/engines`,
@@ -52,8 +50,7 @@ function buildDoor(
     seedLegacySecrets(config)
     return createDoor(config, registryOpts)
   } catch (err) {
-    // A restart cannot fix a bad config, but an edit can: the door comes up
-    // answering 503 with the reason, and the next reload signal loads it.
+    // A restart cannot fix a bad config but an edit can: the door comes up answering 503 with the reason, and the next reload signal loads it.
     process.stderr.write(`waiting for a valid config: ${errMessage(err)}\n`)
     return createDoor(awaitingConfig(bestEffortListenPort()), registryOpts, {
       awaitingConfigError: errMessage(err),
@@ -72,14 +69,7 @@ function bindOrExit(boundDoor: Door, port: number): Bound {
   }
 }
 
-/**
- * The listeners a rebind has opened but not yet committed. They are bound
- * before `registry.reload` runs -- so a port already taken fails the reload
- * with the old config still serving -- but the old listeners stay up until
- * that reload has actually landed: a reload that throws must leave the door
- * answering on the port it was already serving, not on the new one with the
- * previous config.
- */
+/** Listeners a rebind has opened but not committed: bound before `registry.reload` (a taken port fails the reload with the old config serving) but the old ones stay up until it lands, so a throwing reload leaves the door on its old port. */
 function makeRebind(args: {
   getDoor: () => Door
   getBound: () => Bound
@@ -225,10 +215,7 @@ export function runDaemon(make: {
       })
       .catch((err: unknown) => {
         process.stderr.write(`shutdown failed: ${errMessage(err)}\n`)
-        // TEMP-PROVE-REVERT
-        // The engine teardown did not finish, so systemd's own timeout is not
-        // the one that should kill this process: exit non-zero now, while the
-        // operator can still see why in the unit's status.
+        // The engine teardown did not finish: exit non-zero now so the operator sees why in the unit's status, rather than systemd's own timeout killing it.
         process.exit(1)
       })
 

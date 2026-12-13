@@ -17,11 +17,7 @@ function routeOff(doc: Doc, route: Table, upstreamOf: UpstreamOf): boolean {
   )
 }
 
-/**
- * The routes a hop's address can reach, by the segment count rules of `routeForHop`. An
- * undeclared model on an engine (and upstream) with an enabled wildcard resolves to that
- * wildcard, as engined parses it: a catalog id served once the inventory holds it.
- */
+/** The routes a hop's address can reach, by `routeForHop`'s segment rules; an undeclared model on an engine (and upstream) with an enabled wildcard resolves to it, as engined parses it. */
 export function candidates(doc: Doc, hop: string, upstreamOf: UpstreamOf): Table[] {
   const seg = qualifiedSegments(hop)
   if (seg === undefined) {
@@ -73,11 +69,7 @@ const chainIdOf = (hop: string): string | undefined => {
 
 const chainNamed = (doc: Doc, id: string): Table | undefined => doc.chain.find((c) => c.id === id)
 
-/**
- * Leaf addresses one chain inserts, in hop order. A disabled chain contributes
- * nothing. A hop back onto a chain already being walked is the same cycle text
- * parse raises (`includes itself`), so a loop in the draft stays one line.
- */
+/** Leaf addresses one chain inserts, in hop order; a disabled chain adds nothing. A hop back onto a chain being walked is parse's own `includes itself` cycle text, so a loop stays one line. */
 function expandChain(
   doc: Doc,
   id: string,
@@ -121,12 +113,7 @@ function expandChain(
   return { kind: 'leaves', addresses }
 }
 
-/**
- * Path `editing -> … -> editing` when chain `id` reaches `editing`, so adding it
- * as a hop would close a cycle. A disabled chain is not walked: parse drops it
- * and it cannot close one. A loop that never returns to `editing` is not this
- * path. Absent when the hop is safe.
- */
+/** Path `editing -> … -> editing` when chain `id` reaches `editing`, so adding it as a hop would close a cycle; disabled chains are not walked (parse drops them). Absent when safe. */
 export function closingCycle(doc: Doc, editing: string, id: string): string | undefined {
   const walk = (at: string, stack: readonly string[]): string | undefined => {
     if (at === editing) {
@@ -175,10 +162,7 @@ export function blockedChainHops(doc: Doc, editing: string): ReadonlyMap<string,
   return blocked
 }
 
-/**
- * What a `@/<chain-id>` hop inserts. Absent for a route hop, an unknown id, or
- * a disabled chain: those keep the hop note. The draft text is not rewritten.
- */
+/** What a `@/<chain-id>` hop inserts; absent for a route hop, unknown id or disabled chain, which keep the hop note. The draft text is not rewritten. */
 export function chainExpansion(
   doc: Doc,
   hop: string,
@@ -227,15 +211,7 @@ export function addressBook(doc: Doc, upstreamOf: UpstreamOf): AddressRow[] {
   return [...routes, ...chains].sort((x, y) => x.address.localeCompare(y.address))
 }
 
-/**
- * Every address a hop can be chosen from: each declared route, each other enabled chain as
- * `@/<id>`, and each id in the cached catalog of an enabled wildcard route. A disabled
- * chain is omitted: parse drops a hop onto one, so offering it writes a line that vanishes
- * on save. A disabled route stays listed; the card flags it dropped. The wildcard itself
- * is a catalog, not one model to try. `except` is the chain being edited, so it is not
- * offered to itself. A chain that would close a cycle stays listed; the picker refuses
- * it (`blockedChainHops`).
- */
+/** Every address a hop can be chosen from: declared routes, other enabled chains as `@/<id>`, and the cached catalog ids of an enabled wildcard route (not the wildcard itself). A disabled chain is omitted (parse drops a hop onto one); a disabled route stays, flagged dropped. `except` is the chain being edited; one that would close a cycle stays listed and the picker refuses it (`blockedChainHops`). */
 export function hopChoices(
   doc: Doc,
   upstreamOf: UpstreamOf,

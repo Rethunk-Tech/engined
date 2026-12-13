@@ -1,8 +1,4 @@
-/**
- * Which model a container-kind engine was started for, and the guard that
- * keeps a start asking for a different one from stopping a container a
- * request already holds.
- */
+/** Which model a container-kind engine was started for, and the guard that keeps a start asking for another from stopping a container a request holds. */
 
 import type { DockerLifecycle } from './docker.ts'
 import { EngineBusyError } from './errors/engineBusy.ts'
@@ -13,14 +9,7 @@ import { mergeEnv } from './spec.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
 import type { ResolvedRoute } from './types.ts'
 
-/**
- * The `-m <path>` pair in a stt-kind engine's own command, rewritten to name
- * one of its model-bearing routes' weights file -- the argv token that
- * differs between "@/whisper/small.en" and "@/whisper/medium.en". Whisper is
- * the only kind this ever runs for, so an absent "-m" pair here is a spec
- * that does not actually take a model file and is a startup-time mistake,
- * not a runtime one.
- */
+/** The `-m <path>` pair in a stt engine's command rewritten to a route's weights file (the token differing between `@/whisper/small.en` and `medium.en`). An absent pair is a spec that takes no model file: a startup mistake. */
 function withModelFile(spec: RunnableContainerSpec, filename: string): RunnableContainerSpec {
   const idx = spec.command.indexOf('-m')
   if (idx === -1 || spec.command[idx + 1] === undefined) {
@@ -33,12 +22,7 @@ function withModelFile(spec: RunnableContainerSpec, filename: string): RunnableC
   return { ...spec, command }
 }
 
-/**
- * How a route's weights file reaches the container: through the env var the
- * spec names in `route_file_env`, else the `-m` argument a stt engine takes.
- * Any other spec has no such mechanism and is returned unchanged -- config
- * refuses a route `filename` on one at startup.
- */
+/** How a route's weights file reaches the container: the env var in `route_file_env`, else a stt engine's `-m`. Any other spec is returned unchanged (config refuses `filename` on one). */
 function withRouteFile(spec: RunnableContainerSpec, filename: string): RunnableContainerSpec {
   if (spec.route_file_env !== undefined) {
     return {
@@ -49,13 +33,7 @@ function withRouteFile(spec: RunnableContainerSpec, filename: string): RunnableC
   return spec.kind === 'stt' ? withModelFile(spec, filename) : spec
 }
 
-/**
- * The spec a start for `model` on `id` runs: the engine's own, with the
- * weights file swapped for the one the route names. A start naming
- * no model takes the first enabled route's file, since the spec's own `-m`
- * default may be weights this box never downloaded. Throws when a model was
- * asked for and no route on `id` serves it.
- */
+/** The spec a start for `model` on `id` runs: the engine's own with the weights file swapped for the route's. No model takes the first enabled route's file (the spec's `-m` default may be weights never downloaded); throws when a requested model has no route. */
 export function specForModel(
   spec: RunnableContainerSpec,
   routes: readonly ResolvedRoute[],
@@ -77,34 +55,16 @@ export function specForModel(
 
 export class ModelResidency {
   private readonly lifecycle: DockerLifecycle
-  /**
-   * The model each container-kind engine's own start last requested --
-   * whisper's only consumer today. A container that has never been asked for
-   * a specific model (started via the plain warm path) has no entry here,
-   * which reads as "unknown" rather than any real model id.
-   */
+  /** The model each container engine's start last requested (whisper only today); no entry means a plain warm start, i.e. unknown rather than a model id. */
   private readonly resident = new Map<string, string | undefined>()
-  /**
-   * How many starts are inside their own container work for each engine. A
-   * lease is taken by the caller only once the start has RETURNED, and the
-   * last thing a start does is a status probe worth several docker round
-   * trips -- a competing model switch reading leases in that window sees zero
-   * and would stop the container under a request already admitted.
-   */
+  /** Starts inside their container work per engine: a lease is taken only after `start` RETURNS and its last step is a multi-round-trip status probe, so a competing switch in that window sees zero leases and would stop a container under an admitted request. */
   private readonly inFlight = new Map<string, number>()
 
   constructor(lifecycle: DockerLifecycle) {
     this.lifecycle = lifecycle
   }
 
-  /**
-   * Stops the running container when `model` differs from the one already
-   * resident, so the `lifecycle.start` call after this recreates it rather
-   * than reconciling onto the still-running old one. Refuses with
-   * `EngineBusyError` instead of stopping while a request still holds the
-   * container open: a warm is an optimization, and killing one in flight to
-   * satisfy it is strictly worse than warming late.
-   */
+  /** Stops the running container when `model` differs from the resident one so `lifecycle.start` recreates it. Refuses with `EngineBusyError` while a request holds it: a warm is an optimization, and killing a request in flight for it is worse than warming late. */
   async stopForSwitch(id: string, model: string | undefined): Promise<void> {
     if (model === undefined || this.resident.get(id) === model) {
       return
@@ -120,9 +80,7 @@ export class ModelResidency {
         `engine "${id}" is serving ${current.active_leases} active request(s); switching to model "${model}" would stop them mid-flight`,
       )
     }
-    // Claimed before the stop: the record names the model this start commits
-    // to, so a start racing in behind it sees the switch already decided
-    // rather than re-deciding it against a record nothing has written yet.
+    // Claimed before the stop: the record names the model this start commits to, so a racing start sees the switch decided.
     this.resident.set(id, model)
     if (current.state === 'running') {
       await this.lifecycle.stop(id)

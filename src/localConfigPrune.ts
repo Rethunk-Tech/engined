@@ -1,9 +1,4 @@
-/**
- * The local test tier loads the operator's real `config.example.toml`, and
- * `loadConfig` refuses the whole file when any one route's weights are absent
- * from this box. These helpers drop just the routes whose files are missing so
- * every other suite still runs, and name each missing file for the skip reason.
- */
+/** The local test tier loads the real `config.example.toml`, which `loadConfig` refuses when any route's weights are absent; these helpers drop the routes with missing files so other suites run, and name each missing file as the skip reason. */
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -57,11 +52,7 @@ function routeAddress(block: readonly string[]): string | undefined {
   return engine === undefined || model === undefined ? undefined : `"@/${engine}/${model}"`
 }
 
-/**
- * `toml` without every `[[route]]` block (and its sub-tables) whose `filename` is
- * `filename`, nor any route or chain that names a dropped route's address, since
- * `loadConfig` refuses a reference to a route that is gone. `dropped` counts every block.
- */
+/** `toml` without every `[[route]]` block (and sub-tables) whose `filename` is `filename`, nor any route or chain naming a dropped route's address (`loadConfig` refuses a dangling reference). `dropped` counts every block. */
 export function dropRoutesWithFilename(
   toml: string,
   filename: string,
@@ -98,12 +89,7 @@ function filenameFor(toml: string, target: string): string | undefined {
     .find((name) => name !== undefined && target.replaceAll('\\', '/').endsWith(`/${name}`))
 }
 
-/**
- * `loadConfig(file)`, except that a route whose weights file is absent is dropped
- * (and its path reported in `missing`) instead of failing the whole load. Any
- * other error propagates. The pruned copy sits beside `file` so relative paths
- * and `config.d` resolve as for the real one, and is removed before returning.
- */
+/** `loadConfig(file)`, except a route whose weights file is absent is dropped (path reported in `missing`) instead of failing the load. The pruned copy sits beside `file` so relative paths and `config.d` resolve, and is removed before returning. */
 export function loadConfigWithoutMissingWeights(
   file: string,
   enginesRoot: string,

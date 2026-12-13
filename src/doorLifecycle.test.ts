@@ -41,10 +41,7 @@ async function listEngines(door: Door): Promise<EnginesList> {
   ).json()) as EnginesList
 }
 
-/**
- * Binds the door through `listen.ts`'s own `bindDoor` rather than a
- * hand-rolled `Bun.serve`, which would pass even with a family dropped there.
- */
+/** Binds through `listen.ts`'s own `bindDoor`, since a hand-rolled `Bun.serve` would pass even with a family dropped there. */
 function startBind(fetch: Door['fetch'], port: number): { stop: () => void } {
   const bound = bindDoor(fetch, port)
   return {
@@ -114,10 +111,7 @@ describe('the door: bind', () => {
 })
 
 describe('the door: SIGHUP reload', () => {
-  // A spec-less kind (never reads a spec file, so "/nonexistent" below is
-  // fine) with a modelless route: the parse-tier split already forbids
-  // filename/role on it, so there is nothing left for the kind-dependent
-  // registry check to gate.
+  // A spec-less kind (no spec read, so "/nonexistent" is fine) with a modelless route: the parse tier already forbids filename/role, leaving nothing for the registry check to gate.
   const GoodConfig = `
 [[upstream]]
 id = "local"
@@ -170,9 +164,7 @@ upstream = "local"
       bunx: BUNX,
     })
 
-    // Parses fine -- `kind` is explicit, so loadConfig never reads a spec --
-    // but a spec-less agentic-cli engine has no built-in launch, so
-    // registry.reload's buildEntries throws a FatalError.
+    // Parses fine (explicit `kind`, so no spec read), but a spec-less agentic-cli engine has no built-in launch and registry.reload's buildEntries throws a FatalError.
     writeFileSync(
       path,
       `
@@ -251,11 +243,7 @@ function setupReloadRaceConfig(): { root: string; configFilePath: string } {
   return { root, configFilePath }
 }
 
-/**
- * Answers the real b10354 load/unload/`/openai/v1/models` contract by replaying
- * `calls`'s own load history, and gates the "ornith" chat call on `gate` so
- * the reload race has a window to land while that lease is still held.
- */
+/** Replays the real b10354 load/unload/`/openai/v1/models` contract from `calls`, and gates the "ornith" chat call on `gate` so the reload race has a window while its lease is held. */
 function makeReloadRaceClient(
   calls: string[],
   gate: Promise<void>,
@@ -295,15 +283,7 @@ function makeReloadRaceClient(
 }
 
 describe('the door: reload mid in-flight request', () => {
-  /**
-   * In-flight leases finish against the engine list they started on. A reload
-   * must keep routing new requests through the existing `LlamaRouter` until
-   * that router's own leases drain: a replacement router starts with empty
-   * occupancy bookkeeping, so it would be a second, ignorant tracker over the
-   * same container, free to unload/load a model the first request is still
-   * being served from. A same-role request for a different model therefore
-   * queues behind the one in flight rather than racing it on a second tracker.
-   */
+  // In-flight leases finish against the engine list they started on: a reload must keep routing through the existing `LlamaRouter` until its leases drain, as a replacement starts with empty occupancy and could unload a model still being served. A same-role request for another model queues behind it.
   test('a same-role request for a different model still queues behind one already in flight, even after a reload lands between them', async () => {
     const { root, configFilePath } = setupReloadRaceConfig()
 
@@ -414,11 +394,7 @@ describe('resolveBunx: the ENGINED_BUNX invariant', () => {
     expect(resolveBunx({ ENGINED_BUNX: '' }, which)).toBe('/home/dev/.bun/bin/bunx')
   })
 
-  /**
-   * An unresolvable bunx has to be fatal here. A `?? "bunx"` style fallback is
-   * always a truthy string, so it would defer the failure to spawn time with no
-   * indication of which of the two lookups came up empty.
-   */
+  // An unresolvable bunx must be fatal here: a `?? "bunx"` fallback is always truthy and would defer the failure to spawn time without saying which lookup came up empty.
   test('neither ENGINED_BUNX nor a PATH bunx is fatal', () => {
     expect(() => resolveBunx({}, noBunxOnPath)).toThrow(RX_ENGINED_BUNX_UNSET)
   })

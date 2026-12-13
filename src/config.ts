@@ -1,12 +1,6 @@
 /**
- * Parses and validates `config.toml` into the shared `Config` shape. Every
- * rule here is fatal at parse: a daemon serving a config it cannot fully
- * trust is worse than one that refuses to start.
- *
- * Five tables, four independent id namespaces (engine, upstream, model,
- * chain), each checked for collisions only against itself -- an engine and
- * an upstream may share an id with no conflict, since nothing before
- * addressing (a later phase) ever compares the two.
+ * Parses and validates `config.toml` into `Config`. Every rule is fatal at parse: a daemon serving a config it cannot fully trust is worse than one that refuses to start.
+ * Four independent id namespaces (engine, upstream, model, chain), each checked for collisions only against itself.
  */
 import { isAbsolute, join } from 'node:path'
 import { argKeysAsFlags, assertNoForbiddenFlags } from './agenticArgs.ts'
@@ -69,11 +63,7 @@ import type {
 import { EGRESS_RANK, isEgress, KIND_TRAITS } from './types.ts'
 
 export const DEFAULT_LISTEN_PORT = 29_200
-/**
- * The Cursor turn stream is bidirectional and needs HTTP/2, which the main
- * cleartext door does not speak, so it gets its own h2c listener. A TLS
- * terminator in front routes `/agent.v1.AgentService/Run` here.
- */
+/** The Cursor turn stream is bidirectional and needs HTTP/2, which the cleartext door does not speak, so it gets its own h2c listener; a TLS terminator routes `/agent.v1.AgentService/Run` here. */
 export const DEFAULT_CURSOR_PORT = 29_201
 export const DEFAULT_CHAT_TIMEOUT_SECONDS = 600
 export const DEFAULT_AGENT_TIMEOUT_SECONDS = 3600
@@ -97,10 +87,7 @@ function parseKind(
   file: string,
 ): EngineKind | undefined {
   const kindStr = optional(raw.kind, 'string', `${site} "kind"`, file)
-  // `Object.hasOwn` against the trait table itself, the same idiom `isEgress`
-  // uses and for the same reason: the kinds a config may name are exactly the
-  // ones the table answers for, so a new kind is admitted here the moment it
-  // is given traits, with no second list to keep in step.
+  // `Object.hasOwn` against the trait table, as `isEgress` does: a new kind is admitted the moment it has traits, with no second list.
   if (kindStr !== undefined && !Object.hasOwn(KIND_TRAITS, kindStr)) {
     throw new ParseError(`${site} has invalid "kind" "${kindStr}"`, { file, key: 'kind' })
   }
@@ -109,11 +96,7 @@ function parseKind(
 
 export const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
-/**
- * An engine or upstream id becomes a state path (llama/<id>/preset.ini,
- * upstreams/<id>/inventory.json), so `/`, `..` or a leading dot must never
- * reach a join.
- */
+/** An engine or upstream id becomes a state path (llama/<id>/preset.ini), so `/`, `..` or a leading dot must never reach a join. */
 function requireId(value: unknown, posSite: string, file: string): string {
   const id = requireString(value, `${posSite} "id"`, file)
   if (!ID_RE.test(id)) {
@@ -170,10 +153,7 @@ function parseEngine(value: unknown, index: number, file: string): EngineEntry {
   const args = asArgs(raw.args, site, file)
   assertNoForbiddenFlags(argKeysAsFlags(args), file)
   const rawSpecDir = optional(raw.spec_dir, 'string', `${site} "spec_dir"`, file)
-  // Zero reads as "no ceiling" and means the opposite: a single attempt, no
-  // wait for a busy container, and a 503 telling the caller the engine has
-  // not been free for 0s. Refused here rather than served as a wait nobody
-  // asked for.
+  // Zero reads as "no ceiling" but means a single attempt and a 503 claiming the engine was not free for 0s; refused rather than served as a wait nobody asked for.
   const drainTimeoutS = optionalTimeoutSeconds(
     raw.drain_timeout_seconds,
     `${site} "drain_timeout_seconds"`,
@@ -221,8 +201,7 @@ function parseUpstream(value: unknown, index: number, file: string): Upstream {
       { file, key: 'egress' },
     )
   }
-  // "local" always means this box, so a learned upstream name can never point it
-  // off-machine. Refused here, before route defaulting reads the literal.
+  // "local" always means this box, so a learned upstream name can never point it off-machine; refused before route defaulting reads the literal.
   if (id === LOCAL_UPSTREAM && (raw.base_url !== undefined || raw.secret !== undefined)) {
     throw new ParseError(
       `${site} is reserved for this box and cannot carry "base_url" or "secret"`,
@@ -299,13 +278,7 @@ function parseModel(value: unknown, index: number, file: string): ModelEntry {
   return { id, ...parseCapabilities(raw, `model "${id}"`, file) }
 }
 
-/**
- * Every `id` in one table declared once, across the main file and every
- * `config.d` fragment. Tables are checked only against themselves: an
- * engine, an upstream and a model may share a name. `files` is parallel to
- * `items`, so a collision names both the fragment that redeclared an id and
- * the file that declared it first.
- */
+/** Every `id` in one table declared once across the main file and every `config.d` fragment; tables check only themselves. `files` is parallel to `items`, so a collision names both files. */
 function checkCollisions(
   items: readonly { id: string }[],
   files: readonly string[],
@@ -328,11 +301,7 @@ function checkCollisions(
   }
 }
 
-/**
- * `enginesRoot` defaults to the installed `engines/` tree so a production
- * `loadConfig()` call needs no argument; a test that ships its own fixture
- * specs passes one explicitly.
- */
+/** `enginesRoot` defaults to the installed `engines/` tree; a test with fixture specs passes one. */
 export function loadConfig(path?: string, enginesRoot?: string): Config {
   const file = path ?? configPath()
   const root = enginesRoot ?? join(installDir(), 'engines')
@@ -385,8 +354,7 @@ export function loadConfig(path?: string, enginesRoot?: string): Config {
       }),
     ),
   )
-  // The checks below name the file and entry the offender came from, so a bad
-  // route or engine in a config.d fragment is reported against that fragment.
+  // Checks name the file and entry of the offender, so a bad route in a `config.d` fragment is reported against it.
   recordOrigins(routes, 'route', routeFiles, routeIndexes)
 
   checkModellessMixing(routes)

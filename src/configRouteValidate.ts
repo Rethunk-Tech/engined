@@ -67,14 +67,8 @@ export function validateFilenameUnderModelsDir(
 }
 
 /**
- * Both of these are unsatisfiable rather than merely unwise, so they are fatal
- * here instead of surprising at runtime: occupancy is one model per role.
- * Filtered on `(engine, upstream === "local")`: a route proxied to a peer's
- * llama has nothing resident on this box to hold a lease over.
- *
- * There is deliberately no check against `models_max`. Every pinned role has
- * a route, and `validateModelsMax` already refuses a `models_max` below the
- * engine's distinct pinned roles -- so a guard here would be unreachable.
+ * Both are unsatisfiable, so fatal here rather than a runtime surprise: occupancy is one model per role. Filtered on `(engine, upstream === "local")`:
+ * a route proxied to a peer's llama has nothing resident here. No check against `models_max`: every pinned role has a route and `validateModelsMax` already refuses one below the pinned roles.
  */
 export function validateKeepResident(
   engines: readonly EngineEntry[],
@@ -160,12 +154,7 @@ function refuseExcludedRoute(r: ResolvedRoute, upstreams: Map<string, Upstream>)
   }
 }
 
-/**
- * A wildcard is a remote openai-http catalog, not a local store or another
- * kind: llama, media and agentic have no provider `/models` list to expand.
- * Max age is required on every upstream a wildcard names -- without it a
- * failed fetch has no bound at which to drop the cache.
- */
+/** A wildcard is a remote openai-http catalog (llama, media and agentic have no provider `/models` to expand). Max age is required on every upstream a wildcard names, or a failed fetch has no bound at which to drop the cache. */
 export function validateWildcardRoutes({
   routes,
   engines,
@@ -218,13 +207,7 @@ export function validateWildcardRoutes({
   }
 }
 
-/**
- * A route's own `role = "chat"` check (`parseRouteRaw`) cannot see across
- * routes, so the address itself is validated here, once every route has
- * resolved: it must be a fully-qualified hop, and it must resolve to an
- * enabled `role = "vision"` route -- the one shape `src/visionBridge.ts` can
- * actually dispatch to.
- */
+/** A route's own `role = "chat"` check cannot see across routes, so the address is validated here once all resolve: a fully-qualified hop resolving to an enabled `role = "vision"` route, the one shape `src/visionBridge.ts` can dispatch to. */
 export function validateVisionBridgeRoutes(routes: readonly ResolvedRoute[]): void {
   for (const r of routes) {
     if (r.vision_bridge === undefined) {

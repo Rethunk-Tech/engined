@@ -14,10 +14,7 @@ export interface ProbeLine {
   skip?: boolean
 }
 
-/**
- * A probed engine that answers 503 is a failed proof with the door's own
- * reason; any other non-success is a failed proof too.
- */
+/** A probed engine answering 503 is a failed proof with the door's own reason; any other non-success is too. */
 export function httpProbeError(
   status: number,
   raw: string,
@@ -43,22 +40,10 @@ export interface MenuRow {
 }
 
 /**
- * Whether this address can answer a probe at all.
- *
- * `unavailable` is the only state worth skipping for rerank, translations and
- * completions: `GET /engined/v1/engines` already reports why, with the literal
- * command that fixes it, and a probe repeating that in a different voice adds
- * nothing.
- *
- * Vision does not skip. A configured vision route that cannot be asked fails
- * the run (`probeVision`); filtering it out here would be a green result that
- * checked nothing.
- *
- * NOT `state === "installed"`, which is what this checked first and which
- * quietly meant "prove nothing whenever the engine is already up" -- a
- * running engine reports `running`, so a box mid-use skipped every address it
- * had. That is the silence this module exists to end, so the test below pins
- * it.
+ * Whether this address can answer a probe at all. `unavailable` is the only state skipped for rerank, translations and completions:
+ * `GET /engined/v1/engines` already reports why with the fix. Vision does not skip: a configured vision route that cannot be asked fails the run
+ * (`probeVision`), and filtering it would be a green result that checked nothing. Not `state === "installed"`: a running engine reports `running`,
+ * so that would prove nothing whenever the engine is up; the test below pins it.
  */
 export function canAnswer(state: unknown): boolean {
   return typeof state === 'string' && state !== 'unavailable'

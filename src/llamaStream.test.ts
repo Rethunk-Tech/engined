@@ -28,9 +28,7 @@ import type { EngineEntry, ResolvedRoute } from './types.ts'
 /** Short enough to wait out in a test, and far longer than an eager reader ever leaves a chunk queued. */
 const STALL_SECONDS = 0.05
 
-// This file's own temp root, never llama.test.ts's: its cleanup runs on
-// llama.test.ts's own schedule, which has already fired by the time this
-// file's tests run.
+// This file's own temp root, never llama.test.ts's, whose cleanup has already fired by the time these tests run.
 const TEST_ROOT = makeTestRoot('engined-llama-stream-test-')
 
 function tmpIniPath(): string {
@@ -155,9 +153,7 @@ test('a streaming client that aborts without draining the stream still releases 
   const controller = new AbortController()
   await chatHop(router, a, 'a', { stream: true, signal: controller.signal })
 
-  // The returned stream is never read and never cancelled -- exactly what a
-  // client that goes away mid-generation leaves behind. Only the abort signal
-  // can release the lease here.
+  // The stream is never read nor cancelled, as a client leaving mid-generation leaves it; only the abort signal can release the lease.
   expect(router.hasOutstandingLeases()).toBe(true)
   controller.abort()
   expect(router.hasOutstandingLeases()).toBe(false)
@@ -204,10 +200,7 @@ test('a client that keeps reading is never stalled, however long the upstream ta
 test('a streaming hop whose provenance read gets a non-JSON body releases its lease rather than leaking it', async () => {
   const e = engine()
   const a = model({ id: 'a', filename: 'a.gguf' })
-  // The load's own /v1/models poll must still answer JSON, or the failure
-  // under test is never reached: only the provenance read that runs AFTER the
-  // upstream has answered gets the body llama-server writes when it is not
-  // answering as a router at all.
+  // The load's own /v1/models poll must still answer JSON, or the failure under test is never reached: only the provenance read after the upstream answered gets llama-server's non-router body.
   let chatAnswered = false
   const { client } = fakeLlama((call) => {
     if (call.path === CHAT_PATH) {
@@ -239,11 +232,7 @@ test('a cold non-streaming request never gets an SSE `: warming` comment, which 
 })
 
 test('queueMs is 0 for a lease granted immediately and positive for one queued behind it', async () => {
-  // An injected clock rather than real timers: a real-timer version of this
-  // assertion is exactly the flake a sibling run hit (the "immediate" grant
-  // read 1ms on a loaded box, since ensureStarted's own cold-start work is
-  // real wall-clock time too). The clock only ever advances where this test
-  // moves it, so which lease waited is provable by construction, not by luck.
+  // An injected clock, not real timers: the real-timer version flaked (the "immediate" grant read 1ms on a loaded box as ensureStarted's cold-start work is wall-clock too).
   let clock = 0
   const { e, a, b } = pair()
   const { client: gated, release, started } = gatedClient(CHAT_PATH, { once: true })
@@ -304,8 +293,7 @@ test.each([
 
     const res = hold(router, a)
     await probeStartedPromise
-    // Time the fake clock never sees moving except where the test moves it --
-    // this stands in for the real wall-clock cost of the container coming up.
+    // Stands in for the real wall-clock cost of the container coming up; the fake clock moves only where the test moves it.
     clock = 50
     releaseProbe()
 

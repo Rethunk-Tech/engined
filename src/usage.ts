@@ -1,13 +1,6 @@
 /**
- * `GET /engined/v1/usage`: per-day, per-route totals aggregated from the same
- * per-call records `src/provenance.ts` emits -- counters, not raw records, so
- * this carries no request content and no request id, ever (INVARIANT: no
- * door logs prompt content).
- *
- * Persisted as one JSON file per day under `stateDir()/usage/`, updated in
- * memory on every call and flushed to disk on an interval, never per write --
- * the file is a durability backstop for a restart, not the read path, which
- * always answers from memory.
+ * `GET /engined/v1/usage`: per-day, per-route counters aggregated from `src/provenance.ts` records, carrying no request content or id (no door logs prompt content).
+ * One JSON file per day under `stateDir()/usage/`, updated in memory per call and flushed on an interval: a restart backstop, not the read path.
  */
 
 import { readdirSync, readFileSync, rmSync } from 'node:fs'
@@ -144,8 +137,7 @@ export class UsageTracker {
   constructor(opts: UsageOptions = {}) {
     this.opts = opts
     this.timer = setInterval(() => this.flush(), DEFAULT_FLUSH_INTERVAL_MS)
-    // A flush timer must never be the reason a process (or a test) hangs
-    // after everything else it was doing has finished.
+    // A flush timer must never be why a process (or test) hangs after everything else finished.
     this.timer.unref?.()
   }
 
@@ -200,8 +192,7 @@ export class UsageTracker {
         this.writeFile(date)
         this.dirty.delete(date)
       } catch (err) {
-        // Kept dirty so the next tick retries; an exception out of a timer
-        // callback would exit the daemon over a full or read-only disk.
+        // Kept dirty so the next tick retries; an exception out of a timer callback would exit the daemon over a full or read-only disk.
         const log = this.opts.log ?? ((line: string) => process.stderr.write(`${line}\n`))
         log(`usage: could not write ${date}: ${errMessage(err)}`)
       }

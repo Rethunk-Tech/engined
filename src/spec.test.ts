@@ -118,9 +118,7 @@ describe('shipped specs', () => {
   })
 
   test('whisper as shipped resolves clean, and keeps its POST probe and accept range', () => {
-    // A probe declared in a spec and dropped by the loader is the silent
-    // failure this field exists to prevent, so assert the parsed values rather
-    // than that loading succeeded.
+    // A probe declared in a spec and dropped by the loader is the silent failure this field prevents, so assert the parsed values.
     const loaded = loadShipped({ id: 'whisper', models_dir: '/data/models' })
     expect(loaded.spec.kind).toBe('stt')
     if (loaded.spec.kind === 'agentic-cli') {
@@ -141,20 +139,14 @@ describe('shipped specs', () => {
       { name: specDirPath, path: '/spec', read_only: true },
     ])
     expect(loaded.spec.artifacts).toEqual(WHISPER_ARTIFACTS)
-    // Both audio verbs, because this engine's own weights decide which of
-    // its routes may answer the second one -- the spec offers the path and
-    // `translate` on a route is what claims it.
+    // Both audio verbs: this engine's weights decide which routes may answer the second; the spec offers the path and a route's `translate` claims it.
     expect(loaded.spec.serves).toEqual([
       '/openai/v1/audio/transcriptions',
       '/openai/v1/audio/translations',
     ])
   })
 
-  /**
-   * The four shipped TTS engines, against the real spec files: this is what
-   * `GET /engined/v1/engines` advertises, and a wrong answer either costs a consumer
-   * a 502 per streamed request or costs it streaming it could have had.
-   */
+  // The four shipped TTS engines against the real specs: what `GET /engined/v1/engines` advertises, where a wrong answer costs a consumer a 502 per streamed request or streaming it could have had.
   test.each([
     ['piper', true],
     ['kokoro', true],
@@ -189,10 +181,7 @@ describe('shipped specs', () => {
     }
   })
 
-  // The regression guard: a literal /home/<user>/... path in a shipped spec
-  // leaks the operator's username into a file that ships. Assert against the
-  // real committed files so a reintroduced literal fails here regardless of
-  // what any loadSpec() call above happens to substitute.
+  // A literal /home/<user>/... path in a shipped spec leaks the username; assert against the real committed files so a reintroduced literal fails whatever loadSpec() substitutes.
   test.each(['whisper', 'cursor'])(
     'the shipped %s spec.toml contains no absolute host path',
     (id) => {
@@ -244,14 +233,9 @@ obtain = "curl -fL -o {models_dir}/model.bin --config {spec_dir}/fetch.conf http
   ])
 })
 
-// volume.name and artifact.obtain both resolve through the same generic
-// substituteDeep recursion proven above -- no per-field branching to cover
-// beyond it. artifact.path is different (see the test below): it bypassed
-// substituteDeep entirely, which is a real defect, not a generic case.
+// volume.name and artifact.obtain resolve through the generic substituteDeep recursion; artifact.path bypassed it entirely (see the test below).
 test('an unresolved placeholder in artifact.path is fatal, naming it', () => {
-  // artifact.path was never scanned for placeholders: hostPathFor() prefix-matches
-  // it against the already-substituted volume.path, so a literal placeholder here
-  // silently downgrades the artifact check rather than failing loudly at parse.
+  // artifact.path was never scanned for placeholders: hostPathFor() prefix-matches it against the substituted volume.path, so a literal placeholder would silently downgrade the artifact check.
   const root = specDir(
     'x',
     `kind = "stt"\nupstream = "self"\nimage = "img"\nobtain = "pull"\nserves = []\ncommand = ["-m", "x"]\n\n[ready]\npath = "/health"\nstatus = 200\n\n[[artifact]]\npath = "{nope}/x.bin"\nobtain = "curl -o /models/x.bin https://example.com/x.bin"\n`,

@@ -16,9 +16,7 @@ const DISPLAY_NAME_OF = new Map(CURSOR_MODEL_FIXTURE)
 describe('groupCursorModels', () => {
   test('collapses the real 241-id catalog onto roughly one row per base model', () => {
     const groups = groupCursorModels(FIXTURE_IDS)
-    // ~43 in the door's own estimate; the real catalog groups to 39 -- a
-    // handful of "43" are Cursor's own base+size variants (mini, nano) that
-    // are genuinely different models, not reasoning-effort siblings.
+    // The real catalog groups to 39, not the door's ~43 estimate: some are Cursor base+size variants (mini, nano), genuinely different models.
     expect(groups.size).toBeGreaterThan(30)
     expect(groups.size).toBeLessThan(50)
   })
@@ -98,18 +96,11 @@ describe('parseCursorModelId', () => {
 describe('resolveCursorVariant: exact multi-suffix round trip', () => {
   const groups = groupCursorModels(FIXTURE_IDS)
 
-  // The collapsed ladder alone (reasoning_effort + service_tier) cannot tell
-  // a plain sibling apart from a "-thinking" one that shares its effort word
-  // (`claude-sonnet-5-low` next to `claude-sonnet-5-thinking-low`) -- that is
-  // exactly what the `thinking` request field breaks the tie on. Sent
-  // alongside its own (base, level, fast), every one of the 241 real ids
-  // round-trips to itself exactly, with no lossy remainder.
+  // The collapsed ladder cannot tell a plain sibling from a "-thinking" one sharing its effort word; the `thinking` field breaks that tie, and with (base, level, fast) every one of the 241 real ids round-trips exactly.
   for (const id of FIXTURE_IDS) {
     const v = parseCursorModelId(id)
     const group = groups.get(v.base) as CursorBaseGroup
-    // The variant's own effort word, never the collapsed ladder position --
-    // `thinking` disambiguates within it, so the request names the word the
-    // id itself carries, not the "none" a plain sibling collapses onto.
+    // The variant's own effort word, not the collapsed ladder position: `thinking` disambiguates within it.
     const naturalLevel = v.effort ?? 'medium'
     test(`${id} resolves from its own (level=${naturalLevel}, thinking=${v.thinking}, fast=${v.fast})`, () => {
       const picked = resolveCursorVariant(group, {
@@ -156,8 +147,7 @@ describe('resolveCursorVariant: the thinking axis', () => {
   })
 
   test('a thinking request for an axis the base does not have falls through to the ordinary pick', () => {
-    // gpt-5.4-mini has no -thinking sibling at all -- thinking: true names an
-    // axis that does not exist here, so it must not refuse.
+    // gpt-5.4-mini has no -thinking sibling, so thinking: true names a nonexistent axis and must not refuse.
     const mini = groups.get('gpt-5.4-mini') as CursorBaseGroup
     const picked = resolveCursorVariant(mini, { reasoningEffort: 'high', thinking: true })
     expect(picked).toBeDefined()
@@ -174,10 +164,7 @@ describe('resolveCursorVariant: defaults and nearest-level fallback', () => {
   })
 
   test('no reasoning_effort falls back to "medium" when the base has no unsuffixed variant', () => {
-    // claude-opus-5 has no bare id at all, so absent defaults to level
-    // "medium" -- which only its -thinking sibling occupies, since the
-    // plain "-medium" sibling collapses onto "none" (it has a -thinking
-    // sibling of its own alongside it).
+    // claude-opus-5 has no bare id, so absent defaults to "medium", which only its -thinking sibling occupies (the plain "-medium" collapses onto "none").
     const opus5 = groups.get('claude-opus-5') as CursorBaseGroup
     expect(resolveCursorVariant(opus5, {})?.id).toBe('claude-opus-5-thinking-medium')
   })
@@ -188,8 +175,7 @@ describe('resolveCursorVariant: defaults and nearest-level fallback', () => {
   })
 
   test('a level with no offered variant walks to the nearest one on the ladder', () => {
-    // claude-4.6-opus offers only none/high/max -- asking for "low" (between
-    // none and high) must land on whichever is nearer, not refuse.
+    // claude-4.6-opus offers only none/high/max: asking for "low" lands on the nearest, not a refusal.
     const opus46 = groups.get('claude-4.6-opus') as CursorBaseGroup
     expect(opus46.reasoning).toEqual(['none', 'high', 'max'])
     const picked = resolveCursorVariant(opus46, { reasoningEffort: 'low' })
@@ -199,8 +185,7 @@ describe('resolveCursorVariant: defaults and nearest-level fallback', () => {
   })
 
   test('a fast request with no fast sibling falls back to the non-fast one', () => {
-    // "high" only matches the -thinking sibling here (the plain "-high" id
-    // collapses onto "none"), and that family has no -fast variant at all.
+    // "high" only matches the -thinking sibling (plain "-high" collapses onto "none"), and that family has no -fast variant.
     const opus46 = groups.get('claude-4.6-opus') as CursorBaseGroup
     const picked = resolveCursorVariant(opus46, {
       reasoningEffort: 'high',

@@ -20,12 +20,7 @@ const STUB_CONTAINER_PORT = 8000
 
 let testRoot: string | undefined
 
-/**
- * Called once at the top of each test file that uses these fixtures: the
- * directory `newEnginesRoot` and `redirectStateHome` work under, removed
- * once that file's tests finish. Per file, because a root shared across
- * files is gone by the time the second file runs.
- */
+/** Called once per test file using these fixtures: the root `newEnginesRoot` and `redirectStateHome` work under, removed when that file finishes (a shared root is gone by the second file). */
 export function initTestRoot(prefix: string): void {
   testRoot = makeTestRoot(prefix)
 }
@@ -37,14 +32,7 @@ function testRootDir(): string {
   return testRoot
 }
 
-/**
- * Redirects `stateDir()` under the file's test root for whatever the caller does next,
- * returning a restore function for its `finally`. Needed wherever the code
- * under test resolves a path via `stateDir()` (paths.ts) directly rather than
- * through an injectable option -- `llama`'s preset path is one such
- * case, and writes there land on the real operator's state directory
- * otherwise, not a sandbox.
- */
+/** Redirects `stateDir()` under the file's test root, returning a restore for `finally`; needed where code resolves `stateDir()` directly (`llama`'s preset path), which would otherwise write to the real operator state. */
 export function redirectStateHome(root?: string): () => void {
   const stateHome = mkdtempSync(join(root ?? testRootDir(), 'engined-state-'))
   const previous = envString('XDG_STATE_HOME')
@@ -113,11 +101,7 @@ path = "/health"
 status = 200
 `
 
-/**
- * The one artifact shape no host `stat` can answer: a docker-managed named
- * volume (`name` is not an absolute path), so the check is a container of its
- * own -- a second `docker run` alongside the detached start.
- */
+/** The one artifact shape no host `stat` can answer: a docker-managed named volume (`name` not an absolute path), checked by a second `docker run` beside the detached start. */
 export const STT_VOLUME_ARTIFACT = `
 kind = "stt"
 upstream = "self"

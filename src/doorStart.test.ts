@@ -90,12 +90,7 @@ function llamaThenWhisperChainConfig(): { cfg: Config; root: string } {
   return { cfg, root }
 }
 
-/**
- * `started` names the call that actually launched the engine, not merely
- * whether it ends up running: the second call against an already-warm route
- * finds `state: "running"` too, but must report `started: false` so a caller
- * can stop polling `/openai/v1/models` to tell a cold start from a warm one.
- */
+/** `started` names the call that actually launched the engine: a second call on an already-warm route finds `running` too but must report `started: false`, so a caller can tell cold from warm. */
 async function startedFlagsAcrossTwoCalls(): Promise<{
   firstState: unknown
   firstStarted: unknown
@@ -196,8 +191,7 @@ describe('POST /engined/v1/start', () => {
     expect(row).not.toHaveProperty('private_url')
     expect(row).not.toHaveProperty('url')
     expect(urls.some((u) => u.endsWith('/models/load'))).toBe(true)
-    // The chain's second hop is whisper -- fan-out is the first hop's local
-    // route only, so its container must never have been started.
+    // The chain's second hop is whisper; fan-out is the first hop's local route only, so its container must never start.
     expect(runLog.some((argv) => argv.some((a) => a.includes('whisper-like')))).toBe(false)
   })
 
@@ -213,8 +207,7 @@ describe('POST /engined/v1/start', () => {
 
 describe("POST /engined/v1/start: which of an engine's routes", () => {
   test('a chain hop warms the route it will dispatch to, not the first declared', async () => {
-    // Declaration order puts the keyed upstream first; the ambient route is
-    // the one a dispatch of "@/hosted/gpt-x" runs.
+    // Declaration order puts the keyed upstream first; the ambient route is what a dispatch of "@/hosted/gpt-x" runs.
     const { cfg, root } = hostedGptConfig(
       [
         route({ engine: 'hosted', model: 'gpt-x', upstream: 'openrouter' }),
@@ -301,13 +294,7 @@ describe('POST /engined/v1/start: the started field', () => {
 })
 
 describe('POST /engined/v1/start: concurrent calls on a cold container engine', () => {
-  /**
-   * Two `POST /start` calls racing on one never-started container engine.
-   * Before this fix each read `state === "running"` before its own launch
-   * attempt, so both saw "not running yet" and both reported `started:
-   * true` even though the lifecycle's start lock (`docker.ts`) let only one
-   * of them actually spawn the container.
-   */
+  // Two `POST /start` calls racing on one never-started container engine must not both report `started: true`; the lifecycle start lock (`docker.ts`) lets only one spawn it.
   test('exactly one of two concurrent starts reports started: true', async () => {
     const { cfg, root } = whisperDoorConfig()
     const runLog: string[][] = []
@@ -327,13 +314,7 @@ describe('POST /engined/v1/start: concurrent calls on a cold container engine', 
 })
 
 describe('POST /engined/v1/start: concurrent calls on a cold llama model', () => {
-  /**
-   * Two `POST /start` calls racing on one never-warmed llama role. Before
-   * this fix `startRoute` read `state === "running"` off the registry
-   * before its own `warm()` call, so both saw "not running yet" and both
-   * reported `started: true` even though only one of them was the caller
-   * whose lease actually swapped the resident.
-   */
+  // Two `POST /start` calls racing on one never-warmed llama role must not both report `started: true`; only the caller whose lease swapped the resident did.
   test('exactly one of two concurrent starts reports started: true', async () => {
     const { cfg, root } = llamaDoorConfig(TEST_ROOT)
     const { client, urls } = makeRecordingLlamaClient()
