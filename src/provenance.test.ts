@@ -148,10 +148,7 @@ test('recordCall: a secret spread onto an attempt is dropped from the emitted li
   expect(lines[0]).not.toContain('api_key')
 })
 
-// serializeAttempt and recordCall each pick named fields off their own
-// allowlist, so a field written onto Attempt but not onto CallRecord (or the
-// reverse) is silently dropped rather than a type error -- this is the one
-// place both are checked emitting the SAME line.
+// serializeAttempt and recordCall pick fields off separate allowlists, so a field on Attempt but not CallRecord is silently dropped; this is the one place both are checked emitting the SAME line.
 test('recordCall: upstream_used survives serialization on both the attempt and the call record', () => {
   const { lines, write } = collectLines()
   const record: CallRecord = {

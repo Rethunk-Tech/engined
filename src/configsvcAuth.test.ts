@@ -37,10 +37,7 @@ test('wrong tokens from loopback never lock the operator out', async () => {
 })
 
 test("a success whose own strike was already swept does not delete another client's strike", async () => {
-  // The successful attempt records `at` before the slow hash and removes it
-  // after. A sweep landing in that window drops `at`, and `indexOf` then
-  // answers -1 -- which must remove nothing, not the last entry, which is a
-  // concurrent wrong guess's strike.
+  // The successful attempt records `at` before the slow hash and removes it after; a sweep in that window drops `at`, so `indexOf` answers -1, which must remove nothing (not the last entry, a concurrent wrong guess's strike).
   const clock = { now: 1_000_000 }
   const auth = createAuth({
     passwordHash: await Bun.password.hash('right', {

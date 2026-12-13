@@ -76,11 +76,7 @@ export function makeSeedCache(shared: string): string {
   return mkdtempSync(`${shared}.probe-`)
 }
 
-/**
- * Move what a passed probe fetched into the shared cache: package entries under
- * `install/cache` (one `@scope` level deep) that the shared tree does not
- * already hold. An existing entry is never replaced and a symlink is never moved.
- */
+/** Move what a passed probe fetched into the shared cache: package entries under `install/cache` (one `@scope` deep) it does not hold; an existing entry is never replaced and a symlink never moved. */
 export function promoteSeedCache(seed: string, shared: string): void {
   const merge = (from: string, to: string, scopes: boolean): void => {
     if (!existsSync(from)) {

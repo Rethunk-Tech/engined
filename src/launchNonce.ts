@@ -1,12 +1,7 @@
 /**
- * A launch's single-use nonce: `crypto.randomUUID()` with its dashes stripped
- * -- 32 lowercase hex characters, the shape `main.ts`'s launch-scoped route
- * matches. Every agentic launch hands its child `/openai/v1/<nonce>/...`
- * rather than the plain surface, so a hop resolving back to an agentic engine
- * is refused instead of launching a further child. It lives here rather than
- * at either call site because there are two -- a caller's own dispatch and
- * the registry's round-trip probe -- and a launch minting nothing would be
- * handed the unscoped door.
+ * A launch's single-use nonce: `crypto.randomUUID()` without dashes (32 lowercase hex, the shape `main.ts` matches). Every agentic launch hands its child
+ * `/openai/v1/<nonce>/...`, so a hop resolving back to an agentic engine is refused rather than launching a further child. Here because two sites mint
+ * it (dispatch and the registry probe), and a launch minting none would get the unscoped door.
  */
 export function mintLaunchNonce(): string {
   return crypto.randomUUID().replace(/-/g, '')
@@ -20,12 +15,7 @@ export function launchScopedBaseUrl(port: number, nonce: string): string {
   return `http://127.0.0.1:${port}/openai/v1/${nonce}`
 }
 
-/**
- * A launch's keyless upstream: `/engined/v1/upstream/<nonce>/...`, forwarded to
- * the upstream that launch was routed to with the key added on the way out.
- * Outside `/openai/v1/` so `LAUNCH_NONCE_RE` never rewrites it into the hop
- * dispatcher. Capture 1 is the nonce; capture 2 is the rest of the path.
- */
+/** A launch's keyless upstream `/engined/v1/upstream/<nonce>/...`, forwarded to its routed upstream with the key added outbound. Outside `/openai/v1/` so `LAUNCH_NONCE_RE` never rewrites it into the hop dispatcher. */
 export const LAUNCH_UPSTREAM_RE = /^\/engined\/v1\/upstream\/([0-9a-f]{32})(\/.*)$/
 
 /** The `ANTHROPIC_BASE_URL` handed to a launch routed to a real upstream. */

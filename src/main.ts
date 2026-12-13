@@ -229,10 +229,7 @@ const POST_ROUTES: Route<PostArgs>[] = [
   },
 ]
 
-/**
- * Launch-scoped `/openai/v1/<nonce>/...` matches the public door; `null` is an
- * unknown or expired nonce. The nonce is minted at launch and never durable.
- */
+/** Launch-scoped `/openai/v1/<nonce>/...` matches the public door; `null` is an unknown or expired nonce (minted at launch, never durable). */
 function stripLaunchNonce(
   ctx: DoorContext,
   pathname: string,
@@ -349,10 +346,7 @@ export function createDoor(
       } else {
         rebind(next)
       }
-      // registry.reload can still throw (a spec-less engine, a capability
-      // route nothing serves) even though `next` parsed clean. Applying it
-      // to the registry before swapping `config` keeps a failed reload
-      // serving the old config, with only `fault` reporting the new one.
+      // registry.reload can still throw (spec-less engine, unserved capability route) though `next` parsed clean; applying it before swapping `config` keeps a failed reload serving the old config.
       registry.reload(next)
       config = next
       live = true

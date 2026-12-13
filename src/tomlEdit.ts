@@ -1,10 +1,4 @@
-/**
- * Structured edits to `config.toml` text that keep every comment and the
- * layout around what changed. Each edit parses with toml-patch, mutates the
- * object, and patches the text back; then Bun's own parser must read the
- * result as exactly the mutated object, or the edit throws. A wrong file is
- * never returned.
- */
+/** Structured `config.toml` edits that keep comments and layout: each parses with toml-patch, mutates, patches the text, then Bun's parser must read exactly the mutated object or the edit throws; a wrong file is never returned. */
 import { parse, patch, stringify } from '@decimalturn/toml-patch'
 import { ID_RE } from './config.ts'
 import type { EditOp, TomlPath } from './editOps.ts'

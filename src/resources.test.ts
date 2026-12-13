@@ -23,10 +23,7 @@ test('both resident models are counted, VRAM and GTT together', () => {
   expect((graphics_bytes ?? 0) / GIB).toBeCloseTo(30.06, 1)
 })
 
-// One DRM client appears once per open fd, each copy repeating the client's
-// whole total. The engine containers hold one fd each, so this changes nothing
-// for them -- but a read across host processes overcounts several-fold, and
-// nothing stops an engine from opening the device more than once.
+// One DRM client appears once per open fd, each repeating its whole total: harmless for engine containers (one fd each), but a read across host processes overcounts, and nothing stops an engine opening the device twice.
 test('a client holding several fds is counted once, not once per fd', () => {
   const repeated = ['dri']
     .concat(

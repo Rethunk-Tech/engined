@@ -1,9 +1,4 @@
-/**
- * `POST /engined/v1/engines/:id/obtain`: runs the spec's `[[artifact]]` obtain
- * commands that are not satisfied yet, streaming their output as SSE. The
- * commands are the spec's own (trusted code, placeholders already resolved);
- * a caller supplies none of it.
- */
+/** `POST /engined/v1/engines/:id/obtain`: runs the spec's unsatisfied `[[artifact]]` obtain commands, streaming output as SSE. The commands are the spec's own (trusted, placeholders resolved); a caller supplies none. */
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { hostPathFor } from './dockerArgs.ts'

@@ -1,12 +1,7 @@
 /**
- * A launch's keyless upstream: the child's Anthropic-wire traffic, forwarded
- * to the one upstream its launch was routed to, with the provider key added
- * here on the way out. The child holds only a placeholder, so reading its own
- * environment yields a nonce that dies with the launch, never the key.
- *
- * It reaches only that upstream's `base_url`, never `routePost` or a hop, so
- * it needs no agentic refusal. It logs nothing and records no provenance: the
- * agentic hop that launched the child already records the call.
+ * A launch's keyless upstream: the child's Anthropic-wire traffic forwarded to its one routed upstream, with the provider key added here; the child holds
+ * only a nonce that dies with the launch. It reaches only that `base_url`, never `routePost` or a hop (no agentic refusal needed), logs nothing and records
+ * no provenance: the launching agentic hop already records the call.
  */
 
 import type { DoorContext } from './doorContext.ts'
@@ -32,11 +27,7 @@ function launchUpstreamPathAllowed(rest: string, rawUrl: string): boolean {
   )
 }
 
-/**
- * Hop-by-hop and length headers Bun recomputes, `accept-encoding` so Bun
- * negotiates and decodes its own, and both credential forms, so the
- * placeholder never leaves this box whichever header the upstream wants.
- */
+/** Hop-by-hop and length headers Bun recomputes, `accept-encoding` (Bun negotiates its own), and both credential forms, so the placeholder never leaves this box. */
 const DROPPED_REQUEST_HEADERS = [
   'host',
   'connection',

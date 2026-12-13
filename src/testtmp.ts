@@ -1,13 +1,7 @@
 /**
- * Test preload (`bunfig.toml`): every `mkdtemp(tmpdir())` in the suite lands in
- * one per-run directory removed once all files finish, so a test that never
- * cleans up after itself still leaves nothing in `/tmp`, which is RAM.
- *
- * Outside the local tier, state and cache homes point into that directory too.
- * The live unit keeps its proved agent versions and caches under the real ones,
- * and a unit test that clears a proof would otherwise force the running door to
- * re-probe. The local tier keeps the real homes: it installs real agents into
- * the state cache and proves them under ids of its own.
+ * Test preload (`bunfig.toml`): every `mkdtemp(tmpdir())` lands in one per-run directory removed when all files finish, so a leaky test leaves nothing in `/tmp` (RAM).
+ * Outside the local tier, state and cache homes point there too: the live unit keeps its proved agent versions under the real ones, and a unit test clearing a proof
+ * would force a re-probe. The local tier keeps the real homes, installing and proving real agents there.
  */
 import { afterAll } from 'bun:test'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'

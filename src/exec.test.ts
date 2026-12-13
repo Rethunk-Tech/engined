@@ -1,9 +1,4 @@
-/**
- * `binExec` against real subprocesses -- `sh` and `false` are always present,
- * so this proves the collector's own behaviour without a docker or network
- * dependency. Every caller treats "did not run" and "ran and failed" the
- * same way, which is the one thing worth pinning here.
- */
+/** `binExec` against real subprocesses (`sh`, `false`): proves the collector without docker or network. Every caller treats "did not run" and "ran and failed" alike, which is what to pin. */
 import { describe, expect, test } from 'bun:test'
 import { binExec } from './exec.ts'
 

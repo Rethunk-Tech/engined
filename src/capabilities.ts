@@ -16,12 +16,7 @@ export function mergeCapabilities(...layers: readonly ModelCapabilities[]): Mode
   return merged
 }
 
-/**
- * What a role already says about a route's modalities, so a consumer reading
- * the door sees it without a hand-written `[[model]]` row: a `vision` route
- * takes images, a `chat` route takes text, both answer in text. An embedding
- * route says nothing here -- its output is not a modality a caller sends.
- */
+/** What a role already says about modalities, so no hand-written `[[model]]` row is needed: `vision` takes images, `chat` text, both answer in text; an embedding route says nothing (its output is not a modality a caller sends). */
 export function roleCapabilities(role: Role | undefined): ModelCapabilities {
   if (role === 'vision') {
     return { input: ['text', 'image'], output: ['text'] }

@@ -1,15 +1,7 @@
-/**
- * The tailnet half of the `Host` allowlist. Its own file because the probe's
- * cache is module state: a previous test in a shared file would have warmed
- * it, and what this proves is what the first request after boot sees.
- */
+/** The tailnet half of the `Host` allowlist; its own file because the probe cache is module state, and this proves what the first request after boot sees. */
 import { expect, test } from 'bun:test'
 
-/**
- * The unit can boot before `tailscale` is up, so a probe that found nothing is
- * not this machine's final set of names. An injected probe answers first
- * missing, then working, while a fresh module gives this test its own cache.
- */
+/** The unit can boot before `tailscale` is up, so an empty probe is not final. An injected probe answers missing, then working; a fresh module gives this test its own cache. */
 test('a tailnet name that appears after a failed probe is allowed on a later request', async () => {
   const { isAllowedHost } = await import(`./hostCheck.ts?retry=${crypto.randomUUID()}`)
   const realNow = Date.now

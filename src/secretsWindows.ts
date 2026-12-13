@@ -1,9 +1,4 @@
-/**
- * The `secret-tool` verbs `secrets.ts` speaks, answered from Windows
- * Credential Manager through `Bun.secrets`. An item an attribute list does not
- * carry `service engined` for (the pre-prefix legacy lookup) is never found:
- * no Windows install ever held one.
- */
+/** The `secret-tool` verbs `secrets.ts` speaks, answered from Windows Credential Manager via `Bun.secrets`. An item whose attributes lack `service engined` (the legacy lookup) is never found: no Windows install held one. */
 import { secrets } from 'bun'
 import type { Exec, ExecResult } from './exec.ts'
 

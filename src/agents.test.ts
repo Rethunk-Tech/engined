@@ -1,8 +1,4 @@
-/**
- * The two envelope parsers, against output captured from the real binaries
- * rather than invented -- opencode 1.18.25 pointed at engined's own door, and
- * the same launch against a dead upstream for the failure shape.
- */
+/** The two envelope parsers, against output captured from the real binaries (opencode pointed at engined's own door, and against a dead upstream for the failure shape). */
 import { describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,9 +33,7 @@ test("reads opencode's answer out of the text events, which arrive one per chunk
   expect(parseOpencodeEvents(OPENCODE_OK)).toEqual({
     ok: true,
     result: 'pong',
-    // Straight off the captured step_finish part: `total` is already
-    // `input + output` (11226 + 18 = 11244), so nothing here is engined's
-    // own arithmetic. `cost` is 0 because this run answered on local llama.
+    // Straight off the captured step_finish part: `total` is already `input + output`, so nothing is engined's arithmetic; `cost` is 0 as it answered on local llama.
     usage: {
       prompt_tokens: 11_226,
       completion_tokens: 18,
@@ -99,11 +93,7 @@ test("claude's envelope still parses, and is_error still beats a populated resul
   expect(lying.failure).toContain('api_error')
 })
 
-/**
- * Captured from `claude -p --output-format json "Reply with exactly the word:
- * pong"` against 2.1.266, trimmed to the fields read here. The three-way
- * input split is exactly what the CLI reported for a four-token reply.
- */
+/** Captured from `claude -p --output-format json "Reply with exactly the word: pong"`, trimmed to the fields read; the three-way input split is exactly what the CLI reported. */
 const CLAUDE_OK_WITH_COST =
   '{"type":"result","subtype":"success","is_error":false,"result":"pong","usage":{"input_tokens":2,"cache_creation_input_tokens":21863,"cache_read_input_tokens":9869,"output_tokens":4},"total_cost_usd":0.2236745}'
 
@@ -112,9 +102,7 @@ test("claude's own cost figure is what an agentic attempt records", () => {
 
   expect(outcome.usage?.cost_usd).toBe(0.223_674_5)
   expect(outcome.usage?.completion_tokens).toBe(4)
-  // Deliberately absent. 2 + 21863 + 9869 is not a prompt size worth charging
-  // against -- the three bill at different rates -- and engined does not do
-  // that addition on a provider's behalf. total_cost_usd is the answer.
+  // Deliberately absent: the three input fields bill at different rates, so engined does not add them; total_cost_usd is the answer.
   expect(outcome.usage?.prompt_tokens).toBeUndefined()
 })
 
@@ -174,11 +162,7 @@ test('an unknown agent resolves to nothing, so the spec parser can refuse it by 
   expect(AGENT_IDS).toEqual(['claude', 'opencode', 'cursor'])
 })
 
-/**
- * Captured verbatim: `agent -p --output-format stream-json --mode ask
- * --trust "Say hello in one short sentence."` against 2026.08.28-50f0823,
- * logged in, trimmed to the lines the parser reads.
- */
+/** Captured verbatim: `agent -p --output-format stream-json --mode ask --trust "Say hello in one short sentence."`, logged in, trimmed to the lines the parser reads. */
 const CURSOR_OK = [
   '{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/tmp/x","session_id":"s1","model":"Composer 2.5","permissionMode":"default"}',
   '{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Say hello in one short sentence."}]},"session_id":"s1"}',
@@ -192,8 +176,7 @@ test("reads cursor's answer out of the terminal result line, not the progress li
   expect(parseCursorEvents(CURSOR_OK)).toEqual({
     ok: true,
     result: 'Hello — good to meet you.',
-    // cursor spells them camelCase and states no cost. Its input side is one
-    // number, unlike claude's, so it maps straight to `prompt_tokens`.
+    // cursor spells them camelCase and states no cost; its input side is one number, mapping straight to `prompt_tokens`.
     usage: { prompt_tokens: 1, completion_tokens: 1, cost_usd: undefined },
   })
 })
@@ -241,9 +224,7 @@ test("cursor carries its own floor in argv -- a mode, not claude's tool allowlis
 })
 
 test("every flag an agent's own launch prepends is one no config can re-supply", () => {
-  // The guard is derived from these same tables, so a flag added to any one of
-  // them is unbeatable with no second edit anywhere. Read back off the launches
-  // rather than off a written-down list, which is what would drift.
+  // The guard is derived from these tables, so a flag added to any is unbeatable with no second edit; read off the launches, not a written list that would drift.
   for (const [id, agent] of [
     ['claude', agentCli('claude')],
     ['cursor', agentCli('cursor')],

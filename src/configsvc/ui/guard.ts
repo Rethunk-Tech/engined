@@ -26,12 +26,7 @@ function parse(dep: string): Ref | undefined {
 
 const descending = (a: number, b: number) => b - a
 
-/**
- * The ops that clear every reference in `deps` without leaving a half-valid entry. A route that
- * names the removed id as its engine, upstream or model is removed; a loose address field or a
- * default model is unset; a chain loses the hop, and goes itself when no hop is left. Key edits
- * come first so the indexes they use still hold; removals run from the highest index down.
- */
+/** The ops clearing every reference in `deps` without leaving a half-valid entry: a route naming the removed id is removed, a loose address or default model unset, a chain loses the hop (and goes when none is left). Key edits first so indexes hold; removals from the highest index down. */
 export function removalOps(doc: Doc, deps: readonly string[]): EditOp[] {
   const refs = deps.flatMap((d) => parse(d) ?? [])
   const dropRoutes = new Set<number>()

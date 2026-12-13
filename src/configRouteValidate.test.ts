@@ -1,10 +1,4 @@
-/**
- * `config.test.ts` drives most of these checks end to end through
- * `loadConfig()`. This fills the branches nothing there reaches: a
- * `models_max` below the engine's keep_resident role count, two `keep_resident`
- * routes colliding on one role, a `filename` that escapes `models_dir`, and
- * a wildcard route naming no upstream at all.
- */
+/** `config.test.ts` drives most checks through `loadConfig()`; this fills the unreached branches: `models_max` below the `keep_resident` role count, two `keep_resident` routes on one role, a `filename` escaping `models_dir`, and a wildcard route with no upstream. */
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -1,10 +1,4 @@
-/**
- * The JSON Schema of `config.toml`, generated from the parser's closed key
- * sets. Every key in a set must have a field here with a description
- * (`configSchema.test.ts` fails otherwise), so a key added to the parser cannot
- * ship undocumented. `config.schema.json` is this module's output, committed
- * for editors (Taplo's `#:schema` directive) and checked equal by the same test.
- */
+/** The JSON Schema of `config.toml`, generated from the parser's closed key sets. Every key must have a described field (`configSchema.test.ts` fails otherwise), so none ships undocumented. `config.schema.json` is this output, committed for editors (Taplo `#:schema`) and checked equal by the same test. */
 import {
   DEFAULT_AGENT_TIMEOUT_SECONDS,
   DEFAULT_AGENTIC_CONCURRENCY,
