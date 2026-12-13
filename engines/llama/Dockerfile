@@ -15,7 +15,7 @@
 ARG REPO=https://github.com/PrismML-Eng/llama.cpp.git
 # A branch name here would let two builds of the same tree produce different
 # llama.cpp with nothing recording which one.
-ARG LLAMA_COMMIT=84445367fbaf79c00ff64bc93a0689cdb3eee54d
+ARG LLAMA_COMMIT=cefef7c9d1415814ef2d00ca721ee1b8a6984d55
 
 FROM quay.io/fedora/fedora:46@sha256:eb19f2016e235ec1da576f555d1c74e2aa09585beb213d220b214e1834d8e884 AS builder
 
@@ -46,6 +46,9 @@ RUN sed -i 's/^#define MAX_REPETITION_THRESHOLD 2000$/#define MAX_REPETITION_THR
 # decodes more than it prefills (figures: docs/tuning.md). Building both would
 # also force each route to pin `device`, since one naming none gets whichever
 # backend ggml ranks first.
+#
+# No embedded web UI: engined serves the API only, and the prebuilt UI bucket
+# drops old build numbers, which fails the build of any pin once its assets go.
 RUN cmake -S . -B build -G Ninja \
     -DGGML_VULKAN=ON \
     -DCMAKE_BUILD_TYPE=Release \
@@ -54,6 +57,8 @@ RUN cmake -S . -B build -G Ninja \
     -DLLAMA_BUILD_TESTS=OFF \
     -DLLAMA_BUILD_EXAMPLES=ON \
     -DLLAMA_BUILD_SERVER=ON \
+    -DLLAMA_BUILD_UI=OFF \
+    -DLLAMA_USE_PREBUILT_UI=OFF \
     && cmake --build build --config Release \
     && cmake --install build --config Release
 
