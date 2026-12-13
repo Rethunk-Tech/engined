@@ -63,26 +63,30 @@ describe('checkImage: the fix a missing image reports', () => {
     })
   })
 
-  test('obtain = "build" quotes its paths, so the line survives sh -c from a folder with a space', async () => {
-    const dir = join(mkdtempSync(join(tmpdir(), 'engined-build-space-')), 'sp ace')
-    mkdirSync(dir)
-    try {
-      writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
-      writeFileSync(join(dir, 'build-contexts'), 'shared=./shared\n')
-      const exec: Exec = () => Promise.resolve(fail('no such image'))
-      const result = await checkImage(exec, { ...SPEC, obtain: 'build' }, dir)
-      const fix = (result.ok ? undefined : result.fix) ?? ''
-      expect(fix).toContain(`--build-context 'shared=${join(dir, 'shared')}'`)
-      // "Run it" hands the line to sh -c; printf shows how the shell split it.
-      const argv = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${fix.replace('docker ', '')}`])
-      expect(argv.stdout.toString().split('\n').slice(-3, -1)).toEqual([
-        join(dir, 'Dockerfile'),
-        dir,
-      ])
-    } finally {
-      rmSync(dirname(dir), { recursive: true, force: true })
-    }
-  })
+  // sh -c is the POSIX path; Windows quoting is the fixWord test below.
+  test.skipIf(process.platform === 'win32')(
+    'obtain = "build" quotes its paths, so the line survives sh -c from a folder with a space',
+    async () => {
+      const dir = join(mkdtempSync(join(tmpdir(), 'engined-build-space-')), 'sp ace')
+      mkdirSync(dir)
+      try {
+        writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
+        writeFileSync(join(dir, 'build-contexts'), 'shared=./shared\n')
+        const exec: Exec = () => Promise.resolve(fail('no such image'))
+        const result = await checkImage(exec, { ...SPEC, obtain: 'build' }, dir)
+        const fix = (result.ok ? undefined : result.fix) ?? ''
+        expect(fix).toContain(`--build-context 'shared=${join(dir, 'shared')}'`)
+        // "Run it" hands the line to sh -c; printf shows how the shell split it.
+        const argv = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${fix.replace('docker ', '')}`])
+        expect(argv.stdout.toString().split('\n').slice(-3, -1)).toEqual([
+          join(dir, 'Dockerfile'),
+          dir,
+        ])
+      } finally {
+        rmSync(dirname(dir), { recursive: true, force: true })
+      }
+    },
+  )
 
   test('a docker that does not answer is reported as unreachable, not as a missing image', async () => {
     const exec: Exec = () =>
@@ -210,10 +214,11 @@ describe('pairRunning over the docker socket', () => {
 })
 
 test('a fix line quotes for the shell it is pasted into: POSIX quotes here, double quotes only around whitespace on Windows', () => {
-  expect(fixWord('/a b/Dockerfile')).toBe("'/a b/Dockerfile'")
   const real = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { value: 'win32' })
   try {
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    expect(fixWord('/a b/Dockerfile')).toBe("'/a b/Dockerfile'")
+    Object.defineProperty(process, 'platform', { value: 'win32' })
     expect(fixWord('D:\\a\\engines\\whisper')).toBe('D:\\a\\engines\\whisper')
     expect(fixWord('C:\\Users\\O Neil\\engines')).toBe('"C:\\Users\\O Neil\\engines"')
   } finally {
