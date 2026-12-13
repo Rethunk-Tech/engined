@@ -163,18 +163,14 @@ main() {
 
   COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 
-  # The install dir is deliberately not a git tree, so GET /engined/v1/engines can
-  # only report the revision it was built from if it's baked in now. The bundle
-  # is `bun run build`'s -- one definition of the flags -- and ENGINED_COMMIT is
-  # declared as the turbo task's env input, which is what stops the cache handing
-  # back a bundle stamped with a different commit.
+  # The install dir is not a git tree, so GET /engined/v1/engines can report its
+  # revision only if it is baked in now. The bundle is `bun run build`'s, and
+  # ENGINED_COMMIT is a turbo env input so the cache cannot hand back a bundle
+  # stamped with a different commit.
   #
-  # The bundle embeds runtime dependencies (the comment-preserving TOML editor),
-  # so a checkout is installed from its lockfile first: --frozen-lockfile builds
-  # exactly what the commit pins and fails rather than resolving anything new.
-  # That needs the network on a cold clone. turbo is a devDependency installed by
-  # the same step; it adds a typecheck and replays a rebuild at the same commit
-  # from cache.
+  # The bundle embeds runtime dependencies, so a checkout installs from its
+  # lockfile first: --frozen-lockfile builds exactly what the commit pins and
+  # fails rather than resolving anything new (needs the network on a cold clone).
   (
     cd "$REPO_ROOT"
     export ENGINED_COMMIT="$COMMIT"
@@ -188,17 +184,14 @@ main() {
 
   mkdir -p "$INSTALL_DIR" "$STATE_DIR" "$STATE_DIR/bun-install" "$STATE_DIR/tmp" "$CONFIG_HOME/engined"
 
-  # dist/ is main.js plus the config UI's hashed assets, overwritten every run;
-  # the previous build's hashed files are removed first so they do not pile up.
-  # engines/ syncs with
-  # --delete because a spec directory removed from the repo has to disappear
-  # from the install too, or the engine it backed stays configured against a
-  # stale copy instead of reporting unavailable.
+  # dist/'s hashed assets are overwritten every run; the previous build's are
+  # removed first so they do not pile up. engines/ syncs with --delete so a spec
+  # directory removed from the repo disappears from the install too, instead of
+  # leaving its engine configured against a stale copy.
   #
-  # This --delete is why the model tree is a SIBLING of the install directory
-  # ($DATA_HOME/engined-models, not $INSTALL_DIR/models) and must stay one.
-  # Nothing under here survives a sync it is not part of, and the model tree
-  # is ~90 GB that no download step would replace.
+  # That --delete is why the model tree is a SIBLING of the install directory
+  # ($DATA_HOME/engined-models) and must stay one: nothing under here survives a
+  # sync it is not part of, and no download step would replace the models.
   find "$INSTALL_DIR" -maxdepth 1 -type f \( -name 'index-*.js' -o -name 'index-*.css' \) -delete
   rm -rf "${INSTALL_DIR:?}/configsvc"
   cp -R "$REPO_ROOT/dist/." "$INSTALL_DIR/"

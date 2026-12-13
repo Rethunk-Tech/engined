@@ -18,13 +18,11 @@ jobs:
           persist-credentials: false
       - uses: Rethunk-Tech/gh-actions/setup-bun@137cc7a9323938b98c8e4883ce1229263b20dcd2 # v1.37
         with:
-          # Turbo keys each task on its own inputs, so a docs-only push replays
-          # every check from cache instead of re-running it. The sha in the key
-          # saves a fresh entry every run; the prefix restore-key is what carries
-          # the previous run's entries forward. Neither can serve a stale green --
-          # turbo replays an entry only when the task's input hash matches, so a
-          # restored .turbo holding other hashes is inert. That leaves turbo.json's
-          # `inputs` as the whole staleness boundary.
+          # Turbo replays a task only when its input hash matches, so a restored
+          # .turbo holding other hashes is inert and never serves a stale green;
+          # turbo.json's `inputs` is the whole staleness boundary. The sha in the
+          # key saves a fresh entry per run; the prefix restore-key carries the
+          # previous run's entries forward.
           extra-cache-paths: .turbo
           extra-cache-key: ${{ github.sha }}
           run-audit: "true"

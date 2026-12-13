@@ -91,10 +91,8 @@ SystemCallArchitectures=native
 # so those workdirs resolve; PrivateTmp still isolates /var/tmp.
 BindPaths=/tmp
 
-# MemoryDenyWriteExecute is deliberately absent: Bun's JIT and the
-# subprocesses engined spawns need pages that are both writable and
-# executable. MemoryDenyWriteExecute enforces W^X (no mapping may be
-# both W and X).
+# MemoryDenyWriteExecute is deliberately absent: Bun's JIT and the subprocesses
+# engined spawns need pages that are both writable and executable.
 
 # A 256 MiB upload (maxRequestBodySize / MAX_AUDIO_UPLOAD_BYTES) is copied
 # a few times while the form is read. MemoryMax is that ceiling times four
