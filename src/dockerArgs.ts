@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { envString } from './env.ts'
 import { isRecord } from './records.ts'
+import { shellQuote } from './spec.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
 import type { Artifact, Volume } from './types.ts'
 
@@ -212,7 +213,7 @@ function declaredBuildFlags(
     .filter((line) => line.includes('='))
     .map((line) => {
       const eq = line.indexOf('=')
-      return ` ${flag} ${line.slice(0, eq).trim()}=${value(line.slice(eq + 1).trim())}`
+      return ` ${flag} ${shellQuote(`${line.slice(0, eq).trim()}=${value(line.slice(eq + 1).trim())}`)}`
     })
     .join('')
 }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { buildComfySpec } from './comfy.ts'
 import { DockerLifecycle, type Probe } from './docker.ts'
 import {
@@ -1150,6 +1150,25 @@ describe("a spec dir's declared build flags", () => {
       )
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  test('the build line survives sh -c when the spec dir has a space in it', async () => {
+    const dir = join(mkdtempSync(join(TEST_ROOT, 'build-space-')), 'sp ace')
+    mkdirSync(dir)
+    try {
+      writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
+      writeFileSync(join(dir, 'build-contexts'), 'shared=./shared\n')
+      const fix = await buildFix(dir)
+      // "Run it" hands the line to sh -c; printf shows how the shell split it.
+      const argv = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${fix?.replace('docker ', '')}`])
+      expect(argv.stdout.toString().split('\n').slice(-3, -1)).toEqual([
+        join(dir, 'Dockerfile'),
+        dir,
+      ])
+      expect(fix).toContain(`--build-context 'shared=${join(dir, 'shared')}'`)
+    } finally {
+      rmSync(dirname(dir), { recursive: true, force: true })
     }
   })
 

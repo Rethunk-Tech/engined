@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The `docker build` line a missing image names quotes its paths, so it runs from a folder with a space in its name.
 - The Starter shows docker and GPU problems on a first-start config too, instead of pre-ticking llama and whisper on a host that cannot run them.
 - `engined --doctor` fails a missing buildx only when an enabled engine (kokoro, chatterbox, comfy) builds with BuildKit.
 - The Engines page's "Run it" image build no longer fails with a read-only `~/.docker` inside the door's service.
