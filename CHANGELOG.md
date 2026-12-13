@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.6.0 - 2026-12-13
+
 - The packaged and prebuilt binaries run their subcommands (`completion`, `man`, `install`, `uninstall`); they started the door instead.
 - On Linux, `engined install` / `engined uninstall` set up and remove the prebuilt archive's systemd --user units from the folder it was unpacked to; rerunning install after unpacking a newer archive is the update.
 - On Windows the Starter offers to run the agent CLIs in the experimental AppContainer sandbox, and writes `windows_sandbox = "appcontainer"` when ticked; without it Windows refuses them.
