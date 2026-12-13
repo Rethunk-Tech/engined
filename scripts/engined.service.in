@@ -77,11 +77,16 @@ ReadWritePaths=-%h/.local/share/engined-models
 ExecStartPre=+mkdir -p %h/.docker
 ReadWritePaths=-%h/.docker
 ProtectHome=read-only
-NoNewPrivileges=yes
 PrivateTmp=yes
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-LockPersonality=yes
-SystemCallArchitectures=native
+
+# NoNewPrivileges is deliberately absent, as are RestrictAddressFamilies=,
+# LockPersonality= and SystemCallArchitectures=: in a user unit each of those
+# installs seccomp, which sets no_new_privs too. Under no_new_privs the
+# agent's bwrap, running as root of pasta's namespace, cannot regain
+# CAP_DAC_OVERRIDE on exec, and its --tmp-overlay of the Bun cache fails
+# EACCES, so every bunx-launched agent dies before printing. bwrap sets
+# no_new_privs on the agent itself, and docker-group access already makes the
+# door root-equivalent, so the flag bought the door nothing.
 
 # An agentic `workdir` is caller-supplied and routinely lands under /tmp (the
 # `mktemp -d` default). PrivateTmp's private /tmp hides that real directory

@@ -1,5 +1,7 @@
 /** How an agent child's stdout and stderr are drained: stdout tee'd and trimmed to what the parser reads, stderr held only as a tail. */
 
+import { readFileSync } from 'node:fs'
+
 export const STDERR_TAIL_CHARS = 300
 // stderrTail reads only the final STDERR_TAIL_CHARS, so keeping a runaway agent's whole log buys only risk; slack covers whitespace that collapses in stderrTail.
 const STDERR_CAPTURE_SLACK_FACTOR = 4
@@ -40,4 +42,29 @@ export async function teeText(
     keep(pending)
   }
   return kept
+}
+
+/**
+ * bwrap prefixes its own setup errors, printed before the agent exists, so the line alone says the sandbox failed; its text stays out of the
+ * result because the agent's stderr shares the stream.
+ */
+const SANDBOX_FAILED = /^bwrap: /m
+
+/** Inside pasta, bwrap under no_new_privs cannot regain CAP_DAC_OVERRIDE and its Bun cache overlay fails EACCES; the version proof binds the cache instead, so it passes. */
+function doorHasNoNewPrivs(): boolean {
+  try {
+    return /^NoNewPrivs:\s*1$/m.test(readFileSync('/proc/self/status', 'utf8'))
+  } catch {
+    return false
+  }
+}
+
+export function launchFailure(failure: string | undefined, stderr: string): string | undefined {
+  if (!SANDBOX_FAILED.test(stderr)) {
+    return failure
+  }
+  const cause = doorHasNoNewPrivs()
+    ? '; engined runs under no_new_privs (NoNewPrivileges= or a seccomp directive such as RestrictAddressFamilies= in its unit), which stops bwrap mounting the Bun cache overlay: drop those directives'
+    : ''
+  return `${failure ?? 'agentic call failed'}: bwrap could not build the sandbox, so the agent never ran${cause}`
 }

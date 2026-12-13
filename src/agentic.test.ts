@@ -546,6 +546,19 @@ test('a system prompt with a NUL byte is refused before spawn', async () => {
   expect(calls).toHaveLength(0)
 })
 
+test('runAgentic: a sandbox bwrap could not build is named, without its stderr text', async () => {
+  const bwrapError =
+    "bwrap: Can't make overlay mount on (null) with options upperdir=/tmp-overlay-upper-0: Permission denied"
+  const { spawn } = fakeSpawn({ stdout: '', stderr: bwrapError, exitCode: 1 })
+  const result = await runAgenticFixture(spawn)
+  expect(result).toMatchObject({ ok: false, status: 502 })
+  expect(result.failure).toContain('bwrap could not build the sandbox')
+  // Only the door's own no_new_privs is blamed; `setpriv --no-new-privs bun test` exercises the other branch.
+  const nnp = /^NoNewPrivs:\s*1$/m.test(readFileSync('/proc/self/status', 'utf8'))
+  expect(result.failure?.includes('no_new_privs')).toBe(nnp)
+  expect(JSON.stringify({ ...result, stderrTail: undefined })).not.toContain('overlay mount')
+})
+
 test("runAgentic: the child's stderr reaches neither the result nor the log", async () => {
   // A child echoing its stdin is the risk: journald keeps what lands there, and only the provenance line may describe an agentic call.
   const stderrText = 'hello: prompt echoed back by a noisy diagnostic'

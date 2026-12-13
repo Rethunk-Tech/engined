@@ -25,7 +25,7 @@ import {
 import { applyFloor, placeSystemPrompt } from './agenticFloor.ts'
 import { claudeUserTurn, type ImageBlock } from './agenticRequest.ts'
 import { SANDBOX_FIX } from './agenticSandbox.ts'
-import { STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
+import { launchFailure, STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
 import {
   type AgentCli,
@@ -347,7 +347,7 @@ async function spawnAndParse(
     status: outcome.ok ? STATUS_OK : STATUS_BAD_GATEWAY,
     ok: outcome.ok,
     result: outcome.result,
-    failure: outcome.failure,
+    failure: outcome.ok ? outcome.failure : launchFailure(outcome.failure, spawned.stderr),
     envelopeFailure: !outcome.ok,
     version: input.agentVersion,
     // Carried even when the run failed: a run that errored after spending still spent.
