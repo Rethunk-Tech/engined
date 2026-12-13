@@ -461,7 +461,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     return {
       status: STATUS_BAD_REQUEST,
       ok: false,
-      failure: `workdir ${input.workdir} does not exist for engined (the service runs with PrivateTmp, so /tmp and /var/tmp are private to it; use a directory under the user's home)`,
+      failure: `workdir ${input.workdir} does not exist for engined (the service runs with PrivateTmp, so /var/tmp is private to it; use a directory under the user's home or /tmp)`,
       envelopeFailure: false,
     }
   }

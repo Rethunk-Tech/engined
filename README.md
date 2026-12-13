@@ -19,7 +19,10 @@ Windows 10/11 x64 runs chat engines only (OpenAI-compatible upstreams): see [HUM
 
 ## Requirements
 
-- git, [Bun](https://bun.sh) 1.4, Docker, and rsync.
+- A package (brew, .deb, .rpm, AUR) brings its own runtime. Local models need
+  Docker; the claude, cursor and opencode agent CLIs need bubblewrap and passt.
+- Building from a clone with `scripts/install.sh` also needs git,
+  [Bun](https://bun.sh) 1.4 and rsync.
 - The shipped engine images are **optimised for AMD Strix Halo** (Ryzen AI
   Max, gfx1151): ROCm 7.2 for the PyTorch engines, RADV Vulkan for llama.cpp
   and whisper.cpp. Other hardware works by pointing an engine at your own image:
