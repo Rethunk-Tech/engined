@@ -189,6 +189,11 @@ function userArgs(argv: readonly string[]): string[] {
   return second === undefined ? [] : [second, ...rest]
 }
 
+const installExit = (verb: 'install' | 'uninstall'): Promise<number> =>
+  process.platform === 'win32'
+    ? winTaskExit(verb, writeToStdout)
+    : linuxInstallExit(verb, writeToStdout)
+
 /** The exit code of a mode that ran, or `undefined` when `argv` names none of them. */
 export async function extraModeExit(argv: readonly string[]): Promise<number | undefined> {
   const [head, ...tail] = userArgs(argv)
@@ -196,9 +201,7 @@ export async function extraModeExit(argv: readonly string[]): Promise<number | u
     return completionExit(tail, HELP, writeToStdout)
   }
   if (head === 'install' || head === 'uninstall') {
-    return process.platform === 'win32'
-      ? await winTaskExit(head, writeToStdout)
-      : await linuxInstallExit(head, writeToStdout)
+    return await installExit(head)
   }
   if (head === '--loopback') {
     return loopbackExit(tail[0], writeToStdout)
