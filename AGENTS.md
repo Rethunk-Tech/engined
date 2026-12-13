@@ -12,7 +12,7 @@ traps live beside the code they govern.
 
 ## Testing
 
-Two tiers, and one opt-in browser smoke:
+Two required tiers and one opt-in browser smoke:
 
 - `src/*.test.ts` — CI: parse, dispatch, chain-advance, provenance against a
   fake upstream. Nothing installed.
@@ -54,6 +54,22 @@ name what is read.
 
 Shipped images are migrated from the fleet (gfx1151, ROCm/Vulkan, never CUDA),
 never invented.
+
+## Ownership
+
+engined owns the engine, upstream, model, route and chain tables, secret and
+address resolution, chain order and fallback, OpenAI `model` dispatch, llama.cpp
+occupancy, container lifecycle, the spec directories, invocation of every kind
+(including the read-only launch of `agentic-cli`), and provenance. Consumers own
+prompts, context, output parsing, Comfy graphs, which chain to send, and writing
+to disk what an agent returned. If changing a feature's prompt needs an engined
+change, the line is drawn wrong.
+
+A missing weights file is reported with its fix; `POST /engined/v1/engines/<id>/obtain`
+runs the spec's `[[artifact]]` commands only on request. A consumer that needs
+other weights fetches them into the engine's `models_dir`.
+No stub adapter and no mocks: every trap here was tool behaviour, which a fake
+does not reproduce.
 
 ## Config vs spec
 
@@ -166,6 +182,12 @@ dropped, never forwarded. See [docs/security-model.md](docs/security-model.md).
 **The unit's read-only sandbox does not survive docker.** `docker run` writes as
 root; docker-group access is root-equivalent. A `spec_dir` override is a
 privilege decision — spec is trusted code. See `scripts/engined.service.in`.
+
+**The door uses `Bun.serve`'s `fetch`, never declarative `routes`.** `fetch` has
+no pre-route hook under `routes`, so the Origin/Host check in `createDoor` would
+have to wrap every route and a missed wrapper would skip it; and `routes` has no
+offline matcher, so the socket-free `door.fetch(new Request(...))` tests would
+become network round-trips.
 
 **An engine improvement reaches every consumer; a consumer's does not.** engined
 is a shared door, so a latency or quality floor inside an engine is paid by
