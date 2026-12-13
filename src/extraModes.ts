@@ -12,6 +12,7 @@ import { doctorExit } from './doctor.ts'
 import { FatalError } from './errors/fatal.ts'
 import { loopbackExit } from './loopbackCli.ts'
 import { writeToStdout } from './provenance.ts'
+import { errMessage } from './records.ts'
 import { winTaskExit } from './winTask.ts'
 
 export const HELP = [
@@ -24,7 +25,7 @@ export const HELP = [
   '  --doctor [--json]         host checks, one line each with its fix; exit 1 when any check fails',
   '  --prune-config CONFIG --out OUTPUT',
   '                            drop duplicate/retired discovery routes; never writes in place',
-  '  --configsvc               config web UI (the engined-configsvc unit)',
+  '  --configsvc [--open]      config web UI (the engined-configsvc unit); --open shows it in a browser',
   '  --configsvc-url           URL the config UI logged at its last start',
   '  --hash-password           one line on stdin -> argon2id hash for [configsvc] password_hash',
   '  --caddyfile TEMPLATE OUT  render the TLS-bridge Caddyfile (the engined-tls unit runs it)',
@@ -50,6 +51,7 @@ const KNOWN_FLAGS = new Set([
   '--prune-config',
   '--out',
   '--configsvc',
+  '--open',
   '--configsvc-url',
   '--hash-password',
   '--caddyfile',
@@ -63,6 +65,7 @@ interface ParsedCli {
   engines: boolean
   doctor: boolean
   configsvc: boolean
+  open: boolean
   configsvcUrl: boolean
   hashPassword: boolean
   prune: boolean
@@ -91,11 +94,32 @@ function parseError(message: string): ParsedCli {
     engines: false,
     doctor: false,
     configsvc: false,
+    open: false,
     configsvcUrl: false,
     hashPassword: false,
     prune: false,
     caddyfile: undefined,
     error: message,
+  }
+}
+
+function flagError(flags: ReadonlySet<string>): string | undefined {
+  if (flags.has('--out') && !flags.has('--prune-config')) {
+    return '--out needs --prune-config'
+  }
+  return flags.has('--open') && !flags.has('--configsvc') ? '--open needs --configsvc' : undefined
+}
+
+/** The desktop's own URL handler; on Windows rundll32 avoids cmd's `start` and its quoting. */
+function openInBrowser(url: string): void {
+  const argv =
+    process.platform === 'win32'
+      ? ['rundll32.exe', 'url.dll,FileProtocolHandler', url]
+      : ['xdg-open', url]
+  try {
+    Bun.spawn(argv, { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' })
+  } catch (err) {
+    process.stderr.write(`could not open a browser (${errMessage(err)}); open ${url}\n`)
   }
 }
 
@@ -139,12 +163,12 @@ function parseArgv(argv: readonly string[]): ParsedCli {
     engines: flags.has('--engines'),
     doctor: flags.has('--doctor'),
     configsvc: flags.has('--configsvc'),
+    open: flags.has('--open'),
     configsvcUrl: flags.has('--configsvc-url'),
     hashPassword: flags.has('--hash-password'),
     prune: flags.has('--prune-config'),
     caddyfile,
-    error:
-      flags.has('--out') && !flags.has('--prune-config') ? '--out needs --prune-config' : undefined,
+    error: flagError(flags),
   }
 }
 
@@ -197,7 +221,7 @@ export async function extraModeExit(argv: readonly string[]): Promise<number | u
     return caddyfileExit(parsed.caddyfile, writeToStdout)
   }
   if (parsed.configsvc) {
-    return await configsvcMain(writeToStdout)
+    return await configsvcMain(writeToStdout, undefined, parsed.open ? openInBrowser : undefined)
   }
   if (parsed.doctor) {
     return await doctorExit(parsed.json, writeToStdout)

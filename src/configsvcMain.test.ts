@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { configsvcUrlFile } from './configsvcCli.ts'
 import { configsvcMain } from './configsvcMain.ts'
 import { assignEnv, clearEnv, envString } from './env.ts'
 import { FatalError } from './errors/fatal.ts'
@@ -148,4 +149,44 @@ port = 1
     expect(await configsvcMain((line) => line, neverWait)).toBe(FatalError.EXIT_CODE)
   })
   expect(err).toContain('cannot listen')
+})
+
+test('--open shows the UI even when not enabled, and a second --open shows the one running', async () => {
+  const env = scratch(`
+listen_port = 29200
+cursor_port = 29201
+[configsvc]
+port = ${deadPort()}
+`)
+  await withEnv(env, async () => {
+    const opened: string[] = []
+    let release = (): void => undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const first = configsvcMain(
+      () => undefined,
+      async (stop) => {
+        await held
+        stop()
+        return 0
+      },
+      (url) => opened.push(url),
+    )
+    while (opened.length === 0) {
+      await Bun.sleep(10)
+    }
+    expect(opened[0]).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/\?token=\w+$/)
+    expect(
+      await configsvcMain(
+        () => undefined,
+        neverWait,
+        (url) => opened.push(url),
+      ),
+    ).toBe(0)
+    expect(opened[1]).toBe(opened[0])
+    release()
+    expect(await first).toBe(0)
+    expect(existsSync(configsvcUrlFile())).toBe(false)
+  })
 })

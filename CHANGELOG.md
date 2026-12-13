@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- A second config UI started while one runs fails with "already in use" instead of silently sharing its port.
+- `engined --configsvc --open` shows the config UI in a browser, or the one already running; it runs even when `[configsvc] enable` is off.
+- On Windows, first start no longer enables claude and cursor (Windows refuses them without the AppContainer sandbox), the UI's Reload no longer calls `systemctl`, and `engined --configsvc-url` prints the running UI's address.
 - Obtain shows a download's progress as it goes, keeps a quiet step's stream open past the door's idle timeout, and a disconnect ends the whole command instead of leaving its children holding the engine's lock.
 - The `docker build` line a missing image names quotes its paths, so it runs from a folder with a space in its name.
 - The Starter shows docker and GPU problems on a first-start config too, instead of pre-ticking llama and whisper on a host that cannot run them.

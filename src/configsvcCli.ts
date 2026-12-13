@@ -1,11 +1,26 @@
 /** `--configsvc-url` and `--hash-password`: the two operator-facing halves of the config UI's login. */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import { loadConfig } from './config.ts'
 import { ambientEnv } from './env.ts'
+import { stateDir } from './paths.ts'
 import { errMessage } from './records.ts'
 
 /** The config UI logs exactly `configsvc: <url>` once it is listening; `--configsvc-url` finds that line. */
 export const CONFIGSVC_URL_PREFIX = 'configsvc: '
+
+/** The running UI's address, token included, so a second `--open` or `--configsvc-url` can find it without a journal. */
+export const configsvcUrlFile = (): string => join(stateDir(), 'configsvc-url')
+
+export function readRunningUrl(): string | undefined {
+  try {
+    return readFileSync(configsvcUrlFile(), 'utf8').trim() || undefined
+  } catch {
+    return undefined
+  }
+}
+
 const CONFIGSVC_UNIT = 'engined-configsvc'
 const JOURNAL_TIMEOUT_MS = 10_000
 const CR_RE = /\r$/
@@ -64,6 +79,18 @@ export async function configsvcUrlExit(
   enabled: () => boolean | undefined = configsvcEnabled,
   sshConnection: string | undefined = ambientEnv.SSH_CONNECTION,
 ): Promise<number> {
+  // Windows has no journal: the running UI records its address in the state directory instead.
+  if (process.platform === 'win32') {
+    const url = readRunningUrl()
+    if (url !== undefined) {
+      write(url)
+      return 0
+    }
+    process.stderr.write(
+      'engined: the config UI is not running: start it with engined --configsvc --open\n',
+    )
+    return 1
+  }
   let journal: JournalRead
   try {
     journal = await readJournal()
