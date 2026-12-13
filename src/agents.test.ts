@@ -328,21 +328,27 @@ test('resolveCursorBinary: a versions directory that does not exist at all is tr
   ).toThrow('PATH')
 })
 
-test("resolveCursorBinary: with no cursor-agent on PATH, Grok's agent-host wins over Cursor's versions directory", () => {
-  const grokHome = mkdtempSync(join(TEST_ROOT, 'grok-home-'))
-  const host = grokAgentHost('/unused', grokHome) as string
-  mkdirSync(join(grokHome, 'bin'))
-  writeFileSync(host, '')
-  expect(host).toBe(join(grokHome, 'bin', 'agent-host'))
-  expect(grokAgentHost('/home/a', undefined)).toBe('/home/a/.grok/bin/agent-host')
-  expect(
-    resolveCursorBinary(
-      () => null,
-      { versionsDir: '/nonexistent/versions', exe: 'cursor-agent' },
-      host,
-    ),
-  ).toBe(host)
-})
+// Grok ships no Windows agent-host, so grokAgentHost names none there.
+const posixTest = process.platform === 'win32' ? test.skip : test
+
+posixTest(
+  "resolveCursorBinary: with no cursor-agent on PATH, Grok's agent-host wins over Cursor's versions directory",
+  () => {
+    const grokHome = mkdtempSync(join(TEST_ROOT, 'grok-home-'))
+    const host = grokAgentHost('/unused', grokHome) as string
+    mkdirSync(join(grokHome, 'bin'))
+    writeFileSync(host, '')
+    expect(host).toBe(join(grokHome, 'bin', 'agent-host'))
+    expect(grokAgentHost('/home/a', undefined)).toBe('/home/a/.grok/bin/agent-host')
+    expect(
+      resolveCursorBinary(
+        () => null,
+        { versionsDir: '/nonexistent/versions', exe: 'cursor-agent' },
+        host,
+      ),
+    ).toBe(host)
+  },
+)
 
 test('cursorInstallFor: Windows keeps versions under %LOCALAPPDATA%\\cursor-agent and the exe is cursor-agent.exe', () => {
   expect(cursorInstallFor('win32', 'C:\\Users\\a', 'D:\\Local')).toEqual({
