@@ -14,23 +14,12 @@ gitleaks, and the pre-push hook runs `bun install --frozen-lockfile && gate`.
 
 1. Make a change under `src/` (or an `engines/<id>/` spec or Dockerfile).
 2. Run [`gate`](https://github.com/Rethunk-Tech/rethunk-gate-cli) before
-   committing; `gate --list` shows the steps.
-   `bun run ci` is the four bun tasks through turbo. The pre-push hook runs
-   `gate` after a frozen-lockfile install. CI runs the same steps minus the e2e gate.
+   committing; `gate --list` shows the steps. CI runs the same steps minus e2e.
 3. Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, ...).
 4. Open a PR against `main` using the PR template.
 
 ## Testing
 
-Two tiers plus an opt-in browser smoke, described in
-[AGENTS.md](AGENTS.md#testing): unit tests under `src/*.test.ts` that need
-nothing installed and run in `gate`, the pre-push hook and CI; a local tier
-under `test/local/*.test.ts` that needs real containers and never runs in CI;
-an opt-in Playwright smoke under `e2e/` (`gate --e2e` or `bun run test:e2e`);
-and no mocks in either required tier.
-
-## Documentation
-
-[README.md](README.md) orients, [HUMANS.md](HUMANS.md) is the runbook,
-[AGENTS.md](AGENTS.md) holds the test tiers, the config and spec split and the
-invariants, and [docs/](docs/) is the reference.
+Tiers and the no-mocks rule: [AGENTS.md](AGENTS.md#testing). `src/*.test.ts` runs
+in `gate`, the pre-push hook and CI; `test/local/` needs real containers and never
+runs in CI; `e2e/` is an opt-in Playwright smoke (`gate --e2e`).

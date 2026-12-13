@@ -3,9 +3,8 @@
 Push targets for `engined` (release tag) and `engined-git` (main). No `-bin`
 package. `release.sh` pushes `engined` by name only.
 
-`LICENSE` is 0BSD for these sources; AUR requires it, and a non-0BSD licence
-blocks official-repo promotion. Each push copies it with `PKGBUILD`,
-`.SRCINFO`, and `engined.install`.
+`LICENSE` is 0BSD for these sources (a non-0BSD licence blocks official-repo
+promotion). Each push copies it with `PKGBUILD`, `.SRCINFO` and `engined.install`.
 
 `package()` renders units via `scripts/install.sh` `render_unit_file`
 (`/usr/lib/engined`, state `%S/engined`).

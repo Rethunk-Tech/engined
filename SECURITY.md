@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The default branch (`main`) and the latest release. Fixes land there; there is no long-lived release branch to backport to.
+The default branch (`main`) and the latest release. Fixes land there; nothing is backported.
 
 ## Reporting a vulnerability
 
@@ -20,7 +20,7 @@ A vulnerability is a flaw that lets someone cross a boundary they should not: ru
 
 ## Coordinated disclosure
 
-We handle the report inside the private advisory, so you see each status change and can comment on the fix. The advisory goes public when the fix ships, or 90 days after your report, whichever comes first. If a fix is close, either of us can ask for more time in the thread. You are credited in the advisory unless you would rather not be.
+We handle the report inside the private advisory, so you see each status change and can comment on the fix. The advisory goes public when the fix ships, or 90 days after your report, whichever comes first; either side can ask for more time in the thread. You are credited unless you decline.
 
 ## Response timelines
 
@@ -42,7 +42,7 @@ We will not pursue legal action against good-faith research that avoids privacy 
 
 ## Release signing
 
-Releases from the first one after this section landed carry `SHA256SUMS.asc`, a detached signature over `SHA256SUMS` made with the Rethunk.Tech release signing key. Earlier releases are unsigned.
+Releases carry `SHA256SUMS.asc`, a detached signature over `SHA256SUMS` made with the Rethunk.Tech release signing key. Earlier releases are unsigned.
 
 - Fingerprint: `827D 0553 6BF3 3C8F 634E  DBE3 E60A 9B0F 6E3F 276E`
 - Verify: `gpg --import rethunk-release-signing.pub.asc && gpg --verify SHA256SUMS.asc SHA256SUMS`

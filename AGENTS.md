@@ -68,8 +68,6 @@ change, the line is drawn wrong.
 A missing weights file is reported with its fix; `POST /engined/v1/engines/<id>/obtain`
 runs the spec's `[[artifact]]` commands only on request. A consumer that needs
 other weights fetches them into the engine's `models_dir`.
-No stub adapter and no mocks: every trap here was tool behaviour, which a fake
-does not reproduce.
 
 ## Config vs spec
 
