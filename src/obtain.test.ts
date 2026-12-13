@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createDoor } from './main.ts'
+import { obtainStream } from './obtain.ts'
 import { BUNX, config, engine, makeTestRoot, writeEngineSpec } from './test-support.ts'
 
 // obtain commands run under sh -c, which Windows does not have.
@@ -146,3 +147,63 @@ posixTest('obtain builds a missing image first, with the command its status name
   ])
   expect(body).toContain('event: exit\ndata: {"exitCode":0,"steps":1}')
 })
+
+/** Reads `res`'s SSE events in order, calling `seen` with each; resolves once the stream closes. */
+async function readEvents(
+  res: Response,
+  seen: (event: string, data: Record<string, unknown>) => void,
+): Promise<void> {
+  const decoder = new TextDecoder()
+  let pending = ''
+  for await (const chunk of res.body as ReadableStream<Uint8Array>) {
+    pending += decoder.decode(chunk, { stream: true })
+    const blocks = pending.split('\n\n')
+    pending = blocks.pop() ?? ''
+    for (const block of blocks) {
+      const event = /^event: (.+)$/m.exec(block)?.[1]
+      const data = /^data: (.+)$/m.exec(block)?.[1]
+      if (event !== undefined && data !== undefined) {
+        seen(event, JSON.parse(data))
+      }
+    }
+  }
+}
+
+posixTest('a progress meter redrawn with \\r arrives as separate lines', async () => {
+  const lines: unknown[] = []
+  await readEvents(
+    obtainStream(
+      [{ path: '', obtain: "printf '10%%\\r55%%\\r100%%\\n'" }],
+      [],
+      new AbortController().signal,
+    ),
+    (event, data) => {
+      if (event === 'line') {
+        lines.push(data.line)
+      }
+    },
+  )
+  expect(lines).toEqual(['10%', '55%', '100%'])
+})
+
+posixTest(
+  'a client that disconnects ends the whole command, children included',
+  async () => {
+    const abort = new AbortController()
+    const events: string[] = []
+    // The background sleep holds the output pipe: killing only sh would leave the stream open for a minute.
+    const res = obtainStream(
+      [{ path: '', obtain: 'sleep 60 & echo started; wait' }],
+      [],
+      abort.signal,
+    )
+    await readEvents(res, (event, data) => {
+      events.push(event)
+      if (data.line === 'started') {
+        abort.abort()
+      }
+    })
+    expect(events.at(-1)).toBe('exit')
+  },
+  20_000,
+)

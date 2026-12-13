@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Obtain shows a download's progress as it goes, keeps a quiet step's stream open past the door's idle timeout, and a disconnect ends the whole command instead of leaving its children holding the engine's lock.
 - The `docker build` line a missing image names quotes its paths, so it runs from a folder with a space in its name.
 - The Starter shows docker and GPU problems on a first-start config too, instead of pre-ticking llama and whisper on a host that cannot run them.
 - `engined --doctor` fails a missing buildx only when an enabled engine (kokoro, chatterbox, comfy) builds with BuildKit.

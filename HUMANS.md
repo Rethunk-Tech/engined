@@ -277,7 +277,7 @@ says which absence is which.
 | `route_file_env`    | a spec's `route_file_env = "NAME"` makes a start set that env var to `/models/<filename>` (piper's `PIPER_VOICE_PATH`)                 |
 | Optional volume     | a `[[volume]]` marked `optional = true` is dropped when its `{models_dir}` placeholder has no value                                    |
 | SSE                 | `step` (`{step, command}`), `line` (`{step, stream, line}`), final `exit` (`{exitCode, steps}`; `steps` is 0 when nothing was missing) |
-| Stop                | first failing command; kills the command if the client disconnects                                                                     |
+| Stop                | first failing command; kills the command and its children if the client disconnects                                                                   |
 | 404                 | engine whose spec declares no artifacts                                                                                                |
 | 409                 | while one obtain is running                                                                                                            |
 

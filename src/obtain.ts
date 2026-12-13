@@ -20,6 +20,11 @@ export type ObtainRunner = (
   signal: AbortSignal,
 ) => Promise<number>
 
+const LINE_BREAK_RE = /\r\n?|\n/
+/** Under the door's idle timeout, so a step that prints nothing for minutes keeps its stream open. */
+const KEEPALIVE_MS = 15_000
+const KILL_GRACE_MS = 5000
+
 async function pump(
   readable: ReadableStream<Uint8Array>,
   emit: (line: string) => void,
@@ -28,7 +33,8 @@ async function pump(
   let pending = ''
   for await (const chunk of readable) {
     pending += decoder.decode(chunk, { stream: true })
-    const lines = pending.split('\n')
+    // curl redraws its progress meter with \r, so splitting on \n alone shows nothing until the download ends.
+    const lines = pending.split(LINE_BREAK_RE)
     pending = lines.pop() ?? ''
     for (const line of lines) {
       emit(line)
@@ -39,13 +45,36 @@ async function pump(
   }
 }
 
-const shellRunner: ObtainRunner = async (command, onLine, signal) => {
-  const proc = Bun.spawn(['sh', '-c', command], { stdout: 'pipe', stderr: 'pipe', signal })
-  await Promise.all([
-    pump(proc.stdout, (line) => onLine('stdout', line)),
-    pump(proc.stderr, (line) => onLine('stderr', line)),
-  ])
-  return await proc.exited
+/** Exported for its tests. Its own process group, so a disconnect kills the command's children too, not only sh. */
+export const shellRunner: ObtainRunner = async (command, onLine, signal) => {
+  const proc = Bun.spawn(['sh', '-c', command], { stdout: 'pipe', stderr: 'pipe', detached: true })
+  const killGroup = (sig: NodeJS.Signals): void => {
+    try {
+      process.kill(-proc.pid, sig)
+    } catch {
+      // The group is already gone.
+    }
+  }
+  let killTimer: ReturnType<typeof setTimeout> | undefined
+  const abort = (): void => {
+    killGroup('SIGTERM')
+    killTimer = setTimeout(() => killGroup('SIGKILL'), KILL_GRACE_MS)
+  }
+  if (signal.aborted) {
+    abort()
+  } else {
+    signal.addEventListener('abort', abort, { once: true })
+  }
+  try {
+    await Promise.all([
+      pump(proc.stdout, (line) => onLine('stdout', line)),
+      pump(proc.stderr, (line) => onLine('stderr', line)),
+    ])
+    return await proc.exited
+  } finally {
+    signal.removeEventListener('abort', abort)
+    clearTimeout(killTimer)
+  }
 }
 
 const running = new WeakMap<DoorContext, Set<string>>()
@@ -111,6 +140,13 @@ export function obtainStream(
           // The client went away; the abort signal is already killing the command.
         }
       }
+      const keepalive = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(': keepalive\n\n'))
+        } catch {
+          // Closed; the finally below stops this timer.
+        }
+      }, KEEPALIVE_MS)
       let exitCode = 0
       try {
         for (const [step, artifact] of todo.entries()) {
@@ -133,6 +169,7 @@ export function obtainStream(
         send('line', { stream: 'stderr', line: errMessage(err) })
         exitCode = 1
       } finally {
+        clearInterval(keepalive)
         done?.()
       }
       send('exit', { exitCode, steps: todo.length })
