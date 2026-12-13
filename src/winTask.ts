@@ -46,10 +46,6 @@ export async function winTaskExit(
   exe: string = process.execPath,
   run: Exec = binExec('powershell.exe'),
 ): Promise<number> {
-  if (process.platform !== 'win32') {
-    write(`engined ${verb}: Windows only (Linux uses the systemd --user unit)`)
-    return 1
-  }
   const script = verb === 'install' ? installScript(exe) : uninstallScript()
   const res = await run(['-NoProfile', '-NonInteractive', '-Command', script])
   if (res.exitCode !== 0) {

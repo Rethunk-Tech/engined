@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { elevateScript, installScript, uninstallScript, winTaskExit } from './winTask.ts'
+import { elevateScript, installScript, uninstallScript } from './winTask.ts'
 
 describe('winTask', () => {
   test('install registers a logon task for the exe, quoting a path with an apostrophe', () => {
@@ -18,16 +18,4 @@ describe('winTask', () => {
     expect(script).toContain("O''Neil")
     expect(script).toContain('exit $p.ExitCode')
   })
-
-  test.skipIf(process.platform === 'win32')(
-    'refuses off Windows without running anything',
-    async () => {
-      const lines: string[] = []
-      const run = async (): Promise<never> => {
-        throw new Error('must not run')
-      }
-      expect(await winTaskExit('install', (l) => lines.push(l), 'x', run)).toBe(1)
-      expect(lines[0]).toContain('Windows only')
-    },
-  )
 })
