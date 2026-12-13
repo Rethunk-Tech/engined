@@ -221,6 +221,9 @@ export function startConfigsvc(opts: ConfigsvcOptions, deps: ConfigsvcDeps): Sta
     idleTimeout: 0,
     // Development mode bundles on every request and injects Bun's hot-reload client; a release serves a fixed bundle.
     development: false,
+    // Bun 1.4 binds a second process to the same port when development is false unless this is spelled out,
+    // so a second config UI would share the port, and the token, with the first instead of failing.
+    reusePort: false,
     async fetch(req, srv) {
       try {
         // Behind the bridge, Caddy's hop header is what authenticates X-Forwarded-For.
