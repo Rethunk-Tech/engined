@@ -67,6 +67,14 @@ them running with `sudo loginctl enable-linger $USER`.
 A Cursor client pointed at the door reaches it only through TLS. To serve one, also run
 `systemctl --user enable --now engined-tls.service` (it needs Docker); a clone's
 install enables it on its own.
+
+Without a package or Homebrew, unpack `engined-linux-amd64.tar.gz` (or `-arm64`) from the release page into a
+folder of its own with no spaces in its path, then run `<folder>/engined install`. It writes the archive's units to
+`~/.config/systemd/user` pointing at that folder, enables them and starts them. To update, unpack a newer archive
+over the same folder and run `engined install` again. `engined uninstall` disables and removes the units it wrote
+and leaves the folder and your config. It refuses a unit it did not write, and a machine where a package already
+installs engined.
+
 Everything below about `install.sh` is for a clone.
 
 Anywhere else, from a clone:
