@@ -39,6 +39,16 @@ RUN git clone "${REPO}" . \
 RUN sed -i 's/^#define MAX_REPETITION_THRESHOLD 2000$/#define MAX_REPETITION_THRESHOLD 100000/' src/llama-grammar.cpp \
     && grep -qx '#define MAX_REPETITION_THRESHOLD 100000' src/llama-grammar.cpp
 
+# The Hadamard rotation as one 2D matmul, as before the fork's 4D reshape for
+# multi-GPU tensor split (71c14732): Vulkan runs the 4D form off its fast path,
+# and ornith decodes slower. The output is identical; -sm tensor is never
+# used here. The grep fails the build if a new commit changed the helper.
+RUN sed -i \
+      -e 's|res = ggml_cont_4d(ctx, cur, n, cur->ne\[0\]/n, cur->ne\[1\], cur->ne\[2\]\*cur->ne\[3\]);|res = ggml_cont_2d(ctx, cur, n, ggml_nelements(cur)/n);|' \
+      -e 's|res = ggml_reshape_4d(ctx, cur, n, cur->ne\[0\]/n, cur->ne\[1\], cur->ne\[2\]\*cur->ne\[3\]);|res = ggml_reshape_2d(ctx, cur, n, ggml_nelements(cur)/n);|' \
+      src/llama-impl.h \
+    && [ "$(grep -c '_2d(ctx, cur, n, ggml_nelements(cur)/n);' src/llama-impl.h)" = 2 ]
+
 # EXAMPLES=OFF breaks the build: LLAMA_BUILD_SERVER depends on it in this fork's
 # CMakeLists.
 #
