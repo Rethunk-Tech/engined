@@ -5,6 +5,7 @@ import {
   buildRunArgs,
   extraBuildArgs,
   extraBuildContexts,
+  fixWord,
   hostPathFor,
   mountSpec,
   networkCreateArgs,
@@ -20,7 +21,6 @@ import {
 import type { PairReader } from './dockerSocket.ts'
 import { EXIT_TIMED_OUT, type Exec } from './exec.ts'
 import { type EngineResources, parseResources, RESOURCE_PROBE_SH } from './resources.ts'
-import { shellQuote } from './spec.ts'
 import type { RunnableContainerSpec } from './specTypes.ts'
 import { ARTIFACT_MISSING, type Artifact } from './types.ts'
 
@@ -43,7 +43,7 @@ function buildImageFix(spec: RunnableContainerSpec, specSource?: string): string
   if (specSource !== undefined) {
     const dockerfile = specDockerfile(specSource)
     if (existsSync(dockerfile)) {
-      return `docker build -t ${spec.image}${extraBuildContexts(specSource)}${extraBuildArgs(specSource)} -f ${shellQuote(dockerfile)} ${shellQuote(specSource)}`
+      return `docker build -t ${spec.image}${extraBuildContexts(specSource)}${extraBuildArgs(specSource)} -f ${fixWord(dockerfile)} ${fixWord(specSource)}`
     }
   }
   const where = specSource === undefined ? '' : ` at ${specSource}`

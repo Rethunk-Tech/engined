@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { fixWord } from './dockerArgs.ts'
 import {
   checkArtifacts,
   checkImage,
@@ -206,4 +207,18 @@ describe('pairRunning over the docker socket', () => {
     const read = socketPairReader(join(dir, 'absent.sock'))
     expect(await pairRunning(cliSaysRunning, 'x', read)).toBe(true)
   })
+})
+
+test('a fix line quotes for the shell it is pasted into: POSIX quotes here, double quotes only around whitespace on Windows', () => {
+  expect(fixWord('/a b/Dockerfile')).toBe("'/a b/Dockerfile'")
+  const real = Object.getOwnPropertyDescriptor(process, 'platform')
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  try {
+    expect(fixWord('D:\\a\\engines\\whisper')).toBe('D:\\a\\engines\\whisper')
+    expect(fixWord('C:\\Users\\O Neil\\engines')).toBe('"C:\\Users\\O Neil\\engines"')
+  } finally {
+    if (real) {
+      Object.defineProperty(process, 'platform', real)
+    }
+  }
 })

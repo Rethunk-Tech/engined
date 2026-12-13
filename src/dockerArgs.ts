@@ -5,8 +5,19 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { envString } from './env.ts'
 import { isRecord } from './records.ts'
 import { shellQuote } from './spec.ts'
+
 import type { RunnableContainerSpec } from './specTypes.ts'
 import type { Artifact, Volume } from './types.ts'
+
+const WHITESPACE_RE = /\s/
+
+/** One word of a pasteable fix line: POSIX shell quoting, or on Windows double quotes only where whitespace needs them, since cmd has no single quotes. */
+export function fixWord(v: string): string {
+  if (process.platform !== 'win32') {
+    return shellQuote(v)
+  }
+  return WHITESPACE_RE.test(v) ? `"${v}"` : v
+}
 
 const HOST_PORT_LINE = /^(?<addr>\d{1,3}(?:\.\d{1,3}){3}):(?<port>\d+)$/
 
@@ -180,7 +191,7 @@ function declaredBuildFlags(
     .filter((line) => line.includes('='))
     .map((line) => {
       const eq = line.indexOf('=')
-      return ` ${flag} ${shellQuote(`${line.slice(0, eq).trim()}=${value(line.slice(eq + 1).trim())}`)}`
+      return ` ${flag} ${fixWord(`${line.slice(0, eq).trim()}=${value(line.slice(eq + 1).trim())}`)}`
     })
     .join('')
 }
