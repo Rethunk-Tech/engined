@@ -10,6 +10,7 @@ import { configsvcUrlExit, hashPasswordExit } from './configsvcCli.ts'
 import { configsvcMain } from './configsvcMain.ts'
 import { doctorExit } from './doctor.ts'
 import { FatalError } from './errors/fatal.ts'
+import { linuxInstallExit } from './linuxInstall.ts'
 import { loopbackExit } from './loopbackCli.ts'
 import { writeToStdout } from './provenance.ts'
 import { errMessage } from './records.ts'
@@ -32,7 +33,7 @@ export const HELP = [
   '  completion <bash|zsh|fish>',
   '                            print a shell completion script',
   '  man                       print the engined(1) man page',
-  '  install | uninstall       Windows only: register or remove the per-user logon task',
+  '  install | uninstall       Windows: the per-user logon task; Linux prebuilt archive: its systemd --user units',
   'flags:',
   '  -h, --help                print this help',
   '  --version                 print version',
@@ -195,7 +196,9 @@ export async function extraModeExit(argv: readonly string[]): Promise<number | u
     return completionExit(tail, HELP, writeToStdout)
   }
   if (head === 'install' || head === 'uninstall') {
-    return await winTaskExit(head, writeToStdout)
+    return process.platform === 'win32'
+      ? await winTaskExit(head, writeToStdout)
+      : await linuxInstallExit(head, writeToStdout)
   }
   if (head === '--loopback') {
     return loopbackExit(tail[0], writeToStdout)

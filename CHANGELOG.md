@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The packaged and prebuilt binaries run their subcommands (`completion`, `man`, `install`, `uninstall`); they started the door instead.
+- On Linux, `engined install` / `engined uninstall` set up and remove the prebuilt archive's systemd --user units from the folder it was unpacked to; rerunning install after unpacking a newer archive is the update.
 - On Windows the Starter offers to run the agent CLIs in the experimental AppContainer sandbox, and writes `windows_sandbox = "appcontainer"` when ticked; without it Windows refuses them.
 - Windows has a per-user installer, `engined-windows-amd64-setup.exe`: it starts engined at logon, adds an "engined settings" Start menu entry that opens the config UI, and uninstalls from Settings → Apps.
 - A second config UI started while one runs fails with "already in use" instead of silently sharing its port.
