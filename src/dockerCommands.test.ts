@@ -76,7 +76,7 @@ describe('checkImage: the fix a missing image reports', () => {
       writeFileSync(join(dir, 'build-contexts'), 'shared=./shared\n')
       const exec: Exec = () => Promise.resolve(fail('no such image'))
       const result = await checkImage(exec, { ...SPEC, obtain: 'build' }, dir)
-      const fix = result.ok ? '' : result.fix
+      const fix = (result.ok ? undefined : result.fix) ?? ''
       expect(fix).toContain(`--build-context 'shared=${join(dir, 'shared')}'`)
       // "Run it" hands the line to sh -c; printf shows how the shell split it.
       const argv = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${fix.replace('docker ', '')}`])

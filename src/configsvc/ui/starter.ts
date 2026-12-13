@@ -109,7 +109,7 @@ export function engineOps(engine: ShippedEngine, roles = 1, files = 0): EditOp[]
 }
 
 /** Keeps the config UI starting once the proposal replaces the config that turned it on. */
-export const CONFIGSVC_ON_OP: EditOp = { op: 'setKey', path: ['configsvc', 'enable'], value: true }
+const CONFIGSVC_ON_OP: EditOp = { op: 'setKey', path: ['configsvc', 'enable'], value: true }
 
 /** An agent CLI not found on this account: dispatch refuses an engine with no agent_version. */
 export const agentMissing = (engine: ShippedEngine): boolean =>

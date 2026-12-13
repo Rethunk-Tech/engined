@@ -45,8 +45,8 @@ async function pump(
   }
 }
 
-/** Exported for its tests. Its own process group, so a disconnect kills the command's children too, not only sh. */
-export const shellRunner: ObtainRunner = async (command, onLine, signal) => {
+/** Its own process group, so a disconnect kills the command's children too, not only sh. */
+const shellRunner: ObtainRunner = async (command, onLine, signal) => {
   const proc = Bun.spawn(['sh', '-c', command], { stdout: 'pipe', stderr: 'pipe', detached: true })
   const killGroup = (sig: NodeJS.Signals): void => {
     try {
