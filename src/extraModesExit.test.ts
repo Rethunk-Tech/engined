@@ -1,5 +1,8 @@
 /** The argv gate in front of every CLI mode: which spellings are usage errors, and which fall through to the daemon. */
 import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { extraModeExit, HELP } from './extraModes.ts'
 
 const USAGE = 129
@@ -83,3 +86,26 @@ test('a caddyfile with no template arguments is refused before any file is touch
   expect(await extraModeExit(argv('--caddyfile'))).toBe(USAGE)
   expect(err.join('')).toContain('--caddyfile needs TEMPLATE and OUT')
 })
+
+// A compiled binary's argv[1] is a virtual path with no .ts or .js on it; read as a command, every subcommand fell
+// through to starting the door.
+test('a compiled binary runs its subcommands', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'engined-compiled-'))
+  try {
+    const exe = join(dir, 'engined')
+    const build = Bun.spawnSync([
+      process.execPath,
+      'build',
+      join(import.meta.dir, 'main.ts'),
+      '--compile',
+      '--outfile',
+      exe,
+    ])
+    expect(build.exitCode).toBe(0)
+    const run = Bun.spawnSync([exe, 'completion', 'bash'], { timeout: 20_000 })
+    expect(run.stdout.toString()).toContain('_engined()')
+    expect(run.exitCode).toBe(0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 60_000)

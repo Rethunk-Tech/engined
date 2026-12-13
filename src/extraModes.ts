@@ -172,10 +172,17 @@ function parseArgv(argv: readonly string[]): ParsedCli {
   }
 }
 
-/** argv after the runtime and the entry script (`bun src/main.ts …` or a compiled binary). */
+/**
+ * argv after the runtime and the entry script (`bun src/main.ts …` or a compiled binary). A compiled binary's
+ * entry is a virtual path (`/$bunfs/root/engined`, `B:/~BUN/root/engined.exe`) with no .ts or .js on it, and
+ * is Bun.main either way.
+ */
 function userArgs(argv: readonly string[]): string[] {
   const [, second, ...rest] = argv
-  if (second !== undefined && (second.endsWith('.ts') || second.endsWith('.js'))) {
+  if (
+    second !== undefined &&
+    (second === Bun.main || second.endsWith('.ts') || second.endsWith('.js'))
+  ) {
     return rest
   }
   return second === undefined ? [] : [second, ...rest]
