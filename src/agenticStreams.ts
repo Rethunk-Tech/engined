@@ -49,11 +49,12 @@ export async function teeText(
  * result because the agent's stderr shares the stream.
  */
 const SANDBOX_FAILED = /^bwrap: /m
+const NO_NEW_PRIVS = /^NoNewPrivs:\s*1$/m
 
 /** Inside pasta, bwrap under no_new_privs cannot regain CAP_DAC_OVERRIDE and its Bun cache overlay fails EACCES; the version proof binds the cache instead, so it passes. */
 function doorHasNoNewPrivs(): boolean {
   try {
-    return /^NoNewPrivs:\s*1$/m.test(readFileSync('/proc/self/status', 'utf8'))
+    return NO_NEW_PRIVS.test(readFileSync('/proc/self/status', 'utf8'))
   } catch {
     return false
   }
