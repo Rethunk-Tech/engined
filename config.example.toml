@@ -16,7 +16,7 @@
 # pairs an engine with an upstream and, where one applies, a model, and
 # [[chain]] is an ordered fallback list of route addresses.
 
-listen_port = 29200
+listen_port = 29200 # IANA-unassigned.
 # Omitted, this is 600 (DEFAULT_CHAT_TIMEOUT_SECONDS in src/config.ts). 1200
 # covers a cold load of a 25 GB-class GGUF plus a full-window prefill.
 chat_timeout_seconds = 1200
@@ -496,10 +496,9 @@ idle_stop_seconds = 1800
 # image and video work pays a full reload on every switch. `highvram` does not
 # prevent that eviction; it is for steady-state residency.
 #
-# The first image after a different workflow runs costs extra (about 28s over a
-# 143s baseline on one box), spread evenly across sampling steps, not
-# kernel recompilation; the cause is a hypothesis (partially displaced
-# weights). The second image is back to baseline.
+# The first image after a workflow switch is slower; the second is back to
+# baseline, so a batch amortizes it. The cause (partially displaced weights)
+# is a hypothesis.
 #
 # Keep [engine.args] last in its block: bare keys after it belong to the table,
 # so a following idle_stop_seconds would become an argv flag.
