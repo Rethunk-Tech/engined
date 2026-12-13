@@ -498,7 +498,7 @@ wire_model = "@/llama/ornith"
 id = "cursor"
 disable = true
 # Whatever pin you've actually proved on this box -- see claude's own
-# comment above for what "proved" means here. This one was proved 2026-10-09.
+# comment above for what "proved" means here.
 # cursor self-updates in place, so this pin goes stale on its own schedule,
 # not on yours: test:local reads it and fails loudly the moment the installed
 # binary disagrees, which is the intended way to find out.
