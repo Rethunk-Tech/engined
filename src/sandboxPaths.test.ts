@@ -1,10 +1,4 @@
-/**
- * The sandbox paths that are refused rather than followed: a login named
- * outside the operator home or copied outside the launch home, a workdir over
- * engined's own state, and the defaults the launch environment is built from.
- * Everything here is the real function against a real temporary tree; nothing
- * about bwrap is faked.
- */
+/** The sandbox paths that are refused rather than followed (a login outside the operator home or copied outside the launch home, a workdir over engined's state) and the launch-environment defaults. Real function against a real temporary tree; nothing about bwrap is faked. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'

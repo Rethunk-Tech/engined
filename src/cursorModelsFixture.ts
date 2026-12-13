@@ -1,13 +1,4 @@
-/**
- * `GET /openai/v1/models`'s `@/cursor/*` rows on this box, captured
- * from a live door's `~/.config/engined/config.toml`
- * (every `[[route]] engine = "cursor"` model/display_name pair). Real Cursor
- * catalog data, not invented -- the naming is genuinely inconsistent across
- * model families (`-thinking-high` vs `-high-thinking`, `-none` sometimes
- * literal and sometimes only implied), which is exactly what this fixture is
- * for: `cursorModels.ts`'s grammar has to survive the real mess, not a tidy
- * example of it.
- */
+/** `GET /openai/v1/models`'s `@/cursor/*` rows captured from a live door's config: real Cursor catalog data, whose inconsistent naming (`-thinking-high` vs `-high-thinking`, `-none` sometimes literal, sometimes implied) is what `cursorModels.ts`'s grammar must survive. */
 export const CURSOR_MODEL_FIXTURE: readonly [id: string, displayName: string][] = [
   ['auto', 'Auto (default)'],
   ['gpt-5.3-codex-low', 'Codex 5.3 Low'],

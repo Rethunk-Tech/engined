@@ -9,15 +9,7 @@ export type ProbeKind = 'translation' | 'rerank'
 
 const KINDS: readonly ProbeKind[] = ['translation', 'rerank']
 
-/**
- * One address's latest quality-probe answer.
- *
- * `quality` is the probe's verdict and nothing more: it is shaped to be passed
- * whole as `refuseTranslate`'s `probe`. A `translation` outcome on an
- * English-only transcription route says it refused `/translations` as it must;
- * on a `translate = true` route it says the English returned for a known
- * Spanish clip scored above the pass mark (`src/probeTranslation.ts`).
- */
+/** One address's latest quality-probe answer. `quality` is the verdict alone, shaped to pass whole as `refuseTranslate`'s `probe`: on an English-only route it says `/translations` was refused as it must be, on a `translate = true` route that the English for a known Spanish clip scored above the pass mark (`probeTranslation.ts`). */
 export interface ProbeResult {
   kind: ProbeKind
   quality: boolean
@@ -84,11 +76,7 @@ function parseSubmitted(body: unknown): Submitted[] | undefined {
   return parsed
 }
 
-/**
- * `POST /engined/v1/probes`: `engined --probe` runs in another process, so
- * this is how its verdicts reach the door that serves the listings. An
- * address no route answers for is a 400 and records nothing from the batch.
- */
+/** `POST /engined/v1/probes`: `engined --probe` runs in another process, so this is how its verdicts reach the door serving the listings. An address no route answers for is a 400 recording nothing from the batch. */
 export async function handleProbes(ctx: DoorContext, req: Request): Promise<Response> {
   const raw = await readCappedText(req)
   if (raw instanceof Response) {

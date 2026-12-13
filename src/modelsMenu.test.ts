@@ -1,12 +1,4 @@
-/**
- * `context_in` derivation for `GET /openai/v1/models`: the merged
- * `ctx-size`/`parallel` a llama route resolves to when config left
- * `context_in` undeclared, declared-always-wins over that derivation, and
- * the chain-wide minimum across hops. Exercised directly against the
- * exported pure functions rather than a full door -- there is no upstream
- * involved in any of this, only the same config merge the launcher itself
- * runs.
- */
+/** `context_in` derivation for `GET /openai/v1/models`: the merged `ctx-size`/`parallel` when config left it undeclared, declared always winning, and the chain-wide minimum. Run against the exported pure functions, with no upstream involved. */
 import { expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

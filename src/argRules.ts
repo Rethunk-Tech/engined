@@ -3,14 +3,7 @@
 const LINE_BREAK_RE = /[\r\n]/
 const INI_KEY_BREAKER_RE = /^$|^\s|\s$|[=[\]]|^[;#]/
 
-/**
- * Values must be scalar because every consumer renders them with `String(v)` --
- * `argvFromArgs` onto a command line, `iniLines` into the llama preset. A
- * nested table parses as valid TOML and would reach the engine as the literal
- * "[object Object]". Each arg is also one `key = value` line of the llama
- * preset INI, under a section whose own `model =` line the preset writes first.
- * The answer is a phrase beginning "key ...", or undefined when the entry is fine.
- */
+/** Values must be scalar because consumers render them with `String(v)` (`argvFromArgs`, `iniLines`): a nested table parses as valid TOML and would reach the engine as "[object Object]". Each arg is also one `key = value` llama preset INI line. The answer is a phrase beginning "key ...", or undefined when fine. */
 export function argProblem(key: string, value: unknown): string | undefined {
   const kind = typeof value
   if (kind !== 'string' && kind !== 'number' && kind !== 'boolean') {

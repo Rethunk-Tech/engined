@@ -1,10 +1,4 @@
-/**
- * Direct unit coverage for `dockerCommands.ts`. `docker.test.ts` exercises
- * most of this module already through `DockerLifecycle`, but never calls
- * `readLogs` or `readResources`, and never drives `checkArtifacts` down its
- * "container unreachable" branch -- this fills those three gaps plus the
- * image-fix fallback for a `build`-obtain spec with no spec dir at all.
- */
+/** Direct coverage for gaps `docker.test.ts` leaves in `dockerCommands.ts`: `readLogs`, `readResources`, `checkArtifacts` with an unreachable container, and the image-fix fallback for a `build`-obtain spec with no spec dir. */
 import { describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

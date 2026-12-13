@@ -1,18 +1,11 @@
 /**
- * Grades the English a `translate = true` route returns.
- *
- * The clip is Spanish speech synthesised by `scripts/gen-translation-fixture.sh`.
- * large-v3-turbo-q8_0 returns "man" for "gato" and "bed" for "mesa de madera"
- * on this sentence, so a regression of that kind fails here.
- *
- * The metric is content-word recall: the share of the reference's words, minus
- * a short stopword list, that the reply also contains (as a multiset, after
- * lowercasing and stripping punctuation). Recall rather than F1 because a
- * confidently wrong reply is fluent and the same length as the right one, so
- * overlap on the function words alone ("the", "on") carries it past an F1 bar.
- * It is deliberately crude: no stemming, so "sleeping" misses "sleeps", and the
- * pass mark leaves room for one such miss. It grades this one clip on this
- * route; it is not a general translation score.
+ * Grades the English a `translate = true` route returns, for the Spanish clip from
+ * `scripts/gen-translation-fixture.sh` (large-v3-turbo-q8_0 returns "man" for "gato"
+ * and "bed" for "mesa de madera"). The metric is content-word recall against the
+ * reference minus stopwords (multiset, lowercased, punctuation stripped). Recall, not F1:
+ * a confidently wrong reply is fluent and the same length, so function-word overlap
+ * alone would carry it past an F1 bar. Crude on purpose (no stemming, so "sleeping" misses
+ * "sleeps" and the pass mark allows one such miss); it grades this one clip, not translation in general.
  */
 
 import { resolve } from 'node:path'

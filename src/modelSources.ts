@@ -105,12 +105,7 @@ export function claudeLoginMissing(opts: DiscoveryOptions = {}): string | undefi
   }
 }
 
-/**
- * The credential the Models API accepts: `ANTHROPIC_API_KEY`, else the access
- * token the Claude CLI keeps for its own login. The CLI refreshes that token
- * whenever it runs, so an expired one is a failed refresh (the cache serves),
- * not something engined renews.
- */
+/** The credential the Models API accepts: `ANTHROPIC_API_KEY`, else the Claude CLI's access token. The CLI refreshes it whenever it runs, so an expired one is a failed refresh (the cache serves), not something engined renews. */
 function claudeAuthHeaders(opts: DiscoveryOptions, now: number): Record<string, string> {
   const apiKey = opts.env?.ANTHROPIC_API_KEY ?? envString('ANTHROPIC_API_KEY')
   const base = { 'anthropic-version': '2023-06-01' }

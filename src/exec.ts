@@ -1,9 +1,4 @@
-/**
- * One subprocess collector. A command's stdout and stderr are accumulated to
- * completion and the exit code reported; a spawn that never starts reports 1
- * rather than throwing, because every caller here treats "did not run" and
- * "ran and failed" the same way.
- */
+/** One command collector: stdout and stderr accumulate to completion and the exit code is reported; a spawn that never starts reports 1 rather than throwing, since every caller treats "did not run" like "ran and failed". */
 import { ambientEnv } from './env.ts'
 
 export interface ExecResult {
@@ -15,11 +10,7 @@ export interface ExecResult {
 /** `stdin`, when given, is the child's whole input. */
 export type Exec = (args: readonly string[], stdin?: string) => Promise<ExecResult>
 
-/**
- * Long enough for the slowest thing engined asks of either binary -- a `docker
- * stop` waits out the container's own grace, a `docker run` creates one -- and
- * short enough that a wedged dockerd or Secret Service cannot hang a request.
- */
+/** Long enough for the slowest call (`docker stop` waits out the container's grace), short enough that a wedged dockerd or Secret Service cannot hang a request. */
 const EXEC_TIMEOUT_MS = 120_000
 
 /** `timeout(1)`'s own code for a command it had to kill -- an inconclusive answer, not a negative one. */

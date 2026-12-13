@@ -6,12 +6,7 @@ const AGENT_MEMORY_MAX = '2G'
 
 let warnedNoScope = false
 
-/**
- * Wraps a launch in its own transient systemd scope so an agent's memory is
- * charged to it, not to the door's unit: one runaway agent is OOM-killed alone
- * instead of taking the door (and every other agent) down with it. systemd-run
- * execs the command in place, so the pid and process group stay the child's.
- */
+/** Wraps a launch in its own transient systemd scope so an agent's memory is charged to it, not the door's unit: a runaway agent is OOM-killed alone. systemd-run execs in place, so pid and process group stay the child's. */
 export function scopedArgv(argv: string[], systemdRun: string | null): string[] {
   if (systemdRun === null) {
     if (!warnedNoScope) {
@@ -43,12 +38,7 @@ export function scopeEnv(env: Record<string, string>): Record<string, string> {
   return runtime === undefined ? env : { XDG_RUNTIME_DIR: runtime, ...env }
 }
 
-/**
- * pasta replaces stdio with /dev/null when it is a socket, and Bun's piped
- * stdio is a socketpair, so the child would read nothing and print nothing.
- * Real pipes carry the three streams across instead (a fifo is replaced too);
- * the shell's exit status is the child's.
- */
+/** pasta replaces stdio with /dev/null when it is a socket, and Bun's piped stdio is a socketpair, so the child would read and print nothing. Real pipes carry the streams instead (a fifo is replaced too); the shell's exit status is the child's. */
 const PIPE_SHIM = `d=$(mktemp -d) || exit 125
 trap 'rm -rf "$d"' EXIT
 exec 3>&1 4>&2

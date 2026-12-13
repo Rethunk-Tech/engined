@@ -31,16 +31,10 @@ export const KIBIBYTE = 1024
 export const MEBIBYTE = KIBIBYTE * KIBIBYTE
 
 /**
- * Every "wait for the engine to become able to serve" loop: check, then give
- * up only if the deadline has already passed, then sleep. `true` means the
- * check passed, `false` that the deadline did -- what to do about a `false`
- * differs at each call site, so it is the caller's to decide.
- *
- * The check runs before the deadline is ever consulted, so a deadline of
- * `Date.now()` is one probe rather than none. An `AbortSignal` that is already
- * aborted, or that aborts between probes, is `false` the same as a deadline —
- * the caller distinguishes the two, because what to do about a hang-up is not
- * what to do about time running out.
+ * Every "wait for the engine to be able to serve" loop: check, then give up only if the deadline has passed,
+ * then sleep. `true` means the check passed, `false` the deadline did (the caller decides what a `false` means).
+ * The check runs first, so a deadline of `Date.now()` is one probe. An already-aborted or between-probes
+ * `AbortSignal` is `false` too, which the caller distinguishes: a hang-up is not time running out.
  */
 export async function pollUntil(
   check: () => Promise<boolean>,

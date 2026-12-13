@@ -101,11 +101,7 @@ export function createLlamaDoor(
   )
 }
 
-/** `/models/load` and `/models/unload` answer immediately; every other call is recorded.
- * Real b10354 contract, probed live: `/models/load` accepts with `{success:true}` and
- * readiness is confirmed via `GET /openai/v1/models`'s per-model `status.value` reaching
- * "loaded" -- an already-resident model's 400 "already running" fires before the
- * child is actually able to serve, so it is not the signal `loadAndWait` trusts. */
+/** `/models/load` and `/models/unload` answer immediately; every other call is recorded. `/models/load` accepts with `{success:true}` and readiness is `GET /openai/v1/models` showing the per-model `status.value` "loaded" (an already-resident model's 400 fires before the child can serve, so `loadAndWait` does not trust it). */
 export function makeLlamaHttpClient(recorded: { body: string }[]): HttpClient {
   return withLlamaControl((_url, init) => {
     if (typeof init?.body === 'string') {
@@ -161,10 +157,7 @@ export function twoEngineExec(): Exec {
   })
 }
 
-/** The "dead" upstream answers with `deadStatus`; the "live" one always succeeds. Each
- * records its own calls. `/models/load` and `/openai/v1/models` mirror the real b10354
- * contract, probed live: accept, then report "loaded" -- the ready signal
- * `loadAndWait` actually polls for. */
+/** The "dead" upstream answers with `deadStatus`; the "live" one always succeeds; each records its calls. `/models/load` and `/openai/v1/models` accept then report "loaded", the signal `loadAndWait` polls for. */
 export function makeSplitHttpClient(
   deadStatus: number,
   deadCalls: string[],

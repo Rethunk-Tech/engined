@@ -1,10 +1,4 @@
-/**
- * What a running ComfyUI can render and with which weights, read from its own
- * `/object_info`. The engines listing must never start comfy or wait on it, so
- * this is a cache the queue poll refills while the container runs and the
- * listing only reads: no entry means "not known yet", and the listing leaves
- * the fields out.
- */
+/** What a running ComfyUI can render, read from its `/object_info`. The engines listing must never start or wait on comfy, so this is a cache the queue poll refills; no entry means "not known yet" and the listing omits the fields. */
 
 import { discardBody } from './http.ts'
 import { isRecord, MS_PER_MINUTE, MS_PER_SECOND, parseRecord } from './records.ts'

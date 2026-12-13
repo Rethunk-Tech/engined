@@ -23,12 +23,7 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }
 
-/**
- * Mediated: only prompt ids this door bound for this (engine, origin), and
- * only names this origin uploaded as `type=temp`, ever reach the container.
- * Unbound ids and unknown names are dropped, not refused -- the answer names
- * what was actually erased.
- */
+/** Mediated: only prompt ids this door bound for this (engine, origin) and names this origin uploaded as `type=temp` reach the container. Unbound ids and unknown names are dropped, not refused; the answer names what was erased. */
 export async function proxyComfyHistoryDelete(
   { ctx, engineId, origin, base, httpClient }: ComfyProxy,
   req: Request,

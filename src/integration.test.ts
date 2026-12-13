@@ -1,10 +1,4 @@
-/**
- * Cross-module acceptance: a real door (`createDoor`, called in-process — no
- * socket, so 29200 is never bound) over a real `EngineRegistry`, against
- * real `Bun.serve` fake upstreams standing in for engine containers. Each
- * fake upstream's own request log is what proves an engine was never
- * reached; a status code alone never is.
- */
+/** Cross-module acceptance: a real door (`createDoor`, in-process, so 29200 is never bound) over a real `EngineRegistry` against fake upstream servers standing in for engine containers. A fake's request log proves an engine was never reached; a status code alone does not. */
 
 import { beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -43,13 +37,7 @@ const TEST_LISTEN_PORT = 39_217
 
 const TEST_ROOT = makeTestRoot('engined-integration-test-')
 
-/**
- * The registry options every door here is built with. Neither value is ever
- * resolved: engines are named through `spec_dir`, and no agentic launch is
- * spawned, so an `enginesRoot` that cannot exist is what proves it. Not
- * `test-support.ts`'s `ENGINES_ROOT`/`BUNX` -- those name the repo's real
- * `engines/` and a plausible bunx path, which is a different exercise.
- */
+/** The registry options every door here is built with. Neither is resolved (engines are named through `spec_dir`, no agentic launch is spawned), so an `enginesRoot` that cannot exist proves it. */
 const REGISTRY_OPTS = { enginesRoot: '/nonexistent/engines', bunx: '/opt/test/bunx' }
 
 /** `config()` with a port that is never 29200 and timeouts short enough to fail fast. */
@@ -146,12 +134,8 @@ function containerEngine(
   toml: string,
   overrides: Partial<EngineEntry> = {},
 ): EngineEntry {
-  // models_dir: LlamaRouter.ensureStarted() calls buildLlamaSpec
-  // unconditionally for any openai-http-kind engine (there is no remote,
-  // non-router-mode openai-http variant wired anywhere yet), and
-  // buildLlamaSpec throws without one. Harmless for the agentic/comfy specs
-  // this helper also builds, since isLocalLlama gates engines.ts's own use
-  // of it on kind === "openai-http" too.
+  // models_dir: `LlamaRouter.ensureStarted()` calls `buildLlamaSpec` for any openai-http engine and it
+  // throws without one; harmless for the agentic/comfy specs this helper also builds.
   return engine({
     id,
     spec_dir: specDirFor(toml),
@@ -471,18 +455,11 @@ function loadedModelsResponse(lastLoadedModel: string | undefined): Response {
 }
 
 /**
- * A fake llama upstream good enough for `LlamaRouter.loadAndWait`: it
- * triggers via `/models/load` (real b10354 contract, probed live: answers
- * `{success:true}`, never a "loaded" status) and confirms readiness via
- * `GET /openai/v1/models`'s per-model `status.value` -- any other shape here loops
- * `loadAndWait` forever. `content` is the chat body returned once resident;
- * `chatStatus` lets a hop stand up cleanly (load/unload/readiness all real)
- * while still answering the actual chat call with a failure, which is what
- * distinguishes "upstream never reachable" from "upstream reachable but bad"
- * for a regression that must exercise `classifyResult`'s real status check.
- * `chatBodies`, when given, collects the parsed JSON body of every actual
- * `/openai/v1/chat/completions`-style call -- the only way to prove what `model`
- * field engined forwarded upstream, as opposed to merely what it responded.
+ * A fake llama upstream good enough for `LlamaRouter.loadAndWait`: `/models/load` answers `{success:true}`
+ * and readiness is confirmed via `GET /openai/v1/models`'s per-model `status.value` (any other shape loops
+ * `loadAndWait` forever). `chatStatus` lets a hop stand up cleanly yet fail the chat call, separating
+ * "never reachable" from "reachable but bad" for `classifyResult`. `chatBodies` collects each chat body,
+ * the only proof of what `model` engined forwarded.
  */
 function fakeLlamaUpstream(
   content: string,
@@ -706,11 +683,8 @@ test('a chain whose first hop is dead completes on the second, and provenance na
 })
 
 test('a streaming chain whose first hop 5xxs on the actual chat call advances to the second hop, and provenance names the second engine', async () => {
-  // Both hops stand up cleanly (load/unload/readiness all answer for real --
-  // this is not a connection failure); only the first hop's actual chat call
-  // fails. `LlamaRouter.proxy` must not answer 200 before contacting the
-  // upstream, or `classifyResult` never sees this 500 and treats the dead hop
-  // as the terminal, successful answer.
+  // Both hops stand up cleanly; only the first hop's chat call fails. `LlamaRouter.proxy` must not answer 200
+  // before contacting the upstream, or `classifyResult` never sees this 500 and treats the dead hop as the answer.
   const dead = startFakeUpstream(fakeLlamaUpstream('boom', 500))
   const good = startFakeUpstream(fakeLlamaUpstream('answered by good'))
   const deadHostPort = String(dead.port)
@@ -745,10 +719,8 @@ test('a streaming chain whose first hop 5xxs on the actual chat call advances to
   )
 })
 
-// --- The forwarded `model` field: a chain dispatch must rewrite it to the
-// resolved per-hop model id before it reaches llama-server. Forwarding the
-// caller's own `model` (the chain name) verbatim 400s upstream, since a
-// chain name and a model id can never collide (checkNamespaceCollisions).
+// --- The forwarded `model` field: a chain dispatch must rewrite it to the resolved per-hop model id; forwarding
+// the chain name verbatim 400s upstream, since a chain name and a model id never collide (checkNamespaceCollisions).
 
 test("a chain dispatch to a llama hop rewrites the forwarded body's model to the resolved model id, not the chain name", async () => {
   expect(
@@ -782,15 +754,9 @@ test('a direct (non-chain) model request still forwards its own model id unchang
 })
 
 /**
- * A chain whose local hop cannot serve (its image never resolves) ahead of a
- * genuinely reachable, genuinely successful remote upstream -- unlike a
- * secretless or address-less fixture, whose own resolution failure would
- * 502 the hop regardless of whether the ceiling ever filtered it out. Only
- * a remote hop that WOULD answer 200 if reached makes an empty request log
- * a real proof of truncation, not a coincidence of a broken fixture --
- * exactly the class of bug that let this ceiling regress silently against
- * the deployed door: a fixture that could not tell "refused" from "never
- * attempted".
+ * A chain whose local hop cannot serve (its image never resolves) ahead of a reachable, successful remote
+ * upstream. A secretless or address-less fixture would 502 regardless of the ceiling; only a remote hop
+ * that WOULD answer 200 makes an empty request log proof of truncation rather than a broken fixture.
  */
 function publicChainFixture(): {
   remote: ReturnType<typeof startFakeUpstream>
@@ -841,13 +807,9 @@ test('max_egress: "none" against a public chain never reaches a remote hop, even
       messages: [{ role: 'user', content: 'hi' }],
     },
     async (res, remote) => {
-      // Truncation removes the remote hop before it is ever attempted -- the
-      // empty request log is what proves that, not the response shape. The
-      // local hop was never started before this call either: the container
-      // adopt/start-on-demand path, not a stopped container, is what put it in
-      // this state, and the first request starts it (and fails) on its own.
-      // A single unavailable hop is the degenerate one-attempt case of "every
-      // engine in the chain failed" -- 503, never 200 and never left at 501.
+      // Truncation removes the remote hop before it is attempted: the empty request log proves that. The
+      // local hop was never started either; the first request starts it (and fails). A single unavailable
+      // hop is the degenerate "every engine in the chain failed": 503, never 200 and never left at 501.
       expect(res.status).toBe(503)
       expect(remote.requestLog).toEqual([])
     },
@@ -1023,11 +985,7 @@ test('a failed audio call records why it failed, not merely that it did', async 
   }
 })
 
-/**
- * Two 4-byte PCM chunks over the engine's own NDJSON, which is what a streamed
- * `/openai/v1/audio/speech` forwards: the door buffers none of it, so provenance can
- * only learn the size from the stream itself.
- */
+/** Two 4-byte PCM chunks over the engine's NDJSON, as a streamed `/openai/v1/audio/speech` forwards: the door buffers none of it, so provenance learns the size only from the stream. */
 function fakeStreamingTts(): (request: Request) => Response {
   const pcm = Buffer.from(Uint8Array.from([1, 2, 3, 4])).toString('base64')
   return (request) => {
@@ -1172,10 +1130,8 @@ test('a speech request survives the door boundary with stream: "ndjson", not coe
 })
 
 test("speech forwards OpenAI's own fields under the engine's names, and carries unknown ones through", async () => {
-  // The OpenAI SDKs ship extra_body so a compatible server can be handed
-  // parameters the standard shape has no room for. chatterbox-multi has several --
-  // a reference-voice path, a language -- and a closed set here would cost a
-  // door edit per engine capability.
+  // The OpenAI SDKs ship extra_body so a server can be handed parameters the standard shape lacks;
+  // chatterbox-multi has several (a reference-voice path, a language), and a closed set would cost a door edit per capability.
   let sent: Record<string, unknown> = {}
   const { door } = chatterboxSpeechDoor(
     ttsByPath(async (request) => {
@@ -1234,11 +1190,9 @@ const STT = '@/whisper/local'
 const STT_ROUTES = [route({ engine: 'whisper', model: undefined, upstream: 'local' })]
 
 test('a live transcription reaches the engine while the caller is still uploading', async () => {
-  // The claim is about ordering, not about frames: a door that reads the body
-  // to the end before dispatching cannot deliver a caption while the speaker
-  // is still talking, however well it streams the reply. So the engine's first
-  // read is timed against the caller's second write, and the caller does not
-  // make that write until the engine has the first one.
+  // The claim is ordering, not frames: a door that reads the body to the end before dispatching cannot
+  // deliver a caption while the speaker is still talking. The engine's first read is timed against the
+  // caller's second write, which the caller makes only once the engine has the first.
   const engineRead = Promise.withResolvers<void>()
   let engineReadAt = Number.POSITIVE_INFINITY
   let secondWriteAt = Number.NEGATIVE_INFINITY
@@ -1338,13 +1292,10 @@ test("a transcription request with no multipart body is a JSON 400, not Bun's HT
 })
 
 /**
- * `base_url` is optional and `secret` does not imply it, so an upstream
- * carrying only a secret loads and every route naming it is dispatchable on
- * paper. Both remote-addressed kinds resolve that address before they can
- * answer -- the agentic redirect and the remote HTTP proxy alike -- so a row
- * that says `installed` here is advertising an address whose very first POST
- * 502s. The secret here resolves; the missing address is the only reason
- * either row can be anything but `installed`.
+ * `base_url` is optional and `secret` does not imply it, so a secret-only upstream loads and its routes look
+ * dispatchable. Both remote kinds resolve that address before answering, so an `installed` row would
+ * advertise an address whose first POST 502s. The secret resolves here; the missing address is the only
+ * reason a row can be anything but `installed`.
  */
 test('a route whose upstream has a secret and no base_url lists unavailable, agentic and remote-http alike', async () => {
   const agenticId = 'models-menu-addressless-agentic'
@@ -1396,19 +1347,11 @@ test('a route whose upstream has a secret and no base_url lists unavailable, age
 })
 
 /**
- * `runChain` advances past a hop that cannot answer rather than failing the
- * whole chain, so one unreachable hop does not make the chain unusable and
- * `state: "installed"` on a chain is an honest answer to "can I send this a
- * request". It is not an answer to "is every hop healthy", and nothing else
- * on the row was ever asked that -- `unavailable_hops` is. The dead hop here
- * sits on an engine whose own image resolves: the engine is installed and the
- * hop still cannot answer, which is the only way to tell a per-hop answer
- * from an engine-wide one.
+ * `runChain` advances past a hop that cannot answer, so `state: "installed"` on a chain answers "can I send
+ * this a request", not "is every hop healthy" (`unavailable_hops` does). hop-dead sits on a container engine
+ * whose image resolves, so only per-hop upstream resolution can make it dead; otherwise the assertions could
+ * pass an engine-wide answer off as a per-hop one.
  */
-// hop-dead sits on a container engine whose image resolves, so its engine
-// state is `installed` and only the per-hop upstream resolution can make it
-// dead -- otherwise the assertions could pass off an engine-wide answer as a
-// per-hop one.
 const chainHopConfig = () =>
   baseConfig({
     routes: [
@@ -1490,12 +1433,7 @@ test('a chain reports the first hop that can answer as its state and names every
 /** The shape `handleVoiceUpload` issues: the door's own name for the file, never the caller's. */
 const VOICE_HANDLE = /^vc_[0-9a-f]{32}\.wav$/
 
-/**
- * The upload verb, end to end. A voice clone only works if the engine can
- * read the reference, so what matters is the string the engine is finally
- * handed: the door's own mount path for a handle it issued, and a refusal
- * for one it did not -- never the caller's own string either way.
- */
+/** The upload verb end to end: a voice clone works only if the engine can read the reference, so what matters is the string the engine is handed: the door's mount path for a handle it issued, a refusal for one it did not, never the caller's own string. */
 test("an uploaded reference voice reaches the engine as the door's own path, and a handle the door never issued is refused", async () => {
   const seen: Record<string, unknown>[] = []
   const { door, fake } = chatterboxSpeechDoor(

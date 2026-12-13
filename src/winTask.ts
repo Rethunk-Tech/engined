@@ -1,9 +1,4 @@
-/**
- * `engined install` / `uninstall` on Windows: one per-user Task Scheduler task
- * that starts the door at logon. Registered through the ScheduledTasks module
- * because `schtasks /sc onlogon` needs an elevated shell and this does not;
- * a Windows service would need one too.
- */
+/** `engined install` / `uninstall` on Windows: one per-user Task Scheduler task starting the door at logon, registered via the ScheduledTasks module because `schtasks /sc onlogon` needs an elevated shell (as would a service). */
 import { binExec, type Exec } from './exec.ts'
 
 const TASK_NAME = 'engined'
