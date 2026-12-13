@@ -65,7 +65,7 @@ jobs:
           "$RUNNER_TEMP/actionlint" .github/workflows/*.yml
       - id: shellcheck
         continue-on-error: true
-        run: shellcheck packaging/deb-rpm/build.sh packaging/deb-rpm/postinstall.sh scripts/install.sh packaging/aur/release.sh engines/whisper/quiet.sh
+        run: shellcheck packaging/linux/build.sh packaging/windows/build.sh scripts/install.sh packaging/aur/release.sh engines/whisper/quiet.sh
 
       - name: gate
         if: steps.lint.outcome != 'success' || steps.typecheck.outcome != 'success' || steps.test.outcome != 'success' || steps.build.outcome != 'success' || steps.actionlint.outcome != 'success' || steps.shellcheck.outcome != 'success'
