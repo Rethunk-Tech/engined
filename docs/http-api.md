@@ -62,7 +62,7 @@ and records no usage. An unclaimed prefix 404s.
 - `logs`: `?follow=true` answers SSE instead: `line` events (`{stream, line}`),
   then `exit`; the child is killed when the caller hangs up.
 - `probes`: an address no route answers for is a 400 and records nothing.
-- `/engined/v1/engines/:id/tokenize` and `/apply-template` proxy to the named
+- `/engined/v1/engines/:id/tokenize` and `/engined/v1/engines/:id/apply-template` proxy to the named
   llama engine. With no chat model resident, the door warms the engine's local
   chat route (`keep_resident` when pinned) and injects that model where the body
   omits one. Any non-llama engine id is a 400 naming it unknown.
@@ -562,6 +562,9 @@ pretokenizer) is a 400 naming why.
 `POST /engined/v1/detokenize` takes `{ "model": "@/engine/model", "tokens": [<id>, ...] }`
 and answers `{ "content": "<text>" }`: the byte-decoded join of the pieces,
 which may differ from the original `content` (leading spaces, special tokens).
+
+Either verb answers 413 past 4 Mi: `content` longer than 4 Mi characters, more than 4 Mi
+ids, or ids whose text would be longer than 4 Mi characters.
 
 The count adds no BOS/EOS (as llama-server's `/tokenize` with `add_special`
 false) and runs no chat-template expansion: only `content`, as literal text. A
