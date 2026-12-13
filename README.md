@@ -15,7 +15,7 @@ One local engine broker for the whole workstation.
 
 engined is a `systemd --user` daemon that owns every inference engine on a box and serves them behind a single OpenAI-shaped door, reachable from the LAN. Consumers send a `model` string; engined picks the engine, starts its container on demand, keeps one model resident per role, and stops it when idle.
 
-Windows 10/11 x64 runs chat engines only (OpenAI-compatible upstreams): see [HUMANS.md](HUMANS.md#windows).
+Windows 10/11 x64 installs per user from the release page and serves chat engines (OpenAI-compatible upstreams); the claude, cursor and opencode agent CLIs run there only behind the experimental `windows_sandbox = "appcontainer"`, untested on real Windows: see [HUMANS.md](HUMANS.md#windows).
 
 ## Requirements
 
