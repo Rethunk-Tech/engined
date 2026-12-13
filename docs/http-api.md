@@ -278,7 +278,9 @@ lives only on this menu.
 `engined --probe` hands its translation and rerank verdicts to the door (`POST /engined/v1/probes`), which keeps the latest per address in memory until it restarts. Both listings then carry them; an address nothing has probed carries no field, and absent is never a pass.
 
 - `GET /engined/v1/engines`: each engine has `probes?: [{address, kind, quality, detail, at}]`. `kind` is `"translation"` or `"rerank"`, `quality` is the verdict, `detail` the probe's line, `at` an ISO-8601 instant. A running engine can fail a probe with `last_error` unset, so a client shows a `quality: false` entry beside `last_error`.
-- `GET /openai/v1/models`: a row has `probe?: {kind, quality, detail, at}`, shaped so `row.probe` passes straight into `refuseTranslate(translate, probe)`. The translation probe has two halves. An English-only transcription route must refuse `/translations`. A `translate = true` route is sent a 2.5-second synthesised Spanish clip ("El gato negro duerme en la mesa de madera") and its English is graded against "the black cat sleeps on the wooden table" by content-word recall (reference words minus a short stopword list, multiset match, no stemming); `quality` is true at recall 0.6 or above, and `detail` carries the score and the reply. That is one clip, so it catches the recorded "gato" to "man" failure and says nothing about other speech. A route no probe has reached has no `probe`, and a translate request against it stays refused.
+- `GET /openai/v1/models`: a row has `probe?: {kind, quality, detail, at}`, shaped so `row.probe` passes straight into `refuseTranslate(translate, probe)`. A route no probe has reached has no `probe`, and a translate request against it stays refused. The translation probe has two halves:
+  - An English-only transcription route must refuse `/translations`.
+  - A `translate = true` route is sent a 2.5-second synthesised Spanish clip ("El gato negro duerme en la mesa de madera"). Its English is graded against "the black cat sleeps on the wooden table" by content-word recall (reference words minus a short stopword list, multiset match, no stemming). `quality` is true at recall 0.6 or above; `detail` carries the score and the reply. One clip catches the recorded "gato" to "man" failure and says nothing about other speech.
 
 `GET /openai/v1/models` reports one row per address inside the surviving
 OpenAI `{"object":"list","data":[...]}` envelope — never a bare id. Each row
@@ -906,23 +908,25 @@ against anything a caller merely claims, since Comfy's output directory is
 shared and a caller-supplied filename must never become a URL on its own say-so.
 
 `POST /upload/image` stores the image under a namespaced filename in the
-container's input directory, or in its temp directory (emptied on every Comfy
-start, and a tmpfs so it never touches the host disk) when the form's `type`
-is `temp`, for a caller that must leave nothing behind. Any other `type`, and
+container's input directory. With form `type=temp` it goes to the temp
+directory instead (emptied on every Comfy start, a tmpfs, never the host
+disk), for a caller that must leave nothing behind. Any other `type`, and
 every `subfolder` and `overwrite`, is pinned.
 
-`POST /history` is the door's own erase verb for a caller that must leave
-nothing behind after a finished run. The body is `{"delete": [promptId, ...],
-"uploads": [name, ...]}` — both arrays optional. Only prompt ids this door
-bound for this caller are forwarded to ComfyUI as `POST /history {"delete":
-[...]}`; the rest are dropped. For each kept id the door deletes every bound
-`type=temp` output from the container's temp directory, then drops the
-binding, so a later `GET /view` for those files is refused. `uploads` names
-are deleted from that same temp directory only when this origin uploaded them
-with `type=temp`; every other name is dropped. The 200 is `{"deleted":
-[promptIds], "uploads": [names]}` naming only what was actually erased. A
-body that is not that shape is 400. File names passed to the container come
-from this door's own records, never from the caller's string.
+`POST /history` is the door's erase verb for a caller that must leave nothing
+behind after a finished run. The body is `{"delete": [promptId, ...],
+"uploads": [name, ...]}`, both arrays optional; any other shape is 400.
+
+- `delete`: only prompt ids this door bound for this caller are forwarded to
+  ComfyUI as `POST /history {"delete": [...]}`; the rest are dropped. For each
+  kept id the door deletes every bound `type=temp` output from the temp
+  directory, then drops the binding, so a later `GET /view` for those files
+  is refused.
+- `uploads`: a name is deleted from the temp directory only when this origin
+  uploaded it with `type=temp`; every other name is dropped.
+- The 200 is `{"deleted": [promptIds], "uploads": [names]}`, naming only what
+  was erased. File names passed to the container come from the door's own
+  records, never from the caller's string.
 
 `POST /cancel` is the door's own verb rather than a forwarded one, and the
 reason comfy's `/interrupt` is never forwarded at all: `/interrupt` stops
@@ -1114,9 +1118,8 @@ than 90 days are deleted on the periodic flush):
 
 `duration_ms_max` is the slowest single attempt, and `queue_ms` sums the local
 llama lease wait (`x-engined-queue-ms`) over the attempts that reported one,
-absent when none did -- so a mean of `duration_ms` is no longer all there is to
-read. Provenance attempts carry `queue_ms` and, for the call that launched a
-downed container, `start_ms`. Neither is folded for a day written before this.
+absent when none did. Provenance attempts carry `queue_ms` and, for the call
+that launched a downed container, `start_ms`.
 
 `route` is `engine` alone for a modelless or agentic route, `engine/model`
 otherwise -- not the `@/...` address `GET /openai/v1/models` uses, since a
