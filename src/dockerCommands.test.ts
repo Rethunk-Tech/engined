@@ -6,9 +6,9 @@
  * image-fix fallback for a `build`-obtain spec with no spec dir at all.
  */
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   checkArtifacts,
   checkImage,
@@ -66,6 +66,27 @@ describe('checkImage: the fix a missing image reports', () => {
       fix: 'redis:alpine: no Dockerfile to build from -- this image must already exist locally, built some other way',
       error: 'redis:alpine: image not present',
     })
+  })
+
+  test('obtain = "build" quotes its paths, so the line survives sh -c from a folder with a space', async () => {
+    const dir = join(mkdtempSync(join(tmpdir(), 'engined-build-space-')), 'sp ace')
+    mkdirSync(dir)
+    try {
+      writeFileSync(join(dir, 'Dockerfile'), 'FROM scratch\n')
+      writeFileSync(join(dir, 'build-contexts'), 'shared=./shared\n')
+      const exec: Exec = () => Promise.resolve(fail('no such image'))
+      const result = await checkImage(exec, { ...SPEC, obtain: 'build' }, dir)
+      const fix = result.ok ? '' : result.fix
+      expect(fix).toContain(`--build-context 'shared=${join(dir, 'shared')}'`)
+      // "Run it" hands the line to sh -c; printf shows how the shell split it.
+      const argv = Bun.spawnSync(['sh', '-c', `printf '%s\\n' ${fix.replace('docker ', '')}`])
+      expect(argv.stdout.toString().split('\n').slice(-3, -1)).toEqual([
+        join(dir, 'Dockerfile'),
+        dir,
+      ])
+    } finally {
+      rmSync(dirname(dir), { recursive: true, force: true })
+    }
   })
 
   test('a docker that does not answer is reported as unreachable, not as a missing image', async () => {
