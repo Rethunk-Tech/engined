@@ -9,11 +9,9 @@ sentence chunking and forced alignment are all defined there.
 from chatterbox.mtl_tts import ChatterboxMultilingualTTS
 from chatterbox_app import DEVICE, TtsRequest, create_app
 
-# Multilingual model, not the English-only ChatterboxTTS — same T3/S3Gen
-# stack (confirmed: chatterbox.mtl_tts.T3 is chatterbox.models.t3.t3.T3, so
-# the shared module's tqdm/s3gen progress instrumentation is unaffected), but
-# .generate() takes a REQUIRED `language_id` with no default — MultilingualTtsRequest
-# below defaults it to "en" so an unspecified language keeps today's output.
+# Multilingual model, not the English-only ChatterboxTTS: same T3/S3Gen stack, so
+# the shared module's progress instrumentation applies, but .generate() takes a
+# REQUIRED `language_id`, which MultilingualTtsRequest defaults to "en".
 model = ChatterboxMultilingualTTS.from_pretrained(device=DEVICE)
 # chatterbox's own LLAMA_CONFIGS sets attn_implementation="sdpa", and the
 # multilingual path is the only one that builds an AlignmentStreamAnalyzer --
@@ -29,20 +27,11 @@ DEFAULT_LANGUAGE = "en"
 # token_repetition=True"), and how many steps that takes is what makes the
 # duration erratic.
 #
-# The pathology is short input only. Six runs each, seconds of audio:
-#
-#             123-char phrase          8-char phrase
-#   rp=2.0    6.00  (5.68-6.32)        2.72  (0.80-9.88)
-#   rp=1.5    5.62  (5.44-6.04)        0.92  (0.76-1.20)
-#   rp=1.2    5.40  (5.16-5.80)        0.72  (0.60-0.92)
-#
-# A long phrase is stable at every setting -- it has enough content to reach a
-# natural stop before repetition sets in. A short one at 2.0 spans 12x.
-#
-# 1.5 rather than T3.inference's own 1.2 because the long phrase is the
-# control: at 1.5 it lands within 6% of what 2.0 produces, where 1.2 shortens
-# it 10%. Both fix the short-phrase tail, so the tie-break is which one leaves
-# the already-approved voice alone.
+# The pathology is short input only: a long phrase has enough content to reach a
+# natural stop before repetition sets in, while a short one at 2.0 varies in
+# duration by an order of magnitude. 1.5 rather than T3.inference's own 1.2
+# because it fixes the short-phrase tail while leaving the long phrase, the
+# control, close to what 2.0 produced for the already-approved voice.
 DEFAULT_REPETITION_PENALTY = 1.5
 
 

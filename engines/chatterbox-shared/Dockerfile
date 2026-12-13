@@ -8,13 +8,12 @@
 # context named in that spec dir's `build-contexts`; app.py comes from the
 # spec dir itself.
 #
-# Verified against the fleet chatterbox image (read-only fleet access, not a
-# summary). The wrapper is a FastAPI app speaking the NDJSON /v1/tts contract
+# The wrapper is a FastAPI app speaking the NDJSON /v1/tts contract
 # src/audio.ts translates; the upstream devnen repo has no compatible HTTP
-# surface of its own. The weights are not in the image: each spec's
-# [[artifact]] fetches them into the engine's models_dir, mounted read-only at
-# /app/hf_cache. No build tools enter it: every locked package is a wheel, and
-# the two tarballs below are pure Python.
+# surface of its own. The weights are not in the image: each spec's [[artifact]]
+# fetches them into the engine's models_dir, mounted read-only at /app/hf_cache.
+# No build tools enter it: every locked package is a wheel, and the two tarballs
+# below are pure Python.
 #
 # The torch-venv stage is the same text in every torch image (kokoro, comfy, the
 # chatterbox pair) and reads only the `torch` build context, so BuildKit's cache
@@ -110,11 +109,10 @@ ENV HF_HUB_OFFLINE=1
 ENV TORCH_HOME=/app/hf_cache/torch
 ENV PKUSEG_HOME=/app/hf_cache/pkuseg
 # MIOpen's default kernel search picks a GemmFwdRest fallback for the vocoder's
-# convolutions and warns that it was handed no workspace. FAST skips that
-# search and cuts RTF sharply; NORMAL, HYBRID and DYNAMIC_HYBRID all
-# behave like the default from the default, so this one mode is the whole
-# win -- and vocoding dominates wall time, making it the single largest lever
-# on either engine. Figures: docs/engines.md.
+# convolutions and warns that it was handed no workspace. FAST skips that search
+# and cuts RTF sharply; the other modes behave like the default. Vocoding
+# dominates wall time, so this is the largest lever on either engine (figures:
+# docs/engines.md).
 ENV MIOPEN_FIND_MODE=FAST
 
 WORKDIR /app

@@ -44,12 +44,9 @@ serves = ["/openai/v1/audio/transcriptions", "/openai/v1/audio/translations"]
 # stays true only as long as that wrapper is the entrypoint.
 streaming = true
 
-# GPU, load-bearing: ./Dockerfile now pins ghcr.io/ggml-org/whisper.cpp's
-# published main-vulkan tag (see its own comment for how that was found and
-# verified), so these are what the Vulkan/RADV backend actually opens at
-# startup -- not the dead grant they were against the CPU-only image this
-# spec ran before. The GPU is several times faster than the CPU backend at
-# every clip length/model pair and the transcripts match, bar a rare
+# GPU, load-bearing: ./Dockerfile pins the published main-vulkan tag, so these
+# are what the Vulkan/RADV backend actually opens at startup. The GPU is several
+# times faster than the CPU backend and the transcripts match, bar a rare
 # one-word drift (figures: docs/engines.md).
 #
 # The divergence is not a backend being wrong. It lands on a proper name that
@@ -170,10 +167,9 @@ read_only = true
 # all shared. Encode is the entire cost, so model size does not buy back its
 # own load.
 #
-# q8_0 rather than a smaller quantisation: a CPU sweep
-# (github.com/ggml-org/whisper.cpp discussions/3752) shows q5_0 running
-# 3-5.5x slower than q4_0 while q8_0 tracks close to q4_0's speed, and
-# upstream notes q8_0's quality is about q5_0's.
+# q8_0 rather than a smaller quantisation: q5_0 runs several times slower than
+# q4_0 on CPU while q8_0 tracks q4_0's speed, and q8_0's quality is about q5_0's
+# (github.com/ggml-org/whisper.cpp discussions/3752).
 [[artifact]]
 path = "/models/ggml-medium.en-q8_0.bin"
 route_file = true

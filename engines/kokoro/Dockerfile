@@ -1,12 +1,8 @@
-# Kokoro-82M TTS, ROCm variant (gfx1151 / Strix Halo), self-built. Ported
-# from the fleet kokoro ROCm image (read from source, not a
-# summary) rather than pulling a vendored ghcr.io/remsky
-# kokoro-fastapi image: that image speaks OpenAI's /v1/audio/speech
-# natively, and engined's audio door already translates the native NDJSON
-# /v1/tts contract this build speaks (src/audio.ts) -- taking the vendor
-# image would need a second, non-translating code path through a door meant
-# to have exactly one. app.py is vendored verbatim from that same directory,
-# the same wrapper docker/chatterbox/app.py implements the contract for.
+# Kokoro-82M TTS, ROCm variant (gfx1151 / Strix Halo), self-built rather than the
+# vendored ghcr.io/remsky kokoro-fastapi image: that image speaks OpenAI's
+# /v1/audio/speech natively, and engined's door already translates the native
+# NDJSON /v1/tts contract this build speaks (src/audio.ts); taking it would
+# need a second, non-translating code path through a door meant to have one.
 #
 # The weights are not in the image: spec.toml's [[artifact]] fetches them into
 # the engine's models_dir, mounted read-only at /app/hf_cache. Native gfx1151
@@ -72,10 +68,9 @@ RUN --mount=type=bind,source=requirements.txt,target=/tmp/requirements.txt \
 # pinned snapshot and the refs/main that resolves to it.
 ENV HF_HOME=/app/hf_cache
 ENV HF_HUB_OFFLINE=1
-# Without this, MIOpen re-searches kernels on every new process -- 5-60s
-# added latency per request on this exact ROCm/gfx1151 stack (Kokoro-FastAPI
-# on Ryzen AI MAX+ 395 / Radeon 8060S, ROCm 7.2.0).
-# https://github.com/remsky/Kokoro-FastAPI/issues/454
+# Without this, MIOpen re-searches kernels on every new process, adding seconds
+# of latency per request on this ROCm/gfx1151 stack
+# (https://github.com/remsky/Kokoro-FastAPI/issues/454).
 ENV MIOPEN_FIND_MODE=2
 
 WORKDIR /app
@@ -88,11 +83,8 @@ ARG PORT=8005
 ENV PORT=${PORT}
 EXPOSE ${PORT}
 
-# --log-level explicit rather than left to uvicorn's default: the vendor
-# kokoro-fastapi image this build replaces hardcoded --log-level debug in
-# its entrypoint.sh and flooded the log with a per-request access line;
-# warning drops that same class of noise here before it becomes the
-# identical problem under a different image.
+# --log-level explicit rather than left to uvicorn's default, which emits a
+# per-request access line.
 #
 # `exec` so uvicorn, not the shell, is PID 1 and takes the stop signal itself.
 # Exec-form CMD would leave $PORT unexpanded.

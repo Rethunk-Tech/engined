@@ -31,28 +31,20 @@ from pydantic import BaseModel
 app = FastAPI()
 logger = logging.getLogger(__name__)
 
-# On gfx1151/ROCm: the vocoder (KModel.decoder) is
-# the entire cost of time-to-first-audio, and that cost is not FLOPs -- it is
-# MIOpen JIT-compiling a fresh kernel the first time it sees a given exact
-# frame count. Repeat calls at an already-seen exact shape run fast;
-# a never-before-seen one costs seconds regardless of how short the text is
-# (figures: docs/engines.md). Since every distinct sentence produces a distinct frame count
-# (duration is predicted per phoneme, not quantized), production traffic
-# hits a cold shape on nearly every request. Bucketing collapses that
-# unbounded shape space to a fixed, enumerable set of frame counts so a
-# one-time warm-up (below) can pre-pay the compile for the whole practical
-# range, and any request's true frame count reuses whichever bucket covers it.
-# What this does NOT cover: the modules ahead of
-# the vocoder -- bert, predictor.text_encoder, predictor.lstm, F0Ntrain -- key
-# their own compiled kernels on the INPUT phoneme count, which this wrapper
-# never touches. A never-before-seen input length costs a flat extra second or so
-# over a repeat of the same one, and it recurs once per container life.
+# On gfx1151/ROCm the vocoder (KModel.decoder) is the whole of time-to-first-audio,
+# and the cost is not FLOPs: MIOpen JIT-compiles a fresh kernel the first time
+# it sees an exact frame count (figures: docs/engines.md). Duration is predicted
+# per phoneme, so nearly every request hits a cold shape. Bucketing collapses
+# that shape space to a fixed set a one-time warm-up (below) pre-pays.
 #
-# Two cheaper fixes were tried and do not work. The MIOpen cache volume below
-# does NOT amortize it: after a restart the same shape costs 1.585s again
-# against 0.527s warm, so the cost is per-process, not per-disk-cache. And a
-# startup sweep cannot cover the space -- roughly 400 distinct phoneme counts
-# at ~1.1s each is ~7 minutes on EVERY start, against a 120s ready timeout.
+# Not covered: the modules ahead of the vocoder (bert, predictor.text_encoder,
+# predictor.lstm, F0Ntrain) key their kernels on the INPUT phoneme count, which
+# this wrapper does not touch, so a new input length costs a little extra once
+# per container life.
+#
+# Two cheaper fixes do not work. The MIOpen cache volume does not amortize it:
+# the cost is per-process, not per-disk-cache. And a startup sweep over every
+# phoneme count takes minutes on every start, past the ready timeout.
 
 _DECODER_BUCKET_FRAMES = 32
 # bert's self-attention and KModel.text_encoder's CNN stack are the two
@@ -61,7 +53,7 @@ _DECODER_BUCKET_FRAMES = 32
 # per-position masking is the standard, exact (not approximate) transformer
 # padding trick -- unlike the decoder's zero-pad-and-trim, no correctness
 # margin is spent here at all. 16 tokens keeps the padding waste small against
-# the ~2-140 phoneme range the warm-up below already spans.
+# the phoneme range the warm-up below already spans.
 _INPUT_ID_BUCKET = 16
 
 

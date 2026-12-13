@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 VOICE_PATH = os.environ.get("PIPER_VOICE_PATH", "/app/voices/en_US-lessac-medium.onnx")
 BAKED_VOICES_DIR = "/app/voices"
 # The voice config's per-phoneme duration jitter (noise_w_scale 0.8) stretches a vowel past what
-# whisper resolves in about 4% of renders ("brown" heard as "brom"); zeroing it keeps the
+# whisper sometimes resolves ("brown" heard as "brom");
 # checkpoint, length scale and generator noise, and a line's timing the same every time.
 SYNTHESIS = SynthesisConfig(noise_w_scale=0.0)
 

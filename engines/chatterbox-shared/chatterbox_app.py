@@ -61,7 +61,7 @@ _model_lock = threading.Lock()
 # Chatterbox exposes no alignment of its own, so the words are placed by forced
 # alignment of the audio against the text that asked for it. The aligner's
 # acoustic model runs on the GPU beside the voice; its alignment op is CPU-only
-# in this torchaudio build, which for a sentence of audio is under 100ms.
+# in this torchaudio build, which is cheap for a sentence of audio.
 _fa_model = MMS_FA.get_model().to(DEVICE)
 _fa_tokenizer = MMS_FA.get_tokenizer()
 _fa_align = MMS_FA.get_aligner()

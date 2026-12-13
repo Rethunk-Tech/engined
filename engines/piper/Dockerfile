@@ -1,13 +1,9 @@
-# Piper TTS, CPU only. Ported from a Discord bot's
-# internal/voicebootstrap, which downloaded a prebuilt piper tarball and
-# cmake-built nothing but shipped its own shared libraries -- the work this
-# engine removes from that repo.
+# Piper TTS, CPU only.
 #
 # The one engine here with no GPU flags at all, and deliberately so. Piper is
-# an ONNX model small enough that onnxruntime's CPU provider answers a
-# sentence in well under a second, and this box has exactly one GPU: a TTS
-# voice that never contends with a resident 25 GB GGUF is worth more than a
-# faster one that does. No /dev/kfd, no /dev/dri, no group_add.
+# an ONNX model small enough for onnxruntime's CPU provider, and this box has
+# one GPU: a TTS voice that never contends with a resident large GGUF is worth
+# more than a faster one that does. No /dev/kfd, no /dev/dri, no group_add.
 #
 # Two-stage for the same reason chatterbox/kokoro/comfy are: build tools
 # never reach the runtime image. There is nothing to compile -- piper-tts
@@ -15,7 +11,7 @@
 # pure wheels, and the espeak-ng phonemizer data ships inside the wheel
 # itself (piper/espeak-ng-data/), so unlike kokoro this image installs no
 # apt espeak-ng at all. What the split actually buys is dropping uv and curl.
-# 3.14, not 3.15: piper-tts needs onnxruntime, which publishes no cp315 wheel yet.
+# 3.14, not 3.15: piper-tts needs onnxruntime, which publishes no cp315 wheel.
 FROM python:3.14.11-slim@sha256:4f5e968fa5626f4e8cd05b669f930d985d25643c98017d71e4a013f42c5debe0 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -43,11 +39,6 @@ RUN pip install --no-cache-dir --require-hashes --no-deps -r /tmp/requirements.t
 # Baked at build time, matching chatterbox's and kokoro's no-runtime-download
 # posture: without this the first real request burns the adapter's timeout on
 # a cold 63 MB download and looks like a hung engine.
-#
-# The exact pair a Discord bot image fetched
-# (internal/voicebootstrap/manifest.go), so the operator hears the same voice
-# after the move rather than a differently-tuned one that "sounds a bit off"
-# with nothing to point at.
 ARG PIPER_VOICE=en_US-lessac-medium
 ARG PIPER_VOICE_REV=c10ece1aade47bb51c153c893d14e5bf8e5b7117
 ARG PIPER_VOICE_BASE=https://huggingface.co/rhasspy/piper-voices/resolve/${PIPER_VOICE_REV}/en/en_US/lessac/medium

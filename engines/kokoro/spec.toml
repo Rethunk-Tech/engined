@@ -35,10 +35,8 @@ obtain = "sh {spec_dir}/../torch/fetch-hf.sh {models_dir}/hub hexgrad/Kokoro-82M
 # with no leading "/" is a docker-managed named volume, not a host bind mount
 # -- docker creates and keeps it with no operator config needed. Without
 # this, the `docker rm -f` + `docker run` engined does on every start (and
-# every idle-stop restart) wipes the container's writable layer, and the
-# ~1-3s-per-shape MIOpen JIT compile the warm-up just paid for is thrown away
-# with it; this volume is what lets that cost amortize across restarts
-# instead of being paid again every time the engine wakes up.
+# every idle-stop restart) wipes the container's writable layer. The volume does
+# not remove the per-process JIT cost (see app.py's bucketing note).
 [[volume]]
 name = "engined-kokoro-miopen-cache"
 path = "/root/.cache/miopen"

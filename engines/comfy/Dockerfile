@@ -1,7 +1,6 @@
-# Verified against the fleet ComfyUI image (read-only fleet access, not a
-# summary). ComfyUI needs only the shared torch venv, its own wheels on top,
-# and the checkout; every package in its lock is a wheel, so no build tools
-# enter the image. Native gfx1151 detection, no HSA_OVERRIDE_GFX_VERSION.
+# ComfyUI needs only the shared torch venv, its own wheels on top, and the
+# checkout; every package in its lock is a wheel, so no build tools enter the
+# image. Native gfx1151 detection, no HSA_OVERRIDE_GFX_VERSION.
 #
 # The torch-venv stage is the same text in every torch image (kokoro, comfy, the
 # chatterbox pair) and reads only the `torch` build context, so BuildKit's cache

@@ -1,12 +1,9 @@
 # llama.cpp server, Vulkan/RADV, gfx1151 (Strix Halo).
 #
-# What this tree owns is the recipe. The source is
-# PrismML-Eng/llama.cpp (a fork of upstream llama.cpp, MIT) at the exact
-# commit LLAMA_COMMIT names below -- the built image labels that commit, so a
-# throughput measurement can be tied back to the source it was taken on.
-#
-# The fork rather than mainline for decode: it decodes faster on the same prompt
-# (figures: docs/tuning.md).
+# The source is PrismML-Eng/llama.cpp (a fork of upstream, MIT) at the exact
+# LLAMA_COMMIT below; the built image labels that commit so a measurement can be
+# tied to its source. The fork rather than mainline for faster decode (figures:
+# docs/tuning.md).
 #
 # Fedora, not rocm/dev-ubuntu like the sibling engines -- this is a Vulkan
 # build (mesa-vulkan-drivers + the loader), not a ROCm/PyTorch one, so it
@@ -16,9 +13,8 @@
 
 # Global, so the final stage can label the same values without repeating them.
 ARG REPO=https://github.com/PrismML-Eng/llama.cpp.git
-# The head of the fork's `prism` branch as of this pin. A branch name here
-# would let two builds of the same tree produce different llama.cpp with
-# nothing recording which one a measurement was taken on.
+# A branch name here would let two builds of the same tree produce different
+# llama.cpp with nothing recording which one.
 ARG LLAMA_COMMIT=84445367fbaf79c00ff64bc93a0689cdb3eee54d
 
 FROM quay.io/fedora/fedora:46@sha256:eb19f2016e235ec1da576f555d1c74e2aa09585beb213d220b214e1834d8e884 AS builder
@@ -43,13 +39,13 @@ RUN git clone "${REPO}" . \
 RUN sed -i 's/^#define MAX_REPETITION_THRESHOLD 2000$/#define MAX_REPETITION_THRESHOLD 100000/' src/llama-grammar.cpp \
     && grep -qx '#define MAX_REPETITION_THRESHOLD 100000' src/llama-grammar.cpp
 
-# EXAMPLES=OFF here breaks the build (LLAMA_BUILD_SERVER depends on it in
-# this fork's CMakeLists) -- confirmed by hitting exactly that failure.
+# EXAMPLES=OFF breaks the build: LLAMA_BUILD_SERVER depends on it in this fork's
+# CMakeLists.
 #
-# Vulkan alone. A ROCm backend built in beside it decodes slower on
-# ornith than Vulkan, and every route here decodes more than it prefills;
-# ROCm's better prefill does not pay for that (figures: docs/tuning.md). Building both also means each route must pin `device`, since a
-# route naming none gets whichever backend ggml ranks first.
+# Vulkan alone. A ROCm backend beside it decodes slower, and every route here
+# decodes more than it prefills (figures: docs/tuning.md). Building both would
+# also force each route to pin `device`, since one naming none gets whichever
+# backend ggml ranks first.
 RUN cmake -S . -B build -G Ninja \
     -DGGML_VULKAN=ON \
     -DCMAKE_BUILD_TYPE=Release \
