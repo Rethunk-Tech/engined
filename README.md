@@ -19,7 +19,7 @@ Windows 10/11 x64 installs per user from the release page and serves chat engine
 
 ## Requirements
 
-- A package (brew, .deb, .rpm, AUR) brings its own runtime. Local models need
+- Homebrew, the AUR package and the release archive bring their own runtime. Local models need
   Docker; the claude, cursor and opencode agent CLIs need bubblewrap and passt.
 - Building from a clone with `scripts/install.sh` also needs git,
   [Bun](https://bun.sh) 1.4 and rsync.
@@ -38,7 +38,7 @@ brew install rethunk-tech/tap/engined
 ```
 
 Then run the commands brew prints to link and start the services, and open the
-address `engined --configsvc-url` prints. Fedora, Debian and Arch packages,
+address `engined --configsvc-url` prints. Other Linux installs,
 configuring, and operating: [HUMANS.md](HUMANS.md).
 
 ## Highlights

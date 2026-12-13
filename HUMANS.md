@@ -38,12 +38,12 @@ brew cannot write to your home, so it prints the commands that link its
 services into `~/.config/systemd/user` and start them; `brew info engined`
 shows them again.
 
-On Fedora or Debian, from the release page (use `arm64`/`aarch64` on ARM):
-
-```sh
-sudo dnf install ./engined-<v>-1.x86_64.rpm
-sudo apt install ./engined_<v>_amd64.deb
-```
+On any distribution, without Homebrew: unpack `engined-linux-amd64.tar.gz` (or `-arm64`)
+from the release page into a folder of its own with no spaces in its path, then run
+`<folder>/engined install`. It writes the archive's units to `~/.config/systemd/user`
+pointing at that folder, enables and starts them. To update, unpack a newer archive over
+the same folder and run `engined install` again. `engined uninstall` removes the units it
+wrote and keeps the folder and your config; it refuses units it did not write.
 
 On Arch, from the AUR:
 
@@ -52,7 +52,7 @@ paru -S engined       # built from the release tag
 paru -S engined-git   # built from main
 ```
 
-The package installs to `/usr/lib/engined` and ships the units in
+The AUR package installs to `/usr/lib/engined` and ships the units in
 `/usr/lib/systemd/user`; enable them per user, as the install message says:
 
 ```sh
@@ -66,13 +66,6 @@ them running with `sudo loginctl enable-linger $USER`.
 A Cursor client pointed at the door reaches it only through TLS. To serve one, also run
 `systemctl --user enable --now engined-tls.service` (it needs Docker); a clone's
 install enables it on its own.
-
-Without a package or Homebrew, unpack `engined-linux-amd64.tar.gz` (or `-arm64`) from the release page into a
-folder of its own with no spaces in its path, then run `<folder>/engined install`. It writes the archive's units to
-`~/.config/systemd/user` pointing at that folder, enables them and starts them. To update, unpack a newer archive
-over the same folder and run `engined install` again. `engined uninstall` disables and removes the units it wrote
-and leaves the folder and your config. It refuses a unit it did not write, and a machine where a package already
-installs engined.
 
 From a clone:
 
@@ -149,7 +142,7 @@ hand:
 
 ```sh
 mkdir -p ~/.config/engined
-cp /usr/share/engined/config.example.toml ~/.config/engined/config.toml  # from a clone: config.example.toml
+cp /usr/share/engined/config.example.toml ~/.config/engined/config.toml  # AUR; elsewhere: the repo's config.example.toml
 $EDITOR ~/.config/engined/config.toml
 systemctl --user restart engined.service
 ```
