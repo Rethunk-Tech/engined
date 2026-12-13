@@ -1,24 +1,9 @@
-/**
- * GPT-2-style byte-level BPE, run against a `BpeVocab`'s tables. This is the
- * same split-then-merge algorithm every byte-level BPE tokenizer runs
- * (llama.cpp's own `llm_tokenizer_bpe_session::tokenize` included); the
- * pretokenizer regex per `tokenizer.ggml.pre` value is copied verbatim from
- * llama.cpp's `src/unicode.cpp` (the "original regex from tokenizer.json"
- * comment above each `unicode_regex_split_custom_*` function there), which
- * llama.cpp's own custom splitters exist only to run faster than a general
- * regex engine -- the pattern itself is the ground truth both are computing.
- */
+/** GPT-2-style byte-level BPE over a `BpeVocab`: the same split-then-merge as llama.cpp's `llm_tokenizer_bpe_session::tokenize`, with each `tokenizer.ggml.pre` regex copied verbatim from llama.cpp's `src/unicode.cpp` (its custom splitters are only faster; the pattern is the ground truth). */
 
 import type { BpeVocab } from './bpeVocab.ts'
 import { UnsupportedVocabError } from './bpeVocab.ts'
 
-/**
- * Pretokenizer regexes by `tokenizer.ggml.pre`. Every entry here is one
- * self-contained alternation (llama.cpp calls `unicode_regex_split` with a
- * list of exactly one regex_expr for each of these), so a single global
- * match pass reproduces the split. Regex literals, not pattern strings, so
- * each is compiled once at module load rather than re-parsed per call.
- */
+/** Pretokenizer regexes by `tokenizer.ggml.pre`, each one self-contained alternation so a single global match reproduces the split. Literals, so each compiles once at module load. */
 const PRETOKENIZER_PATTERNS: Readonly<Record<string, RegExp>> = {
   // QWEN2 / STABLELM2 / HUNYUAN / SOLAR_OPEN share this pattern in llama.cpp.
   qwen2:
@@ -231,11 +216,7 @@ function tryAddBigram(session: BpeSession, left: number, right: number): void {
   heapPush(session.heap, { left, right, rank, size: l.text.length + r.text.length })
 }
 
-/**
- * One BPE-mergeable symbol chain. Lowest merge rank wins; ties go to the
- * leftmost pair. Adjacent pairs live on a min-heap with stale-entry checks so
- * each merge is O(log n), not a rescan of every pair.
- */
+/** One BPE-mergeable symbol chain: lowest merge rank wins, ties to the leftmost pair. Pairs live on a min-heap with stale-entry checks, so each merge is O(log n). */
 function bpeMerge(word: string, mergeRank: ReadonlyMap<string, number>): string[] {
   const chars = Array.from(word)
   if (chars.length <= 1) {
@@ -294,12 +275,7 @@ function bpeMerge(word: string, mergeRank: ReadonlyMap<string, number>): string[
   return out
 }
 
-/**
- * `symbol` first, then (mirroring llama.cpp's own fallback) each of its
- * escaped bytes individually -- every one of those 256 characters is a base
- * vocab entry in a real byte-level BPE vocab, so this only actually falls
- * through on a vocab this door's caller mis-declared.
- */
+/** `symbol` first, then (as llama.cpp falls back) each escaped byte; all 256 are base vocab entries in a real byte-level vocab, so this falls through only on a mis-declared one. */
 function tokenIdsFor(vocab: BpeVocab, symbol: string): number[] {
   const whole = vocab.tokenToId.get(symbol)
   if (whole !== undefined) {

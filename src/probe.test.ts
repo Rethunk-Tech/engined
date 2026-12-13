@@ -191,10 +191,8 @@ test('an unavailable vision address fails rather than passing unproved', async (
   expect(report.lines[0]?.detail).toContain('not checked')
 })
 
-// A door
-// built before `role` answers with every vision route present and no role on
-// any of them, and reading only "is any row vision?" reports a pass it never
-// earned. The failure names the install command because that is the fix.
+// A door built before `role` answers with every vision route and no role on any, and reading
+// only "is any row vision?" would report a pass it never earned. The failure names the install command, the fix.
 test('a vision address with no declared kind fails rather than being guessed at', async () => {
   const rows = [{ id: '@/llama/see', role: 'vision', state: 'installed' }]
   const report = await runProbes('http://door', fakeDoor(rows, 'red then blue'))
@@ -202,10 +200,8 @@ test('a vision address with no declared kind fails rather than being guessed at'
   expect(report.lines[0]?.detail).toContain('install.sh')
 })
 
-// Staleness is read off the door's own contract now, not guessed from
-// whether any row carries a `role` -- see the contract test at the end. A
-// current door whose routes simply have no roles has nothing to prove, and
-// that is a pass.
+// Staleness is read off the door's own contract (see the contract test at the end), not guessed
+// from `role`: a current door whose routes have no roles has nothing to prove, and that is a pass.
 test('a current door whose rows carry no role has nothing to prove, and says so', async () => {
   const rows = [
     { id: '@/llama/ornith', state: 'installed' },

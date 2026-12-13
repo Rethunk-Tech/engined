@@ -1,9 +1,4 @@
-/**
- * The potluck half of a remote upstream: the donor's monthly ceiling, and the
- * liveness report potluck cannot produce itself. potluck holds the age
- * recipient and no identity, so a revoked key or a still-working one is
- * visible only in the calls this door already makes.
- */
+/** The potluck half of a remote upstream: the donor's monthly ceiling and the liveness report potluck cannot produce itself (it holds the age recipient and no identity, so a revoked key shows only in the calls this door makes). */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -67,10 +62,7 @@ function learnedStatus(attempt: Attempt): 'live' | 'dead' | undefined {
   return DEAD_STATUSES.has(Number(code)) ? 'dead' : undefined
 }
 
-/**
- * USD this process has seen fingerprinted upstreams report, per UTC month.
- * A restart reloads the file; a call that reported no cost adds nothing.
- */
+/** USD this process has seen fingerprinted upstreams report, per UTC month; a restart reloads the file, and a call reporting no cost adds nothing. */
 const SPEND_FLUSH_INTERVAL_MS = 10_000
 
 export class DonorLedger {
@@ -79,12 +71,7 @@ export class DonorLedger {
   /** Upstreams potluck answered 410 for: the donor withdrew them, so this process stops using them. */
   private readonly withdrawn = new Set<string>()
   private readonly reported = new Map<string, { status: 'live' | 'dead'; at: number }>()
-  /**
-   * Set when the spend file exists but does not parse. Nothing then proves
-   * this month's total, so a capped upstream is refused rather than run
-   * uncapped, and `save` leaves the file alone instead of replacing the only
-   * copy of the month's spend with a total from zero.
-   */
+  /** Set when the spend file exists but does not parse: nothing proves this month's total, so a capped upstream is refused rather than run uncapped, and `save` leaves the file rather than replace the only copy with a total from zero. */
   private corrupt: boolean
   private dirty: boolean
   private timer: ReturnType<typeof setInterval> | undefined
@@ -148,11 +135,7 @@ export class DonorLedger {
     this.flush()
   }
 
-  /**
-   * Fold this call's reported costs into the ceiling, then post what the
-   * call showed about each fingerprinted upstream. The cost fold happens
-   * before the first await so the next request on this door already sees it.
-   */
+  /** Folds this call's reported costs into the ceiling, then posts what it showed about each fingerprinted upstream. The fold precedes the first await so the next request already sees it. */
   async observe(ctx: DoorContext, record: CallRecord): Promise<void> {
     const attempts = [...record.attempts, ...(record.vision_bridge ?? [])]
     for (const attempt of attempts) {

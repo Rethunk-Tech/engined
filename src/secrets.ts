@@ -1,9 +1,7 @@
 /**
- * Resolves a `SecretRef` against the desktop keyring at request time. Never
- * cached across requests: a `--user` unit boots before the login keyring is
- * unlocked by PAM, so a cached failure would need a reload to clear once the
- * operator signs in. Always `secret-tool lookup`, never `search` — `search`
- * printed a live key to stdout during this design.
+ * Resolves a `SecretRef` against the desktop keyring at request time, never cached: a
+ * `--user` unit boots before PAM unlocks the login keyring, so a cached failure would need a
+ * reload. Always `secret-tool lookup`, never `search`, which printed a live key to stdout.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -22,12 +20,7 @@ const secretExec: Exec = process.platform === 'win32' ? windowsSecretExec : binE
 
 type KeyringRef = Pick<SecretRef, 'service' | 'username'>
 
-/**
- * Every item engined reads, writes or clears carries `service engined`, and a
- * config's `service` becomes the `name` attribute under it. A lookup or clear
- * matches only items holding all the given attributes, so no config can point
- * engined at another program's login item.
- */
+/** Every item engined touches carries `service engined`, with a config's `service` as the `name` attribute, so no config can point engined at another program's login item. */
 export const ENGINED_KEYRING_SERVICE = 'engined'
 
 function attributes(ref: KeyringRef): string[] {
@@ -43,24 +36,14 @@ function storeFix(ref: KeyringRef): string {
   return `secret-tool store --label='${label(ref)}' ${attributes(ref).join(' ')}`
 }
 
-/**
- * Secrets stored before the prefix sit at `service <service> username
- * <username>`, where nothing tells engined's own item from another program's.
- * Only the refs the config named the first time a prefixed build ran may be
- * read there, until the copy lands; a ref first named later never is.
- */
+/** Secrets stored before the prefix sit at `service <service> username <username>`, indistinguishable from another program's. Only refs named the first time a prefixed build ran may be read there until the copy lands. */
 function legacySecretsFile(): string {
   return join(stateDir(), 'keyring-legacy.json')
 }
 
 const refKey = (ref: KeyringRef): string => JSON.stringify([ref.service, ref.username])
 
-/**
- * The refs a prefixed build found on disk, or `undefined` when the file is
- * there but does not parse. Treating that as an empty list would read as
- * "nothing left to move", skip a migration that has not run, and leave the
- * old item where no later read will look for it again.
- */
+/** The refs a prefixed build found on disk, or `undefined` when the file does not parse: an empty list would skip a migration that has not run and strand the old item. */
 function pendingLegacy(file: string): string[] | undefined {
   let text: string
   try {
@@ -118,11 +101,7 @@ export function forgetSecret(ref: KeyringRef): void {
   secretCache.delete(refKey(ref))
 }
 
-/**
- * `resolveSecret` for the request path: only a found secret is remembered, so
- * a locked or missing keyring is looked up again on the next call and a
- * keyring unlocked after boot recovers without a reload.
- */
+/** `resolveSecret` for the request path: only a found secret is remembered, so a locked keyring is retried and one unlocked after boot recovers without a reload. */
 export async function resolveSecretCached(
   ref: KeyringRef,
   exec: Exec = secretExec,
@@ -173,13 +152,9 @@ async function lookup(ref: KeyringRef, exec: Exec, attrs: string[]): Promise<Sec
     return { ok: true, value }
   }
   /**
-   * `secret-tool` prints nothing on either stream for a clean "no such item".
-   * Any real service or unlock-prompt failure lands a message on stderr, so
-   * a non-empty stderr is the locked/unavailable signal and an empty one is
-   * a genuinely missing entry. Recorded from `secret-tool lookup` against a
-   * nonexistent entry (exit 1, empty stdout, empty stderr) versus against an
-   * unreachable Secret Service (exit 1, empty stdout, `secret-tool: Could not
-   * connect: …` on stderr).
+   * `secret-tool` prints nothing on either stream for a clean "no such item"; a real service or
+   * unlock failure puts a message on stderr, so non-empty stderr means locked/unavailable and
+   * empty means missing (recorded from `lookup` against a missing entry versus an unreachable Secret Service).
    */
   if (result.stderr.trim().length > 0) {
     return { ok: false, reason: 'locked', fix: LOCKED_FIX }
@@ -203,11 +178,7 @@ export async function storeSecret(
   return { ok: true }
 }
 
-/**
- * Drops the prefixed item and never the old one, which another program may
- * share. Already-absent is success: `secret-tool clear` exits 1 with empty
- * stderr when there is nothing to delete.
- */
+/** Drops the prefixed item and never the old one, which another program may share. Already-absent is success: `secret-tool clear` exits 1 with empty stderr when nothing exists. */
 export async function clearSecret(
   ref: KeyringRef,
   exec: Exec = secretExec,

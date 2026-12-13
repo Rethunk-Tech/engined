@@ -1,9 +1,4 @@
-/**
- * One name per HTTP status code this door ever returns, and the one shape
- * every JSON error body takes. A status meaning is decided once here; a
- * caller that reaches for a bare number instead of one of these constants
- * is the bug this file exists to prevent.
- */
+/** One name per HTTP status this door returns and the one shape of every JSON error body; a bare status number elsewhere is the bug this file prevents. */
 
 import { holdBody } from './bodyHold.ts'
 import { EngineBusyError } from './errors/engineBusy.ts'
@@ -36,13 +31,7 @@ export const HTTP_SERVER_ERROR_MAX = 600
 /** How much of an engine's error body is worth repeating: enough to name the failure, not the whole reply. */
 export const ENGINE_ERROR_CHARS = 300
 
-/**
- * The header every response here sets, and the media types this door speaks:
- * JSON for the OpenAI shapes, SSE for a streamed hop or the engine-event
- * feed, and the two whisper/TTS body types. Named here rather than beside
- * each writer so the reader and the writer of a body cannot spell it
- * differently.
- */
+/** The response header and media types this door speaks (JSON, SSE, whisper/TTS bodies), named once so reader and writer of a body cannot spell them differently. */
 export const CONTENT_TYPE = 'content-type'
 export const JSON_CONTENT_TYPE = 'application/json'
 export const SSE_CONTENT_TYPE = 'text/event-stream'
@@ -53,23 +42,16 @@ export const NDJSON_CONTENT_TYPE = 'application/x-ndjson'
 /** An upload the door forwards as-is, with no form around it -- the recording a streamed transcription decodes. */
 export const OCTET_STREAM_CONTENT_TYPE = 'application/octet-stream'
 /**
- * Streamed speech. The rate and encoding ride in the type because there is no
- * container to carry them: signed 16-bit little-endian mono, at whatever the
- * engine that answered synthesizes. The rate is a parameter and not a constant
- * because the engines disagree -- piper's voice is 22.05 kHz where kokoro is
- * 24 kHz, and a caller told the wrong one plays the audio at the wrong pitch
- * with nothing to signal it.
+ * Streamed speech. Rate and encoding ride in the type because there is no
+ * container to carry them: signed 16-bit LE mono. The rate is a parameter
+ * because engines disagree (piper 22.05 kHz, kokoro 24 kHz) and a wrong one
+ * plays at the wrong pitch with no signal.
  */
 export function pcmContentType(rate: number): string {
   return `audio/L16; rate=${rate}; channels=1`
 }
 
-/**
- * OpenAI's error object, used on every JSON error this door returns — both
- * `/openai/v1/*` and `/engined/v1/*`. `type` is derived from the status so a
- * caller never has to pick it; `param` and `code` stay null because this door
- * does not name a request field or a machine-readable code.
- */
+/** OpenAI's error object for every JSON error here (`/openai/v1/*` and `/engined/v1/*`). `type` derives from status; `param` and `code` stay null. */
 type OpenAiErrorType =
   | 'invalid_request_error'
   | 'authentication_error'
@@ -128,12 +110,9 @@ export function jsonError(status: number, message: string): Response {
 }
 
 /**
- * The one status a registry-driven start/dispatch failure gets, everywhere a
- * door catches one: a model switch that would kill a request in flight is a
- * 409, a held engine is a 503 the caller is meant to retry, and anything
- * else got no more specific reason out of the engine's own supply chain, so
- * it answers as the door's own upstream failure -- 502. One function so a
- * fourth call site cannot invent a fourth ordering of the same three checks.
+ * The one status for a registry-driven start/dispatch failure: 409 for a model
+ * switch that would kill an in-flight request, 503 (retry) for a held engine,
+ * else 502. One function so no call site invents another ordering.
  */
 export function engineErrorStatus(err: unknown): number {
   if (err instanceof EngineBusyError) {
@@ -200,10 +179,8 @@ export function errorMessageOf(body: unknown): string | undefined {
 }
 
 /**
- * The Content-Length the caller declared, when it is a finite number past
- * `max`. An absent or unparseable header is not a refusal — the body is still
- * read and counted. Every oversized upload is 413; the wording of that 413
- * is the caller's, because the verbs do not share one noun for the bytes.
+ * The declared Content-Length when a finite number past `max`. An absent or
+ * unparseable header is not a refusal (the body is still counted). The 413 wording is the caller's.
  */
 export function declaredOverLimit(req: Request, max: number): number | undefined {
   const declared = Number(req.headers.get('content-length') ?? Number.NaN)
@@ -214,15 +191,10 @@ export function declaredOverLimit(req: Request, max: number): number | undefined
 export type HttpClient = (url: string, init?: RequestInit) => Promise<Response>
 
 /**
- * Releases a response whose body this door will not read.
- *
- * Dropping an unread body does not tell the far side to stop: a dropped
- * body never reaches its source's cancellation, while an explicit `cancel()`
- * does. An engine answering an error still holds its producer open until
- * something collects it, so the door releases it on the way out.
- *
- * Suppressed rather than surfaced: a cancel that rejects must not replace the
- * engine's own error with a cleanup one.
+ * Releases a response whose body this door will not read. An unread body never
+ * reaches its source's cancellation, so the engine would hold its producer open;
+ * an explicit `cancel()` does. A rejecting cancel is suppressed so it cannot
+ * replace the engine's own error.
  */
 export async function discardBody(res: Response): Promise<void> {
   await res.body?.cancel().catch(() => undefined)
@@ -290,12 +262,7 @@ export function sseDataPayloads(frame: string): string[] {
   return payloads
 }
 
-/**
- * Yield each complete SSE frame from `body`, then a trimmed leftover with no
- * trailing boundary. The reader is cancelled on the way out, including when
- * the caller returns from a `for await` before the stream ends. A caller that
- * must also watch the source's `closed` hands in the reader it already holds.
- */
+/** Yields each complete SSE frame, then a trimmed leftover. The reader is cancelled on exit, including an early return from `for await`; a caller watching `closed` passes its own reader. */
 export async function* sseFrames(
   body:
     | ReadableStream<Uint8Array>
@@ -337,11 +304,7 @@ export async function* sseFrames(
   }
 }
 
-/**
- * An uploaded image is held in memory whole before it is forwarded, so an
- * oversized one is refused rather than read. Generous for anything a
- * diffusion model will accept as a starting point.
- */
+/** An uploaded image is held whole in memory, so an oversized one is refused rather than read. */
 export const MAX_IMAGE_UPLOAD_BYTES = 33_554_432
 
 /** One wording for the image ceiling, so the declared length and what actually arrived cannot drift apart. */
@@ -362,10 +325,9 @@ const BODY_STALL_MS = 30_000
 const RETRY_AFTER_SECONDS = '5'
 
 /**
- * Request-body bytes being buffered across every concurrent read. One audio
- * upload's cap (256 MiB) is all the unit's MemoryMax leaves room for, so a
- * second body that would push the total past it is refused with 503 instead of
- * reaching the OOM killer. `limit` is a field so a test can use a small one.
+ * Request-body bytes buffered across every concurrent read. One audio upload's cap
+ * (256 MiB) is all the unit's MemoryMax leaves room for, so a body pushing the total
+ * past it gets 503, not the OOM killer. `limit` is a field so a test can use a small one.
  */
 export const bodyBudget = { limit: 268_435_456, inFlight: 0 }
 
@@ -388,12 +350,9 @@ async function readOrStall(
 }
 
 /**
- * A request body within `max` bytes, or the 413/400 to return instead;
- * `tooLarge` words the 413 from the byte count that tripped it. The cap counts
- * bytes as they arrive, so a chunked body with no Content-Length is cancelled
- * at the cap rather than buffered whole first. A client that hangs up
- * mid-upload makes the read throw, and that is the caller's malformed request,
- * not this door's failure.
+ * A body within `max` bytes, or the 413/400 to return. The cap counts bytes as they
+ * arrive, so a chunked body with no Content-Length is cancelled at the cap. A client
+ * hanging up mid-upload throws on read: the caller's malformed request, not this door's failure.
  */
 async function readBudgeted(
   req: Request,
@@ -469,11 +428,7 @@ export async function readCappedBytes(
 /** What `Request.formData()` resolves to; Bun types it apart from the global `FormData` an outgoing form is built with. */
 export type RequestForm = Awaited<ReturnType<Request['formData']>>
 
-/**
- * A multipart form within `max` bytes, or the 413/400 to return instead;
- * `undefined` for a body that arrived whole but is not a form, whose 400 each
- * verb words for the part it expects.
- */
+/** A multipart form within `max` bytes, or the 413/400; `undefined` for a whole body that is not a form (each verb words that 400). */
 export async function readCappedForm(
   req: Request,
   max: number,
@@ -498,11 +453,8 @@ export async function readCappedText(req: Request): Promise<string | Response> {
 }
 
 /**
- * Every JSON body this door reads, or the 400 to return instead. A table is
- * the only accepted shape: `null`, an array and a bare scalar all parse as
- * valid JSON and none of them has the fields a handler goes on to read, so
- * they are rejected here rather than at the first property access. A
- * `Response` back means exactly that; the caller returns it unchanged.
+ * A JSON body that is a table, or the 400: `null`, arrays and scalars parse as valid
+ * JSON but lack the fields a handler reads. A returned `Response` is returned unchanged by the caller.
  */
 export async function readJsonBody(req: Request): Promise<Record<string, unknown> | Response> {
   const read = await readBudgeted(req, MAX_JSON_BODY_BYTES, () =>
@@ -516,12 +468,7 @@ export async function readJsonBody(req: Request): Promise<Record<string, unknown
   return parseRecord(raw) ?? jsonError(STATUS_BAD_REQUEST, 'invalid JSON body')
 }
 
-/**
- * `readJsonBody`, plus the "model is required" check every model-taking verb
- * (`/engined/v1/start`, `/engined/v1/tokenize`, `/engined/v1/detokenize`) repeats. Returns the parsed
- * body alongside the model so a caller with other fields to read (tokenize's
- * `content`) still has it.
- */
+/** `readJsonBody` plus the "model is required" check every model-taking verb repeats; returns the body too for verbs with other fields. */
 export async function readModelBody(
   req: Request,
 ): Promise<{ body: Record<string, unknown>; model: string } | Response> {

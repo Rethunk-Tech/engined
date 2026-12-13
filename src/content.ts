@@ -1,8 +1,4 @@
-/**
- * The OpenAI-shaped content routes: chat, embeddings, rerank, and the
- * llama-only extras, plus the engine-event stream a caller watches a warm-up
- * on. Each resolves an address to a chain of hops and hands them to `runChain`.
- */
+/** The OpenAI-shaped content routes (chat, embeddings, rerank, llama extras) plus the engine-event stream; each resolves an address to a chain of hops for `runChain`. */
 
 import { handleAudioSpeech } from './audioDoor.ts'
 import { handleAudioTranscription } from './audioDoorTranscribe.ts'
@@ -160,11 +156,7 @@ async function handleModelRouted(
 /** Tokenize and apply-template are chat tools; asking the router for any other role would inject the wrong model. */
 const EXTRAS_ROLE = 'chat'
 
-/**
- * The GGUF extras inject when the body names none. A `keep_resident` chat
- * route is the operator's intended occupant; otherwise declaration order
- * among local chat routes on this engine.
- */
+/** The GGUF extras inject when the body names none: a `keep_resident` chat route is the intended occupant, else declaration order among local chat routes on this engine. */
 function extrasChatRoute(config: Config, engineId: string): ResolvedRoute | undefined {
   const locals = localRoutesOf(config.routes, engineId).filter(
     (r) => r.disabled !== true && r.role === EXTRAS_ROLE && r.model !== undefined,
@@ -277,13 +269,9 @@ export async function handleContent(
 }
 
 /**
- * The state stream. engined idle-stops engines on its own, so without this a
- * consumer only discovers an engine went away when a call against it fails --
- * and the alternative to being told is polling `GET /engined/v1/engines` forever.
- *
- * A snapshot goes out before the live frames, because a client that connects
- * between two transitions would otherwise sit blind until the next one and
- * have to poll once anyway to find out where it stands.
+ * The state stream: engined idle-stops engines on its own, so without it a consumer learns an
+ * engine went away only when a call fails. A snapshot goes first, since a client connecting
+ * between transitions would otherwise be blind until the next one.
  */
 export function handleEngineEvents(ctx: DoorContext, signal: AbortSignal): Response {
   const encoder = new TextEncoder()
@@ -336,10 +324,8 @@ export function handleEngineEvents(ctx: DoorContext, signal: AbortSignal): Respo
           send('snapshot', listed)
         })
         .catch((err: unknown) => {
-          // A snapshot that cannot be built is not a reason to deny the client
-          // the live frames it actually subscribed for, but it must not look
-          // like a healthy stream either: without this frame the client sits
-          // with no snapshot and no hint that one was ever meant to arrive.
+          // A snapshot that cannot be built must not deny the live frames, but must not look healthy
+          // either: without this frame the client would never know a snapshot was meant to arrive.
           send('error', { message: errMessage(err) })
         })
     },

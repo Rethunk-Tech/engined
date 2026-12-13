@@ -1,9 +1,4 @@
-/**
- * Fixtures shared by every suite under `src/*.test.ts`: scratch-dir helpers,
- * object builders, and the exec-fake constants a container-spec test needs.
- * Kept to constants and small builders only -- never a mock, never a
- * fixture framework standing in for the real dependency under test.
- */
+/** Fixtures shared by every `src/*.test.ts` suite: scratch-dir helpers, object builders and exec-fake constants. Constants and small builders only, never a mock or fixture framework. */
 import { afterAll } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -24,10 +19,7 @@ export const BUNX = '/home/x/.bun/bin/bunx'
 /** The repo's real `engines/` dir, usable as an `enginesRoot` for a shipped-spec test. */
 export const ENGINES_ROOT = join(import.meta.dir, '..', 'engines')
 
-/**
- * One mkdtemp root for every fixture a suite creates under it, removed once
- * in `afterAll` instead of each fixture leaking its own top-level temp dir.
- */
+/** One mkdtemp root for every fixture a suite creates, removed once in `afterAll`. */
 export function makeTestRoot(prefix: string): string {
   const root = mkdtempSync(join(homedir(), prefix))
   afterAll(() => {
@@ -46,12 +38,7 @@ export function engine(overrides: Partial<EngineEntry> = {}): EngineEntry {
   }
 }
 
-/**
- * One `[[upstream]]`, resolved: where a route's bytes actually come from.
- * Egress is expressible only here (and on `route()`'s own `upstream` id,
- * which resolves against this) -- `loadConfig()` never produces an engine
- * carrying its own egress, so no fixture may either.
- */
+/** One resolved `[[upstream]]`. Egress is expressible only here: `loadConfig()` never produces an engine carrying its own egress, so no fixture may either. */
 export function upstream(overrides: Partial<Upstream> = {}): Upstream {
   return { id: 'local', egress: 'none', ...overrides }
 }
@@ -109,10 +96,7 @@ export function collectLines(): { lines: string[]; write: (line: string) => void
   return { lines, write: (line: string) => lines.push(line) }
 }
 
-/**
- * The registry's proof gate persists to the real state directory, so a test
- * that proves an engine must clean up after itself the same way.
- */
+/** The registry's proof gate persists to the real state directory, so a test that proves an engine must clean up after itself. */
 export function clearVerifiedVersion(id: string): void {
   rmSync(agenticVerifiedDir(id), { recursive: true, force: true })
 }
@@ -132,11 +116,9 @@ export function portResult(hostPort: number | string): ExecResult {
 }
 
 /**
- * `docker inspect -f '{{.State.Running}}'`: the liveness read every reconcile
- * makes before believing its own record. A fake that let `run` succeed is
- * modelling a container that is up, and must say so — an unanswered inspect
- * reads as empty stdout, which is indistinguishable from "gone". Tests about
- * a container dying underneath engined pass `false`.
+ * `docker inspect -f '{{.State.Running}}'`: the liveness read every reconcile makes. A fake
+ * letting `run` succeed models a live container and must say so (an unanswered inspect
+ * reads as empty stdout, i.e. "gone"); tests of a container dying pass `false`.
  */
 export function containerRunning(alive = true): ExecResult {
   return { stdout: `${alive}\n`, stderr: '', exitCode: 0 }
@@ -150,13 +132,7 @@ interface BuildExecOptions {
   port?: number
   /** `docker port` answers `portSeed + 1`, then `+ 2`, ... regardless of container: for a test that only needs each lookup to differ, never the value itself. */
   portSeed?: number
-  /**
-   * Every `docker run` argv, detached start (`run -d`) and one-shot artifact
-   * check (`run --rm --entrypoint sh`) alike. Logging only the detached ones
-   * would let an unexpected container start slip past a length assertion; a
-   * caller that needs to tell the two apart reads `-d` off the argv. The port
-   * proxy every start pairs with its engine is left out: one start, one entry.
-   */
+  /** Every `docker run` argv, detached start and one-shot artifact check alike, so an unexpected start cannot slip past a length assertion; read `-d` to tell them apart. The port proxy is left out: one start, one entry. */
   runLog?: string[][]
   stopLog?: string[][]
   /** Every `docker exec` argv. A test that asserts a file was (or was not) removed from a container reads this rather than reaching docker. */
@@ -263,15 +239,10 @@ export function soleProvenanceRecord(lines: string[]): CallRecord {
 }
 
 /**
- * llama-server's control surface as router mode actually implements it:
- * `/models/load` accepts, `GET /v1/models` then reports that id as "loaded"
- * (the signal `loadAndWait` polls for -- an already-resident model's 400
- * "already running" fires before the child can serve, so it is not trusted),
- * and `/models/unload` acks.
- *
- * Returns undefined for every other path, which is the caller's own upstream
- * to answer. Each call gets its own closure, so two fakes never share
- * residency state.
+ * llama-server's control surface as router mode implements it: `/models/load` accepts,
+ * `GET /v1/models` then reports the id "loaded" (what `loadAndWait` polls; an
+ * "already running" 400 fires before the child can serve, so it is not trusted), and
+ * `/models/unload` acks. Undefined for other paths. Each call gets its own residency state.
  */
 export function llamaControlPlane(): (url: string, init?: RequestInit) => Response | undefined {
   let lastLoadedModel: string | undefined
@@ -297,12 +268,7 @@ export function llamaControlPlane(): (url: string, init?: RequestInit) => Respon
   }
 }
 
-/**
- * Wraps a fallback `HttpClient` with a fresh `llamaControlPlane()`, so every
- * fake that mixes real chat/completions traffic with load/unload/models
- * calls answers the control-plane URLs the same way without repeating the
- * dispatch shape at each call site.
- */
+/** Wraps a fallback `HttpClient` with a fresh `llamaControlPlane()` so fakes mixing chat traffic with load/unload/models calls answer control-plane URLs alike. */
 export function withLlamaControl(fallback: HttpClient): HttpClient {
   const control = llamaControlPlane()
   return (url, init) => {
@@ -314,12 +280,7 @@ export function withLlamaControl(fallback: HttpClient): HttpClient {
   }
 }
 
-/**
- * A minimal, on-disk GGUF file carrying only the metadata key/value section
- * -- no tensors -- for `ggufMetadata.ts`'s reader to run against without a
- * real (multi-gigabyte) model file. String and string-array values are the
- * only two shapes `bpeVocab.ts` reads, so they are the only two this writes.
- */
+/** A minimal on-disk GGUF with only the metadata section (no tensors), for `ggufMetadata.ts`. Only string and string-array values, the two shapes `bpeVocab.ts` reads. */
 export function writeGgufFixture(
   path: string,
   kv: Record<string, string | string[] | number>,
@@ -373,13 +334,7 @@ export function writeGgufFixture(
   writeFileSync(path, Buffer.concat(chunks))
 }
 
-/**
- * A real `Bun.serve` on an ephemeral port, for a suite that needs an upstream
- * to actually be reached rather than substituted. `base` always carries its
- * scheme and `port` is the number, so no caller has to take one apart to get
- * the other; `requestLog` records each pathname, which is what proves an
- * engine was -- or was never -- reached.
- */
+/** A real HTTP server on an ephemeral port, for a suite that needs an upstream actually reached. `requestLog` records each pathname, proving an engine was or was never reached. */
 export function startFakeUpstream(fetchImpl: (req: Request) => Response | Promise<Response>): {
   base: string
   port: number
@@ -412,11 +367,7 @@ export function isEngineRun(argv: readonly string[]): boolean {
   return argv[0] === 'run' && !argv.includes(PROXY_IMAGE)
 }
 
-/**
- * A scratch models_dir holding an empty file at every `[[artifact]]` host path
- * the shipped `id` spec declares, so a suite driving that engine against a fake
- * passes the artifact check without fetching gigabytes of real weights.
- */
+/** A scratch models_dir with an empty file at every `[[artifact]]` host path the shipped `id` spec declares, so a suite passes the artifact check without real weights. */
 export function stockedModelsDir(root: string, id: string): string {
   const dir = mkdtempSync(join(root, `models-${id}-`))
   const { spec } = loadSpec(engine({ id, models_dir: dir }), {

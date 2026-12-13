@@ -1,10 +1,7 @@
 /**
- * The presets INI and the container spec one llama.cpp engine runs under.
- *
- * `--models-preset` is the only channel proven to reach a child's argv — a
- * `POST /models/load` with an `args` array left argv unchanged in the probe
- * that established this design. Every per-model flag therefore goes through
- * the INI, never through the load call's body.
+ * The presets INI and the container spec one llama.cpp engine runs under. `--models-preset`
+ * is the only channel proven to reach a child's argv (a `POST /models/load` `args` array
+ * left argv unchanged), so every per-model flag goes through the INI.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -31,23 +28,13 @@ export function readIfExists(path: string): string | undefined {
 }
 
 /**
- * The slot count llama.cpp's `parallel = -1` auto resolves to: four on the pinned
- * build (`docs/tuning.md`), sharing one unified
- * KV pool rather than four windows. The door needs a number to admit against
- * when a role leaves the key at auto; this is the child's real one. Proven
- * against the live child by `test/local/llama.test.ts`, which reads this
- * same number back from llama-server's own `GET /props?model=<id>` for a
- * route left at auto rather than trusting the measurement above to still
- * hold. Exported so that test can compare against it rather than a second
- * copy of the constant.
+ * The slot count `parallel = -1` auto resolves to: four on the pinned build (`docs/tuning.md`),
+ * sharing one unified KV pool. The door needs a number to admit against; `test/local/llama.test.ts`
+ * checks it against llama-server's own `GET /props?model=<id>`, hence the export.
  */
 export const AUTO_PARALLEL = 4
 
-/**
- * Precedence in one place: a route key beats the engine key naming it. The
- * preset INI and the door's own capacity ceiling must read the same merged
- * table, or the door admits a concurrency the child never agreed to.
- */
+/** A route key beats the engine key naming it. The preset INI and the door's capacity ceiling must read the same merged table, or the door admits concurrency the child never agreed to. */
 export function mergedArgs(
   engine: EngineEntry,
   route: { args: Record<string, unknown> } | undefined,
@@ -93,13 +80,7 @@ function modelsRelative(model: string, filename: string): string {
   return rel
 }
 
-/**
- * One `[model]` section per route on this engine. A route's section starts
- * from the engine's process-flag defaults and layers the route's own on top
- * — a route key beats the engine key naming it — then passes the merged
- * table through as INI keys verbatim. A headless GGUF's `[route.args]` simply
- * omits `spec-*`, so MTP never applies process-wide by construction.
- */
+/** One `[model]` section per route: the engine's process-flag defaults with the route's keys on top, passed through verbatim. A headless GGUF's `[route.args]` omits `spec-*`, so MTP never applies process-wide. */
 export function renderPresetIni(engine: EngineEntry, routes: readonly ResolvedRoute[]): string {
   return routes
     .filter(
@@ -118,16 +99,11 @@ export function renderPresetIni(engine: EngineEntry, routes: readonly ResolvedRo
 }
 
 /**
- * Composes `loadSpec` (structural: `--models-preset`/`--models-max`/
- * `--no-models-autoload`, never edited here) with the two bind mounts.
- *
- * `engine.args` deliberately does NOT go on the command line. A CLI flag
- * overrides the preset for every model llama-server loads, so passing the
- * engine's defaults here would flatten each `[model.args]` back to the
- * engine value -- which is exactly how a model's own `ctx-size` came to be
- * silently ignored. `renderPresetIni` already layers the engine's defaults
- * under each model's section, so the child gets them either way, and only
- * this path lets a model override one.
+ * Composes `loadSpec` (structural flags, never edited here) with the two bind mounts.
+ * `engine.args` is deliberately NOT on the command line: a CLI flag overrides the preset
+ * for every model, flattening each `[model.args]` to the engine value (a model's own
+ * `ctx-size` was silently ignored). `renderPresetIni` already layers engine defaults under
+ * each section.
  */
 export function buildLlamaSpec(
   engine: EngineEntry,
@@ -152,13 +128,7 @@ export function buildLlamaSpec(
   return spec
 }
 
-/**
- * The bind-mounted INI llama-server reads once at startup, re-rendered on
- * every start so a config edit to `[[route]]`/`[engine.args]` reaches the
- * container the next time it actually starts, per the reload rule. Filtered
- * on `(engine, upstream === "local")`: a route proxied to a peer's llama
- * has nothing resident on this box to render a section for.
- */
+/** The bind-mounted INI llama-server reads once at startup, re-rendered on every start so config edits land at the next real start. Filtered on `(engine, upstream === "local")`: a peer-proxied route has nothing resident here. */
 export function writeLocalPreset(
   path: string,
   engine: EngineEntry,

@@ -1,8 +1,4 @@
-/**
- * What this process believes about each managed container: its state, port,
- * leases, idle countdown and hold. Every state write goes through
- * `transition`, so a change is announced however it was reached.
- */
+/** What this process believes about each managed container: state, port, leases, idle countdown and hold. Every state write goes through `transition` so a change is always announced. */
 
 import type { Result } from './dockerCommands.ts'
 import type { EngineState } from './types.ts'
@@ -14,32 +10,17 @@ export interface RuntimeStatus {
   last_error?: string
   /** Requests holding this engine open right now. Absent unless it is running. */
   active_leases?: number
-  /**
-   * ISO-8601 instant a hold lapses. Present only while `heldMsFor` is still
-   * positive, so a listing of an engine that is not held carries no field.
-   */
+  /** ISO-8601 instant a hold lapses; present only while `heldMsFor` is positive. */
   held_until?: string
   /** The container's deterministic name, for a caller that talks to docker about it directly. */
   container_name?: string
   /** Changes whenever a stop wipes the engine's leases, so a holder can tell its lease did not survive. */
   lease_epoch?: number
-  /**
-   * ISO-8601 instant the idle-stop timer will fire. Present only while that
-   * timer is armed on a running engine with no leases.
-   */
+  /** ISO-8601 instant the idle-stop timer fires; present only while armed on a running engine with no leases. */
   idle_until?: string
-  /**
-   * Set only by `start()`: whether this call is the one that ran `doStart`,
-   * as opposed to finding the container already running or joining another
-   * caller's in-flight start. Absent from every other return of this type
-   * (`reconcile`, `stop`, `getStatus`) -- there is nothing for them to answer.
-   */
+  /** Set only by `start()`: whether this call ran `doStart`, as opposed to finding the container running or joining another caller's start. */
   launched?: boolean
-  /**
-   * Set only on the one return whose call adopted a container an unclean exit
-   * left running. The caller alone knows which config the spec it passed came
-   * from, and that config is what the adopted container is proven to run.
-   */
+  /** Set only on the return whose call adopted a container an unclean exit left running; the caller alone knows which config its spec came from. */
   adopted?: boolean
 }
 
@@ -62,26 +43,13 @@ export interface Runtime {
   activeLeases: number
   /** Bumped whenever a stop wipes `activeLeases`, so a holder can tell its lease was wiped with the container it was taken on. */
   leaseEpoch: number
-  /**
-   * Epoch ms at which the armed idle-stop timer fires. Cleared with the
-   * timer, so a status read never reports an instant that is no longer armed.
-   */
+  /** Epoch ms the armed idle-stop timer fires; cleared with the timer so a status read never reports a stale instant. */
   idleUntil?: number
-  /**
-   * Whether this process has already asked docker about a container holding
-   * this name that it did not start. Only an unclean exit can leave one, so
-   * the question has exactly one true answer per process -- once engined has
-   * started or stopped this container itself, the map is the truth and the
-   * docker round trip on every poll would buy nothing.
-   */
+  /** Whether this process already asked docker about a same-named container it did not start. Only an unclean exit leaves one, so after engined starts or stops it itself the map is truth and polling docker buys nothing. */
   adoptChecked: boolean
   /** The adoption in flight, which every reconcile awaits: deciding mid-adoption would start over, and remove, the container being adopted. */
   adoption: Promise<boolean> | null
-  /**
-   * Epoch ms until which something outside this process wants this engine
-   * down. The local test tier takes one before it loads llama or comfy itself,
-   * because two copies of either is what this box has no room for.
-   */
+  /** Epoch ms until which something outside this process wants this engine down; the local test tier takes one before loading llama or comfy, as the box has no room for two copies. */
   heldUntil?: number
 }
 
@@ -104,11 +72,7 @@ export class RuntimeTable {
     this.onStateChange = listener
   }
 
-  /**
-   * The only place `state` is assigned. A write of the same value is not a
-   * change, and every assignment routes through here so a state reached by a
-   * path added later is announced without that path remembering to say so.
-   */
+  /** The only place `state` is assigned, so a state reached by a later-added path is announced without it remembering to say so. A write of the same value is not a change. */
   transition(rt: Runtime, state: EngineState): void {
     if (rt.state === state) {
       return
@@ -188,14 +152,7 @@ export class RuntimeTable {
     rt.idleUntil = undefined
   }
 
-  /**
-   * Everything that stops being true the moment the container is no longer
-   * serving: the countdown, the state, the port and the leases. Shared by
-   * every path that learns the container is gone, so one of them can never
-   * again drop a lease the others reset -- a survivor pins the engine's GPU
-   * for the life of the process, because `refreshIdle` refuses to arm while
-   * a lease is held and nothing else re-arms it.
-   */
+  /** Everything that stops being true once the container no longer serves (countdown, state, port, leases). Shared by every path that learns it is gone: a surviving lease would pin the GPU, since `refreshIdle` will not arm while one is held. */
   markStopped(rt: Runtime): void {
     this.cancelIdle(rt)
     this.transition(rt, 'installed')
@@ -204,23 +161,13 @@ export class RuntimeTable {
     rt.leaseEpoch += 1
   }
 
-  /**
-   * Refuses to keep an engine down forever. A holder that dies mid-run would
-   * otherwise wedge the engine for the life of the process, and the caller
-   * that most wants a hold is a test run, which is exactly the caller most
-   * likely to die. Re-holding extends, so a long run refreshes rather than
-   * asking for an open-ended one up front.
-   */
+  /** Refuses to keep an engine down forever: a holder that dies mid-run (a test run, most likely) would wedge it. Re-holding extends. */
   heldMsFor(id: string): number {
     const until = this.runtimes.get(id)?.heldUntil
     return until === undefined ? 0 : Math.max(0, until - Date.now())
   }
 
-  /**
-   * `runtime`, not a `get`: an engine that has never started has no entry
-   * yet, and holding one down before its first start is exactly the case a
-   * second process asking for the pool is in.
-   */
+  /** `runtime`, not a `get`: an engine that never started has no entry yet, and holding one down before its first start is exactly a second process's case. */
   holdFor(id: string, ttlMs: number): void {
     this.runtime(id).heldUntil = Date.now() + ttlMs
   }

@@ -13,36 +13,20 @@ import {
 } from './http.ts'
 
 /**
- * `POST /cancel {prompt_id}` -- the door's own verb for stopping a prompt it
- * bound, and the whole reason `/interrupt` is never forwarded on its own.
- * comfy can only interrupt "whatever is running", carrying no id to scope
- * it; the door supplies the scoping the container lacks by reading the queue
- * itself -- never handing that ledger out -- and interrupting only once it
- * has confirmed the running prompt is the caller's own. A prompt the queue
- * read found still pending is dropped from the queue instead, which needs no
- * interrupt as long as it really was still pending, and one that has already
- * finished is reported as such rather than interrupting whatever inherited
- * the GPU after it. Either way the answer reports what the container did:
- * a refusal comes back as comfy's own status, never as a cancel this door
- * did not perform.
+ * `POST /cancel {prompt_id}`: the door's verb for stopping a prompt it bound, and why
+ * `/interrupt` is never forwarded alone: comfy can only interrupt "whatever is running".
+ * The door reads the queue itself and interrupts only once the running prompt is the
+ * caller's. A still-pending prompt is dropped from the queue instead; a finished one is
+ * reported as such rather than interrupting whatever inherited the GPU. The answer reports
+ * what the container did, with a refusal as comfy's own status.
  *
- * Two windows sit in this sequence, and each is closed by a different means.
- *
- * An unscoped `/interrupt` could otherwise stop whichever job inherited the
- * GPU from a prompt that finished between the queue read and the interrupt.
- * `POST /prompt` holds submissions until the container has drained, so
- * nothing is ever queued behind the running prompt to inherit anything: the
- * interrupt either stops the caller's own prompt or arrives late and stops
- * nothing at all.
- *
- * comfy answers 200 to a delete that removed nothing, so a pending prompt
- * that starts rendering between the queue read and the queue delete would be
- * reported "pending" while it holds the GPU. The delete is confirmed against
- * a second queue read instead, and a prompt that slipped into `queue_running`
- * is interrupted and reported as what it became.
- *
- * The gate is held across the whole sequence, so a submission cannot enter
- * the container between this read and the act on it.
+ * Two windows, closed differently. A job inheriting the GPU between the queue read and the
+ * interrupt cannot exist: `POST /prompt` holds submissions until the container drains, so the
+ * interrupt stops the caller's prompt or arrives late and stops nothing. Comfy answers 200 to a
+ * delete that removed nothing, so a pending prompt that starts rendering between read and delete
+ * would be reported "pending" while on the GPU; the delete is confirmed against a second queue
+ * read and a prompt that slipped into `queue_running` is interrupted and reported as that.
+ * The gate is held across the whole sequence.
  */
 export async function proxyComfyCancel(
   { ctx, engineId, origin, base, httpClient }: ComfyProxy,
@@ -128,11 +112,9 @@ export async function proxyComfyQueueDelete(
   if (!ids.every((id) => liveBinding(ctx, comfyKey(engineId, origin, id)) !== undefined)) {
     return jsonError(STATUS_NOT_FOUND, 'one or more prompt ids are not known to this door')
   }
-  // Under the same submission gate as `/prompt` and `/cancel`: a delete that
-  // clears `queue_running` while the container is still busy would otherwise
-  // let the next drain check submit a second prompt beside the running one.
-  // The confirming read is what proves the delete left no prompt behind;
-  // comfy answers 200 to a delete that removed nothing.
+  // Same submission gate as `/prompt` and `/cancel`: a delete clearing `queue_running` while the
+  // container is busy would let the next drain check submit a second prompt beside the running one.
+  // The confirming read proves the delete left no prompt behind (comfy answers 200 to a no-op delete).
   return withComfySlot(ctx, engineId, async () => {
     const res = await httpClient(`${base}/queue`, {
       method: 'POST',

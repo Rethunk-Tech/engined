@@ -1,8 +1,4 @@
-/**
- * Progress frames Comfy already pushes down its websocket, reshaped as the
- * image verb's SSE events. The final render is a separate event; a preview
- * past a small JPEG is metadata only.
- */
+/** Progress frames Comfy pushes down its websocket, reshaped as the image verb's SSE events; the final render is a separate event and a preview past a small JPEG is metadata only. */
 
 import { HTTP_SCHEME_RE } from './comfyProxy.ts'
 import { CONTENT_TYPE, SSE_CONTENT_TYPE } from './http.ts'
@@ -15,10 +11,7 @@ const JPEG_PREVIEW = 1
 const PNG_PREVIEW = 2
 const U32_BYTES = 4
 const PREVIEW_INLINE_KIB = 32
-/**
- * A latent preview is a small JPEG already in hand. Past this the event keeps
- * the length and format only: the final `image` event already carries the render.
- */
+/** A latent preview is a small JPEG already in hand; past this the event keeps length and format only, as the final `image` event carries the render. */
 const PREVIEW_INLINE_MAX_BYTES = PREVIEW_INLINE_KIB * KIBIBYTE
 
 type ImageEvent = 'progress' | 'preview' | 'image' | 'error'
@@ -141,11 +134,7 @@ function closedSocket(): () => void {
   }
 }
 
-/**
- * Comfy's own progress socket for this render. Frames are whatever the
- * container already pushes down `/ws`; a socket that never opens leaves the
- * wait on `/history` alone.
- */
+/** Comfy's progress socket for this render; a socket that never opens leaves the wait on `/history` alone. */
 export function watchComfyProgress(
   base: string,
   clientId: string,

@@ -1,16 +1,4 @@
-/**
- * The agent CLIs engined can launch, and everything that differs between
- * them: which package `bunx` delivers, the argv that puts one in
- * non-interactive JSON mode, how its stdout reports success, which login it
- * carries into the sandbox, and whatever floor it honours in argv.
- *
- * `agentic-cli` was written around `claude` alone, and the shape it assumed --
- * one print flag, one JSON envelope, a floor made of argv -- is not general.
- * `opencode`'s equivalent of `claude -p` is `opencode run`, but it prints a
- * stream of NDJSON events rather than an envelope, and it has no floor flag to
- * be given. Every one of those differences lives here so that nothing else has
- * to know which agent it is talking to.
- */
+/** The agent CLIs engined can launch and everything that differs between them (package, argv, stdout shape, login, argv floor), so nothing else needs to know which agent it talks to. */
 
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -55,22 +43,11 @@ export function usageOrUndefined(usage: Usage): Usage | undefined {
 }
 
 /**
- * The accounting a claude-shaped `result` envelope carries. Both CLIs that
- * come through `envelopeOutcome` are read here, because they spell the same
- * two figures differently and neither spelling is a guess:
- *
- * - claude, captured from `-p --output-format json` against 2.1.266:
- *   `usage.output_tokens` (Anthropic's snake_case) and `total_cost_usd`.
- * - cursor, captured verbatim in `src/agents.test.ts`:
- *   `usage.inputTokens` / `usage.outputTokens`, and no cost at all.
- *
- * claude's `prompt_tokens` is deliberately absent while cursor's is not, and
- * the difference is real rather than an oversight. claude splits the input
- * side across `input_tokens`, `cache_creation_input_tokens` and
- * `cache_read_input_tokens` -- and those three bill at different rates, so their sum is not a
- * prompt size anyone should charge against. `total_cost_usd` is the figure
- * that question does have an answer to, and claude states it outright.
- * cursor's `inputTokens` is one unambiguous number, so it maps straight.
+ * The accounting a claude-shaped `result` envelope carries, read for claude and
+ * cursor (captured from real runs; cursor's is in `agents.test.ts`):
+ * claude `usage.output_tokens` + `total_cost_usd`; cursor `usage.inputTokens`/`outputTokens`, no cost.
+ * claude's `prompt_tokens` is deliberately absent: its input splits across three
+ * differently-billed token counts, so their sum is no prompt size to charge against.
  */
 function envelopeUsage(envelope: Record<string, unknown>): Usage | undefined {
   const usage = recordAt(envelope, 'usage')
@@ -97,26 +74,17 @@ interface LaunchOptions {
 
 interface AgentCliCommon {
   id: string
-  /**
-   * Login files copied from the operator's home into each launch's
-   * throwaway one (`sandbox.ts`'s `copyLogins`); the real files are never
-   * mounted. Absent for an agent whose login engined renders itself.
-   */
+  /** Login files copied from the operator's home into each launch's throwaway one (`copyLogins`); never mounted. Absent where engined renders the login itself. */
   logins?: readonly AgentLogin[]
   /** Where `bunx` keeps this agent's packages, when not its `sandboxHome`. */
   installCache?: () => string
   /**
-   * The wire shape this agent's own process speaks -- what a redirected
-   * upstream must also speak, since the door forwards it unchanged rather
-   * than translating. Checked against `[[upstream]].wire` at registry
-   * construction (`engines.ts`'s `checkAgenticWire`), never at config parse:
-   * the agent id, and so this value, is not known until the spec loads.
+   * The wire shape this agent's process speaks, which a redirected upstream must
+   * also speak (the door forwards unchanged). Checked at registry construction
+   * (`checkAgenticWire`), not config parse: the agent id is unknown until the spec loads.
    */
   wire: Wire
-  /**
-   * Argv between the pinned package and the operator's `[engine.args]`: the
-   * print flag, the JSON format, and any floor the agent honours in argv.
-   */
+  /** Argv between the pinned package and the operator's `[engine.args]`: print flag, JSON format, any argv floor. */
   launch: (mcpConfigPath: string, options?: LaunchOptions) => string[]
   /** The only place this agent's success is decided. */
   parse: (stdout: string) => AgenticOutcome
@@ -125,12 +93,9 @@ interface AgentCliCommon {
   /** Whether a streamed stdout event is something `parse` reads at exit; every other line is dropped as it arrives. */
   retains: (event: Record<string, unknown>) => boolean
   /**
-   * Renders whatever this agent needs in order to be pointed at a model, and
-   * returns the environment naming it plus a `cleanup` for whatever it wrote
-   * — called once this launch's spawn has returned, win or lose, so a
-   * per-launch file never outlives the process it was rendered for. Absent
-   * for an agent that takes its upstream some other way -- claude's is a
-   * base URL and a key in the env, already handled as a remote redirect.
+   * Renders what this agent needs to be pointed at a model: returns the env
+   * naming it plus a `cleanup`, called once the spawn returns, win or lose.
+   * Absent where the upstream is taken another way (claude: base URL and key in env).
    */
   configure?: (upstream: AgentTarget) => {
     env: Record<string, string>
@@ -141,14 +106,10 @@ interface AgentCliCommon {
 }
 
 /**
- * An agent either names an npm package -- `bunx <pkg>@<agentVersion>` fetches
- * and pins the binary in one step -- or resolves an already-installed binary
- * itself, never both. `resolveBinary`, present only for an agent with no npm
- * distribution at all, returns the absolute path to invoke instead, resolved
- * fresh on every call so a self-update between launches is picked up rather
- * than cached stale. Throws, naming what it looked for and where, rather than
- * ever falling back to a bare command name a spawned child's own (possibly
- * narrower) PATH might fail to find.
+ * An agent names an npm package (`bunx <pkg>@<agentVersion>` pins the binary) or
+ * resolves an installed binary itself, never both. `resolveBinary` resolves fresh
+ * per call so a self-update is picked up, and throws rather than fall back to a
+ * bare command name a child's narrower PATH might miss.
  */
 export type AgentCli = AgentCliCommon &
   ({ pkg: string; resolveBinary?: undefined } | { pkg?: undefined; resolveBinary: () => string })
@@ -161,10 +122,8 @@ export interface AgentTarget {
 }
 
 /**
- * Failure lives in the envelope, never in the exit code. Verified: `claude -p
- * --output-format json` exited 0 with `"subtype": "success"` and a non-empty
- * result while simultaneously carrying `is_error: true`, `terminal_reason:
- * "api_error"` and a body reading "Not logged in".
+ * Failure lives in the envelope, never the exit code: `claude -p --output-format json`
+ * exited 0 with `"subtype": "success"` while carrying `is_error: true` ("Not logged in").
  */
 export function parseClaudeEnvelope(stdout: string): AgenticOutcome {
   // `--output-format json` prints the envelope alone; `stream-json` prints
@@ -176,11 +135,7 @@ export function parseClaudeEnvelope(stdout: string): AgenticOutcome {
   return envelopeOutcome(envelope)
 }
 
-/**
- * The answer text of a claude-shaped envelope. With `--json-schema` the
- * validated object is the `structured_output` field and is returned as its
- * JSON text; otherwise, and whenever that field is absent, it is `result`.
- */
+/** The answer text of a claude-shaped envelope: `structured_output` as JSON text under `--json-schema`, else `result`. */
 function envelopeResult(envelope: Record<string, unknown>): string | undefined {
   const structured = envelope.structured_output
   if (structured !== undefined && structured !== null) {
@@ -291,23 +246,11 @@ function answerTextOf(event: Record<string, unknown>): string {
 }
 
 /**
- * `opencode run --format json` prints one JSON object per line, not an
- * envelope: `step_start`, then a `text` event per chunk of answer, then
- * `step_finish`. A failure arrives as its own `{"type":"error"}` line carrying
- * an `APIError`.
- *
- * opencode does exit 1 on that failure where claude exits 0, but the exit code
- * is still not consulted -- an agent that reports failure in two places can
- * always report it in only one of them, and the stream is the one that also
- * carries the reason.
- *
- * opencode states its own accounting on the `step_finish` event's part,
- * captured from `opencode run --format json` (see `src/agents.test.ts`):
- * `tokens: {total, input, output, reasoning, cache: {...}}` and `cost`.
- *
- * Unlike claude's, the input side here is one number and `total` is already
- * `input + output`, so all three map straight
- * across with no arithmetic of engined's own.
+ * `opencode run --format json` prints one JSON object per line (`step_start`,
+ * `text` chunks, `step_finish`); a failure is its own `{"type":"error"}` line.
+ * The exit code is not consulted: the stream also carries the reason.
+ * Accounting is on the `step_finish` part (`tokens: {total, input, output, ...}`,
+ * `cost`; see `agents.test.ts`), already single numbers so no arithmetic here.
  */
 function opencodeUsage(event: Record<string, unknown>): Usage | undefined {
   const part = recordAt(event, 'part')
@@ -360,12 +303,9 @@ export function parseOpencodeEvents(stdout: string): AgenticOutcome {
 }
 
 /**
- * `stream-json` is one JSON object per line, and unlike opencode's stream it
- * ends with a single terminal `{"type":"result",...}` line carrying
- * `is_error`/`subtype`/`result` -- a claude-shaped envelope embedded as the
- * last of many progress lines (`thinking`, `tool_call`, `assistant`) rather
- * than the sole output. Every line before it is progress and carries no
- * verdict, so only the last `result` line found is read.
+ * `stream-json` is one JSON object per line ending in a single terminal
+ * `{"type":"result",...}` envelope; earlier lines are progress with no verdict,
+ * so only the last `result` line is read.
  */
 export function parseCursorEvents(stdout: string): AgenticOutcome {
   const outcome = lastResultLine(stdout)
@@ -378,24 +318,15 @@ export function parseCursorEvents(stdout: string): AgenticOutcome {
 const OPENCODE_TEMP_PREFIX = 'agentic-opencode-'
 
 /**
- * opencode is configured by file, not by flags, so engined writes the file.
- * It names an openai-compatible provider at the given base -- normally
- * engined's own door, which is what lets an opencode turn reach a local model
- * and still be accounted for like every other call through it.
+ * opencode is configured by file, so engined writes it, naming an
+ * openai-compatible provider at the given base (normally engined's own door, so
+ * the call is accounted like any other).
  *
- * The `permission` and `tools` blocks are defence in depth and NOTHING MORE.
- * A project `opencode.json` in the workdir or any ancestor of it
- * overrides every one of them, because opencode's rules are last-wins. The
- * floor is `sandbox.ts`; this only closes the ordinary case where no such
- * file exists, and must never be described as what makes opencode safe.
+ * `permission` and `tools` are defence in depth ONLY: a project `opencode.json`
+ * in the workdir or any ancestor overrides them (last wins). The floor is `sandbox.ts`.
  *
- * One `mkdtemp` directory per call, never a fixed filename: `upstream` carries
- * a launch-scoped door URL and model that differ on every call, and two
- * opencode launches in flight at once would otherwise share one file --
- * last write wins, so the loser's spawn reads a door URL or model that was
- * never its own. `cleanup` removes the directory once this launch's spawn
- * has returned, so a long-running daemon does not accumulate one directory
- * per call forever.
+ * One `mkdtemp` dir per call, never a fixed name: concurrent launches carry different
+ * door URLs/models and would clobber one file. `cleanup` removes it after the spawn.
  */
 function renderOpencodeConfig(upstream: AgentTarget): {
   env: Record<string, string>
@@ -436,11 +367,9 @@ function renderOpencodeConfig(upstream: AgentTarget): {
 const PROCESS_STARTED_MS = performance.timeOrigin
 
 /**
- * Per-call opencode config dirs live under `stateDir` as `agentic-opencode-*`.
- * `cleanup` removes the one it created; a process death mid-call does not.
- * Door startup sweeps leftover directories with this prefix, and only this
- * prefix, as direct children of the given root, and only when the directory's
- * mtime is older than this process's start.
+ * Per-call opencode config dirs live under `stateDir` as `agentic-opencode-*`. A
+ * process death mid-call leaves one; door startup sweeps direct children with this
+ * prefix whose mtime predates this process's start.
  */
 export function sweepOrphanOpencodeDirs(root: string = stateDir()): void {
   let names: string[]
@@ -529,11 +458,9 @@ const AGENTS: Record<string, AgentCli> = {
       },
     ],
     resolveBinary: resolveCursorBinary,
-    // OpenRouter's own dedicated `/api/v1/cursor` endpoint describes itself
-    // as normalizing cursor's own request shape "into the standard OpenAI
-    // Chat Completions format" before it reaches a model -- the closest
-    // available classification of the two this repo has. Nominal only: no
-    // `configure` is declared below, so no route can actually reach it yet.
+    // Nominal classification only: OpenRouter's `/api/v1/cursor` normalizes cursor's
+    // request "into the standard OpenAI Chat Completions format". No `configure`
+    // is declared, so no route can reach it yet.
     wire: AGENT_WIRES.cursor,
     // cursor has no config-path flag of its own -- `mcpConfigPath` is part
     // of every agent's `launch` signature but unused here.
@@ -541,12 +468,9 @@ const AGENTS: Record<string, AgentCli> = {
     parse: parseCursorEvents,
     delta: cursorDelta,
     retains: isResultEvent,
-    // No `configure`: `CURSOR_API_KEY` is checked against Cursor's own key
-    // format client-side before any network attempt, so a third-party key is
-    // rejected without a connection. No key this box holds passes
-    // that check, so redirecting cursor's own inference through engined's
-    // door here would turn every launch into a guaranteed failure, ambient
-    // ones included -- worse than leaving it on its own login.
+    // No `configure`: `CURSOR_API_KEY` is format-checked client-side before any
+    // network attempt, and no key on this box passes, so redirecting cursor
+    // through the door would fail every launch, ambient ones included.
   },
 }
 

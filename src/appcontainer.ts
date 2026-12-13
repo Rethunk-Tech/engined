@@ -1,10 +1,4 @@
-/**
- * Windows agent sandbox: the agent CLI runs in an AppContainer (a low-box token
- * whose SID is on no ACL but the ones engined adds) inside a kill-on-close Job
- * object. Off unless `windows_sandbox = "appcontainer"`; the Linux floor is
- * `sandbox.ts`'s bwrap table. Driven through `bun:ffi` because it is a handful
- * of calls; the ACL edits shell out to `icacls`, which ships with Windows.
- */
+/** Windows agent sandbox: the agent CLI runs in an AppContainer (a low-box token whose SID is on no ACL but the ones engined adds) inside a kill-on-close Job object. Off unless `windows_sandbox = "appcontainer"`; the Linux floor is bwrap (`sandbox.ts`). Uses `bun:ffi` (a handful of calls) and `icacls` for ACL edits. */
 
 import { win32 } from 'node:path'
 import process from 'node:process'
@@ -25,12 +19,7 @@ export interface AppContainerPlan {
   grants: AclGrant[]
 }
 
-/**
- * What the container SID is given, mirroring the bwrap table: the workdir, the
- * launch home and (for a bunx agent) the install cache are writable; the
- * executable's directory and the launch's rendered files are read-only; nothing
- * else carries the SID, so everything else is denied.
- */
+/** What the container SID is given, mirroring the bwrap table: workdir, launch home and (bunx agent) install cache writable; the executable's directory and rendered files read-only; nothing else carries the SID, so everything else is denied. */
 export function appContainerPlan(input: {
   workdir: string
   home: string
@@ -58,11 +47,7 @@ export function appContainerPlan(input: {
   return { capabilities: ['internetClient'], grants: [...grants.values()] }
 }
 
-/**
- * Concurrent launches of one agent each hold a distinct slot, so one launch's ACL cleanup never strips another's.
- * The names are fixed because a loopback exemption belongs to a container SID, which
- * DeriveAppContainerSidFromAppContainerName derives from the name alone: exempting every slot once at install covers every later launch.
- */
+/** Concurrent launches of one agent hold distinct slots so one launch's ACL cleanup never strips another's. Names are fixed because a loopback exemption belongs to the container SID, derived from the name alone: exempting every slot once at install covers every later launch. */
 export const APPCONTAINER_SLOTS = 8
 
 export function appContainerName(agentId: string, slot: number): string {

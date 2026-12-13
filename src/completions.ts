@@ -1,15 +1,8 @@
 /**
- * `POST /openai/v1/completions`: the legacy OpenAI completions shape, mapped
- * onto llama-server's own `/infill` -- fill-in-the-middle, `input_prefix`/
- * `input_suffix` rather than a single prompt. Only a local llama route that
- * opted in with `fim` (`routeServes.ts`'s `routeServes`) can answer it; every other
- * dispatch is refused with the door's normal 4xx before this file is reached.
- *
- * Reuses `LlamaRouter.proxy` exactly as chat does -- the same lease, warm-up
- * and abort plumbing, just a different path and a different body shape on
- * both sides of the wire. No chain support: nothing has asked for FIM
- * fallback across models, and chaining would mean guessing at a second
- * engine's own native completion shape with nothing here to test it against.
+ * `POST /openai/v1/completions`: the legacy shape mapped onto llama-server's `/infill`
+ * (`input_prefix`/`input_suffix`). Only a local llama route opted in with `fim` answers it
+ * (`routeServes`). Reuses `LlamaRouter.proxy` as chat does. No chain support: nothing has
+ * asked for FIM fallback and a second engine's native completion shape is untestable here.
  */
 
 import { type HopExec, runChain } from './chain.ts'
@@ -48,13 +41,7 @@ function isExtraFile(value: unknown): value is ExtraFile {
   return isRecord(value) && typeof value.filename === 'string' && typeof value.text === 'string'
 }
 
-/**
- * The OpenAI legacy completions body, read defensively: every field is
- * optional on the wire, and a caller sending a wrong-shaped one gets an empty
- * prefix/suffix rather than a thrown error -- llama-server's own 4xx (or an
- * empty completion) says more about a malformed request than this door
- * guessing at one.
- */
+/** The legacy completions body, read defensively: a wrong-shaped field yields an empty prefix/suffix, since llama-server's own 4xx says more about a malformed request than a guess here. */
 export function infillRequestInit(
   rawBody: Record<string, unknown>,
   resolvedModelId: string,
@@ -160,13 +147,7 @@ function emitMappedFrame(
   return enqueued
 }
 
-/**
- * llama-server's native infill stream, one `data:` frame per token (or
- * batch), re-encoded as the door's own OpenAI-shaped SSE. llama-server never
- * sends `[DONE]` -- that sentinel is added here once its stream ends, exactly
- * as `agenticSse` (`agenticHop.ts`) adds one for a CLI that never speaks SSE
- * at all.
- */
+/** llama-server's infill stream (one `data:` frame per token or batch) re-encoded as OpenAI-shaped SSE. llama-server never sends `[DONE]`, so it is added at stream end, as `agenticSse` does. */
 export function mapInfillStream(
   source: ReadableStream<Uint8Array>,
   modelId: string,
@@ -206,10 +187,8 @@ export function mapInfillStream(
         pulling = false
       }
     },
-    // `gen.return()` alone queues behind a pull parked in `gen.next()`, so the
-    // cancel would reach llama only with its next chunk -- after prefill.
-    // Cancelling the reader resolves that parked read as done instead; the
-    // pull's enqueue on the cancelled stream then rejects into nothing.
+    // `gen.return()` alone queues behind a pull parked in `gen.next()`, so the cancel would
+    // reach llama only after prefill. Cancelling the reader resolves that parked read as done.
     async cancel(reason) {
       await reader.cancel(reason)
       await gen.return(undefined)
@@ -232,11 +211,9 @@ export async function handleCompletions(
   }
   const { route } = resolved
   const engineEntry = ctx.registry.entry(route.engine)
-  // The endpoint check above already refused any route that did not opt in
-  // with `fim`; this refuses the one shape that check cannot: a route on
-  // some other engine kind, or a remote upstream, that a config mistake
-  // (or a future engine reusing this same path) named anyway. Only a local
-  // llama route's role+model are what `LlamaRouter.proxy` can dial.
+  // The endpoint check already refused routes without `fim`; this refuses what it cannot: a route on
+  // another engine kind or a remote upstream that a config mistake named. Only a local llama route's
+  // role+model are what `LlamaRouter.proxy` can dial.
   if (
     engineEntry === undefined ||
     route.upstream !== LOCAL_UPSTREAM ||

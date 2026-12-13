@@ -17,11 +17,7 @@ interface ConfigSource {
   text: string
 }
 
-/**
- * Identifies the exact config text a daemon loaded: SHA-256 (lowercase hex)
- * over each file's UTF-8 text, followed by one NUL byte, in load order -- the
- * main file, then `config.d/*.toml` sorted by filename.
- */
+/** Identifies the exact config text a daemon loaded: SHA-256 (lowercase hex) over each file's UTF-8 text plus one NUL byte, in load order (main file, then `config.d/*.toml` by filename). */
 export function configTextSha256(texts: readonly string[]): string {
   const hasher = new Bun.CryptoHasher('sha256')
   for (const text of texts) {
@@ -41,11 +37,7 @@ export function configFilesSha256(mainFile: string): string | undefined {
   }
 }
 
-/**
- * `config.d/*.toml` beside the main file, sorted by filename -- the same
- * order their `[[engine]]`/etc. arrays are appended in. A missing directory
- * is normal and silent, since most installs have no fragments at all.
- */
+/** `config.d/*.toml` beside the main file, sorted by filename (the order their arrays append in). A missing directory is normal and silent. */
 export function fragmentFiles(mainFile: string): string[] {
   const dir = join(dirname(mainFile), 'config.d')
   let names: string[]
@@ -67,12 +59,7 @@ export function fragmentFiles(mainFile: string): string[] {
   )
 }
 
-/**
- * The main config plus every `config.d` fragment, each read and key-checked
- * on its own: the main file against the full `TOP_KEYS`, a fragment against
- * only the five array keys, since a fragment scalar like `listen_port` would
- * silently shadow or fight the main file's depending on merge order.
- */
+/** The main config plus every `config.d` fragment, each key-checked on its own: a fragment only against the five array keys, since a fragment scalar like `listen_port` would shadow or fight the main file depending on merge order. */
 export function readConfigSources(mainFile: string): ConfigSource[] {
   const main = readConfigTable(mainFile)
   assertKnownKeys(main.raw, 'config', TOP_KEYS, mainFile)
@@ -112,11 +99,7 @@ function readConfigTable(file: string): { raw: Record<string, unknown>; text: st
   return { raw, text }
 }
 
-/**
- * `file:line:column` for a file Bun.TOML.parse rejected. That parser reports no
- * position, but Bun's TOML module loader runs the same parser and does. Only a
- * `.toml` path loads as TOML; anything else would report a JavaScript position.
- */
+/** Position (file, line, column) for a file the TOML parser rejected: that parser reports none, but Bun's TOML module loader runs the same parser and does. Only TOML paths load that way; anything else would report a JavaScript position. */
 function tomlLocation(file: string): string {
   if (!file.endsWith('.toml')) {
     return file
@@ -165,13 +148,7 @@ interface Collected<T> {
   indexes: number[]
 }
 
-/**
- * Parses one array key (`engine`, `upstream`, ...) out of every source in
- * order -- the main file first, then each `config.d` fragment in sorted
- * filename order -- so the merged result reads exactly as if all the arrays
- * had been declared in one file, while every parse error still names the
- * fragment it came from.
- */
+/** Parses one array key out of every source in order (main, then fragments by filename), so the merge reads as one file while each parse error still names its fragment. */
 export function collectEntries<T>(
   sources: readonly ConfigSource[],
   key: string,

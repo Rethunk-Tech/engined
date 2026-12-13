@@ -1,13 +1,7 @@
 /**
- * Generic managed-engine lifecycle: start-on-demand behind a per-engine start
- * lock, force-remove-and-recreate on every start (never a bare resume of
- * whatever container already holds the name), port read-back, readiness and
- * idle-stop. Every engine kind plays a `RunnableContainerSpec` through this
- * same machinery; nothing here is llama, Comfy or audio specific.
- *
- * Parsing is pure and takes strings. Only `dockerExec` and `defaultProbe`
- * touch a process or a socket, so everything else runs with no docker and no
- * network installed.
+ * Generic managed-engine lifecycle: start-on-demand behind a per-engine start lock,
+ * force-remove-and-recreate on every start, port read-back, readiness and idle-stop.
+ * Only `dockerExec` and `defaultProbe` touch a process or socket; parsing is pure.
  */
 
 import process from 'node:process'
@@ -40,11 +34,9 @@ export const NAME_PREFIX = 'engined-'
 /** A stuck idle-stop is retried this many times, at the same idle-stop cadence, before it is left to the next real request's `endLease` -- bounded so a persistently wedged daemon does not retry forever. */
 const MAX_IDLE_STOP_RETRIES = 3
 /**
- * What an adopted orphan counts down from when the caller that found it had
- * no engine config in hand -- `probe`, reached from a plain status GET. It is
- * a floor, not the operator's setting: the first `start` or `endLease` re-arms
- * from `[[engine]] idle_stop_seconds`. Without it an orphan adopted on a
- * status GET and never dispatched to holds its GPU until the daemon restarts.
+ * What an adopted orphan counts down from when the finder had no engine config
+ * (`probe` from a status GET). A floor: the first `start`/`endLease` re-arms from
+ * `idle_stop_seconds`. Without it an orphan never dispatched to holds its GPU until restart.
  */
 const ADOPTED_IDLE_STOP_SECONDS = 900
 
@@ -77,11 +69,7 @@ export class DockerLifecycle {
   constructor(
     exec: Exec = dockerExec,
     httpProbe: Probe = defaultProbe,
-    /**
-     * What this lifecycle's containers are called. Overridden only by the
-     * local tier, which drives real docker: under the default it would name
-     * -- and on teardown stop -- the very containers an installed unit owns.
-     */
+    /** Container name prefix. Overridden only by the local tier: the default would name, and on teardown stop, an installed unit's containers. */
     namePrefix: string = NAME_PREFIX,
     /** `readPair` answers `pairRunning` without a CLI spawn; `timers` is the idle-stop clock. */
     opts: { readPair?: PairReader; timers?: IdleTimers } = {},
@@ -94,11 +82,9 @@ export class DockerLifecycle {
   }
 
   /**
-   * Fired when an engine's state actually changes. Set rather than
-   * constructor-injected because a lifecycle is built in two places -- the
-   * registry makes its own, and `createDoor` makes one to share with the
-   * llama routers and hands it in. A constructor argument is silently
-   * dropped by the second path, so the owner attaches instead.
+   * Fired when an engine's state changes. Set, not constructor-injected: a
+   * lifecycle is built in two places (the registry and `createDoor`), and a
+   * constructor argument is dropped by the second path.
    */
   onChange(listener: (id: string) => void): void {
     this.table.onChange(listener)
@@ -114,10 +100,9 @@ export class DockerLifecycle {
   }
 
   /**
-   * Stops the engine and keeps it stopped for `ttlMs`, so a second process can
-   * load the same weights without racing this one for the pool. `start`
-   * refuses while the hold stands: a caller told "held" can wait or fail,
-   * where an OOM takes the whole box and everything else on it.
+   * Stops the engine and keeps it stopped for `ttlMs` so a second process can load
+   * the same weights without racing for the pool; `start` refuses while held (a
+   * caller can wait or fail, where an OOM takes the whole box).
    */
   async hold(id: string, ttlMs: number): Promise<void> {
     // Set before the stop so a start arriving during docker's grace period is
@@ -135,12 +120,7 @@ export class DockerLifecycle {
     this.table.unhold(id)
   }
 
-  /**
-   * Takes a lease, holding the container open for one in-flight request.
-   * Paired with `endLease`, which every path must reach exactly once however
-   * it ends -- an unreleased lease pins the engine's GPU for the life of the
-   * process, since nothing else re-arms the countdown.
-   */
+  /** Takes a lease holding the container open for one request. Every path must reach `endLease` exactly once: an unreleased lease pins the GPU, as nothing else re-arms the countdown. */
   beginLease(id: string): void {
     const rt = this.table.get(id)
     if (rt?.state !== 'running') {
@@ -160,12 +140,7 @@ export class DockerLifecycle {
     this.refreshIdle(rt, idleStopSeconds)
   }
 
-  /**
-   * Re-arms the countdown whenever nothing holds the container. Called on
-   * every start too, not only on a lease end: an engine warmed by
-   * `POST /v1/engines/:id/start` and never dispatched to has no lease to end,
-   * and before this it stayed resident until the process died.
-   */
+  /** Re-arms the countdown whenever nothing holds the container, on every start too: an engine warmed by `POST /v1/engines/:id/start` and never dispatched to has no lease to end. */
   private refreshIdle(rt: Runtime, idleStopSeconds: number): void {
     this.table.cancelIdle(rt)
     if (rt.activeLeases > 0 || rt.state !== 'running') {
@@ -175,12 +150,7 @@ export class DockerLifecycle {
     this.armIdleStop(rt, idleStopSeconds)
   }
 
-  /**
-   * A `docker stop` that fails leaves the container running with no traffic
-   * to trigger another attempt, so this re-arms itself on the same cadence
-   * up to `MAX_IDLE_STOP_RETRIES` so a single hiccup does not pin the
-   * engine's resources until a fresh request arrives.
-   */
+  /** A failed `docker stop` leaves the container running with no traffic to retry, so this re-arms itself up to `MAX_IDLE_STOP_RETRIES`. */
   private armIdleStop(rt: Runtime, idleStopSeconds: number): void {
     rt.idleUntil = Date.now() + idleStopSeconds * MS_PER_SECOND
     rt.idleTimer = this.timers.set(() => {
@@ -200,11 +170,9 @@ export class DockerLifecycle {
   }
 
   /**
-   * Two concurrent calls for a stopped engine share one in-flight start.
-   * `opts.specSource` is the spec's own directory (shipped `engines/<id>`, or
-   * a `spec_dir` override) -- optional only so tests that never exercise a
-   * `build`-obtain spec can omit it; every real caller has it, straight from
-   * `LoadedSpec.source`.
+   * Concurrent calls for a stopped engine share one in-flight start.
+   * `opts.specSource` is the spec's directory; optional only so tests without a
+   * `build`-obtain spec can omit it.
    */
   async start(
     id: string,
@@ -245,17 +213,13 @@ export class DockerLifecycle {
   }
 
   /**
-   * The one seam where docker, not this map, decides what is true — in both
-   * directions. Believed-running state lives only in the map, so a container
-   * killed from outside this process leaves it stale and keeps handing out a
-   * dead `private_url`; and the map is empty at startup, so a container an
-   * unclean exit left running is invisible to it. A transient HTTP failure
-   * against a container that is genuinely still up leaves the record alone.
+   * The one seam where docker, not this map, decides what is true. The map goes
+   * stale when a container is killed from outside, and is empty at startup so an
+   * orphan left by an unclean exit is invisible. A transient HTTP failure against
+   * a live container leaves the record alone.
    *
-   * `spec` enables the adoption direction and is passed by the two reads that
-   * can act on it. A caller reconciling an engine it already believes running
-   * has nothing to adopt and omits it, and with it `idleStopSeconds` -- which
-   * only an adoption spends.
+   * `spec` enables adoption; a caller reconciling an engine it believes running
+   * omits it, and with it `idleStopSeconds`, which only adoption spends.
    */
   async reconcile(
     id: string,
@@ -300,21 +264,14 @@ export class DockerLifecycle {
   }
 
   /**
-   * A container still running under this engine's name that this process did
-   * not start. Only an unclean exit leaves one -- `shutdown` stops everything
-   * on SIGTERM -- and it is exactly then that destroying it is worst, because
-   * whatever it was serving is still being served.
+   * A container running under this engine's name that this process did not start
+   * (only an unclean exit leaves one, and destroying it then is worst: it is still serving).
    *
-   * Adopted only when its launch is byte-identical to the spec now in force,
-   * a host binding is still published, and its own readiness probe answers.
-   * Anything else is recreated: an orphan whose image or argv predates the
-   * current spec silently serves a configuration engined no longer offers,
-   * and one nothing can reach is not serving anything worth keeping. That
-   * recreate is announced rather than taken silently, because a container
-   * being destroyed is the one outcome an operator would want to have seen.
-   *
-   * An adopted container counts down like one this process started: nothing
-   * else will ever arm it, since adoption happens once per process.
+   * Adopted only when its launch is byte-identical to the current spec, a host
+   * binding is published, and its readiness probe answers; otherwise recreated
+   * (an old image or argv serves a configuration engined no longer offers), and
+   * the recreate is announced. An adopted container counts down like a started
+   * one: adoption happens once per process, so nothing else arms it.
    */
   private async adopt(
     rt: Runtime,
@@ -369,13 +326,9 @@ export class DockerLifecycle {
     idleStopSeconds?: number,
   ): Promise<RuntimeStatus> {
     const rt = this.table.runtime(id)
-    // Neither `running` nor `installed` is known here, only believed: the
-    // first survives in the map long after the container behind it died, and
-    // the second is what an empty map says about a container an unclean exit
-    // left running. This is the read every operator uses to decide whether
-    // the engine is servable, so both go to docker first. Whatever reconcile
-    // does not leave running falls through to the installability check, which
-    // reports the truthful resting state instead of a dead `private_url`.
+    // `running`/`installed` are only believed here: the map outlives a dead container
+    // and is empty for one an unclean exit left running. Both go to docker first;
+    // whatever reconcile leaves not running falls through to the installability check.
     const reconciled = await this.reconcile(id, spec, idleStopSeconds)
     if (reconciled.state === 'running' || reconciled.state === 'warming') {
       return reconciled
@@ -482,14 +435,10 @@ export class DockerLifecycle {
   }
 
   /**
-   * A failed `docker stop` leaves the container's real state (still running)
-   * alone and records why. Returns whether it actually stopped.
-   *
-   * The record stops being `running` before `docker stop` is issued, not once
-   * it returns: the stop waits out the full SIGTERM grace, and a caller
-   * reading the map during those seconds would be handed a `private_url` that
-   * is about to die, take a lease against it, and then lose that lease to the
-   * reset the stop performs on its way out.
+   * A failed `docker stop` leaves the real state (running) alone and records why;
+   * returns whether it stopped. The record leaves `running` before `docker stop`
+   * is issued: the stop waits out the SIGTERM grace, and a reader meanwhile would
+   * take a lease on a `private_url` about to die.
    */
   private stopContainer(rt: Runtime): Promise<boolean> {
     rt.stopping = this.stopEngine(rt)
@@ -518,22 +467,12 @@ export class DockerLifecycle {
     return true
   }
 
-  /**
-   * `docker logs --tail`, stdout and stderr merged.
-   *
-   * Keyed off the deterministic container name rather than this process's own
-   * runtime map, so an engine started by a previous engined still has readable
-   * logs. A container that does not exist surfaces docker's own message.
-   */
+  /** `docker logs --tail`, stdout and stderr merged. Keyed off the deterministic container name, not the runtime map, so a previous engined's engine still has logs. */
   async logs(id: string, tail: number): Promise<Result<{ lines: string[] }>> {
     return await readLogs(this.exec, this.table.runtime(id).containerName, tail)
   }
 
-  /**
-   * What the container holds right now, in one `docker exec`. Only meaningful
-   * while it is running: a stopped engine has no processes to account for and
-   * no cgroup to read, which is a different answer from "holds nothing".
-   */
+  /** What the container holds right now, in one `docker exec`. Only meaningful while running: a stopped engine has no processes or cgroup, which differs from "holds nothing". */
   async resources(id: string): Promise<Result<{ resources: EngineResources }>> {
     const rt = this.table.get(id)
     return rt?.state === 'running'
@@ -541,21 +480,14 @@ export class DockerLifecycle {
       : { ok: false, error: `"${id}" is not running` }
   }
 
-  /**
-   * Operator-driven stop, down the same path idle-stop takes -- so a stop
-   * cancels the pending countdown rather than racing it, and the leases reset
-   * with the container they belonged to.
-   */
+  /** Operator-driven stop down the idle-stop path, so it cancels the pending countdown and resets the leases. */
   async stop(id: string): Promise<RuntimeStatus> {
     const rt = this.table.get(id)
     await (rt?.state === 'running' || rt?.state === 'warming' ? this.stopContainer(rt) : undefined)
     return this.table.status(id)
   }
 
-  /**
-   * A stop that fails keeps the runtime and rejects, so `shutdown` can still
-   * reach a container this process could not kill.
-   */
+  /** A stop that fails keeps the runtime and rejects, so `shutdown` can still reach a container this process could not kill. */
   async removeEngine(id: string): Promise<void> {
     const rt = this.table.get(id)
     if (!rt) {

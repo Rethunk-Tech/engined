@@ -1,8 +1,4 @@
-/**
- * The speech endpoint: the voice a request names, the engine that renders it,
- * and the cache that keeps a repeated line from re-rendering. Answers WAV or
- * a PCM frame stream; never mislabels one as the other.
- */
+/** The speech endpoint: the voice a request names, the engine that renders it, and the cache that keeps a repeated line from re-rendering. Answers WAV or a PCM frame stream, never mislabelling one as the other. */
 
 import { createHash } from 'node:crypto'
 import {
@@ -73,19 +69,11 @@ function unusableSpeechEngine(name: string, engine: StartedEngine): DoorResponse
 }
 
 /**
- * Bounded by bytes rather than entries: an utterance is however long the
- * caller's sentence was, so a count bound would bound nothing in particular.
- * 64 MB is ~20 minutes of 24 kHz mono WAV -- far above the stock confirmation
- * phrases this exists for, and uninteresting beside the tens of GiB an engine
- * holds.
- *
- * In memory, not on disk. The door is a daemon that stays up for days, so
- * within-uptime reuse is nearly all of the gain; a disk store would add an
- * eviction pass, a state directory no spec mounts, and a test suite that stops
- * being idempotent the moment one run leaves entries behind for the next.
- *
- * What a hit buys: a Map lookup instead of a neural TTS render (figures:
- * docs/engines.md). Every consumer that repeats a stock phrase banks that.
+ * Bounded by bytes, not entries (an utterance's length is the caller's). 64 MB is ~20
+ * minutes of 24 kHz mono WAV, far above the stock phrases it serves. In memory, not
+ * on disk: the daemon stays up for days so within-uptime reuse is nearly all the gain,
+ * and a disk store adds eviction, an unmounted state dir and cross-run test leakage.
+ * A hit is a Map lookup instead of a neural render (figures: docs/engines.md).
  */
 const SPEECH_CACHE_MAX_BYTES = 67_108_864
 
@@ -94,14 +82,10 @@ const speechCache = new Map<string, Buffer>()
 let speechCacheBytes = 0
 
 /**
- * Everything that decides the bytes, and nothing that does not.
- *
- * The text is the NORMALIZED one: two requests differing only in markdown are
- * one utterance after `speakableText`, and keying on the raw input would miss
- * exactly the pair that pass exists to make identical. `voice` is the resolved
- * value, so a `/voices/vc_...` clone handle is part of the key and two cloned
- * voices cannot collide. `response_format` is absent deliberately -- every TTS
- * engine emits WAV and anything else is already a 400, so it never changes a byte.
+ * Everything that decides the bytes, nothing else. The text is the NORMALIZED one
+ * (`speakableText`), so requests differing only in markdown share a key. `voice` is the
+ * resolved value, so a `/voices/vc_...` clone handle keys distinct voices. `response_format`
+ * is absent: every TTS engine emits WAV and anything else is a 400.
  */
 function speechCacheKey(req: SpeechRequestBody, text: string): string {
   return createHash('sha256')
@@ -192,22 +176,13 @@ export async function handleSpeech(
     return unusable
   }
 
-  // After the engine is resolved, never before it. Skipping `start` on a hit
-  // would look like a bigger win -- no container start either -- but `start` is
-  // where a stopped engine comes up on demand, where a model conflict becomes a
-  // 409, where the lease is taken and where a chain learns a hop cannot answer.
-  // A cache consulted ahead of it makes all four depend on what was said
-  // earlier, so a chain would route by history instead of by which engine is up.
-  // Synthesis is the GPU cost; consulting an already-warm engine is not.
-  //
-  // A streamed reply is never cached: it is frames, not a body, and storing it
-  // means buffering exactly what the caller asked not to be buffered.
-  //
-  // Synthesis is stochastic, so this does change behaviour -- a repeated request
-  // returns the same rendition rather than a fresh one. That is the point for
-  // the stock phrases this exists for, and it is what a chat consumer's own cache
-  // already did unconditionally. A caller that
-  // wants variation varies something in the key, most simply `speed`.
+  // After the engine is resolved, never before: `start` is where a stopped engine comes up,
+  // a model conflict becomes a 409, the lease is taken and a chain learns a hop cannot
+  // answer, and a cache ahead of it would make a chain route by history. Synthesis is the
+  // GPU cost, not consulting a warm engine.
+  // A streamed reply is never cached: it is frames, and storing it means buffering.
+  // Synthesis is stochastic, so a repeated request returns the same rendition; a caller
+  // wanting variation varies something in the key, most simply `speed`.
   const cacheKey = streaming ? undefined : speechCacheKey(req, text)
   if (cacheKey !== undefined) {
     const hit = cachedSpeech(cacheKey)

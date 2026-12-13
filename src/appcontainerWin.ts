@@ -205,11 +205,7 @@ function icacls(args: string[]): void {
 
 const TRAILING_SEP = /[\\/]+$/
 
-/**
- * Windows already lets every AppContainer read and execute under the system
- * directory (it carries an ALL APPLICATION PACKAGES ACE) and TrustedInstaller
- * owns it, so an `icacls /grant` there is both redundant and denied.
- */
+/** Windows already lets every AppContainer read and execute under the system directory (ALL APPLICATION PACKAGES ACE; TrustedInstaller owns it), so an `icacls /grant` there is redundant and denied. */
 function inSystemTree(path: string): boolean {
   const root = (envString('SystemRoot') ?? 'C:\\Windows').toLowerCase().replace(TRAILING_SEP, '')
   const lower = path.toLowerCase()

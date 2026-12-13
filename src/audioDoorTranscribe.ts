@@ -1,7 +1,4 @@
-/**
- * The transcription verb at the door: the multipart form it arrives as, the
- * upload ceiling it must stay under, and whether the caller asked to stream.
- */
+/** The transcription verb at the door: the multipart form it arrives as, the upload ceiling, and whether the caller asked to stream. */
 
 import type { AnyTranscriptionRequestBody } from './audio.ts'
 import { type AudioAttempt, runAudioChain } from './audioDoor.ts'
@@ -30,13 +27,9 @@ interface TranscriptionForm {
 }
 
 /**
- * The live shape of the same verb: `?stream=true` with the recording as the
- * request body, and the fields a form would have carried in the query string.
- *
- * Not multipart, because multipart is a buffering point -- a part is only
- * readable once the boundary after it has arrived, so a form cannot deliver
- * audio that is still being spoken. `undefined` for every other request, which
- * leaves the multipart verb exactly as it was.
+ * The live shape: `?stream=true` with the recording as the body and the form's fields in
+ * the query string. Not multipart, since a part is readable only after its closing boundary,
+ * so a form cannot deliver audio still being spoken. `undefined` for every other request.
  */
 function liveTranscription(req: Request): TranscriptionForm | undefined {
   const query = new URL(req.url).searchParams
@@ -87,14 +80,10 @@ async function parseTranscriptionForm(
 }
 
 /**
- * A multipart upload is read into memory whole, so a request larger than this
- * is refused rather than buffered. Generous enough for any recording a caller
- * has reason to transcribe in one request; a longer one belongs in segments,
- * which is what every consumer already sends.
- *
- * It is also Bun's `maxRequestBodySize` for the whole door, and Bun answers a
- * body past that itself, with a bodiless 413 no handler sees; the JSON refusal
- * below is what a direct `fetch` into the door gets.
+ * A multipart upload is read whole into memory, so a larger request is refused rather than
+ * buffered; a longer recording belongs in segments. Also Bun's `maxRequestBodySize` for the
+ * door: Bun answers a body past it with a bodiless 413 no handler sees, and the JSON refusal
+ * below is what a direct `fetch` gets.
  */
 export const MAX_AUDIO_UPLOAD_BYTES = 268_435_456
 
@@ -107,12 +96,9 @@ function tooLarge(bytes: number): Response {
 }
 
 /**
- * Whether this upload is refused before anything is dispatched. The ceiling
- * itself was enforced as the form was read; a live body is never held here,
- * so the engine wrapper enforces it as the audio arrives.
- *
- * Zero bytes reaches whisper as a valid-looking empty upload and comes back
- * as an empty transcript, which reads like silence rather than a bad request.
+ * Whether this upload is refused before dispatch. The ceiling was enforced as the form was
+ * read; a live body is never held here, so the engine wrapper enforces it. Zero bytes would
+ * reach whisper as a valid-looking empty upload and return an empty transcript that reads like silence.
  */
 function uploadRefusal(file: TranscriptionForm['file']): Response | undefined {
   if (file instanceof ReadableStream || file.size > 0) {
@@ -121,11 +107,7 @@ function uploadRefusal(file: TranscriptionForm['file']): Response | undefined {
   return jsonError(STATUS_BAD_REQUEST, 'multipart form carried no `file` part')
 }
 
-/**
- * This upload aimed at one engine. A live body is always `stream: true` -- there
- * is no buffered reading of a recording still being made -- while a multipart
- * one streams only if the caller asked for segments as they are decoded.
- */
+/** This upload aimed at one engine. A live body is always `stream: true` (no buffered read of a recording still being made); a multipart one streams only if the caller asked for segments as decoded. */
 function transcriptionAttempt(form: TranscriptionForm): AudioAttempt {
   return (hopEngine, hopModel, start, signal) => {
     const common = {
@@ -144,12 +126,7 @@ function transcriptionAttempt(form: TranscriptionForm): AudioAttempt {
   }
 }
 
-/**
- * The upload and its per-request fields, or the 400 that ends the request
- * before anything is resolved or started. Split out of the handler because
- * every refusal here is about the body alone -- nothing it decides needs the
- * config, the registry, or which route will answer.
- */
+/** The upload and per-request fields, or the 400 ending the request before anything is resolved; split out because every refusal here concerns the body alone. */
 async function readAudioUpload(
   req: Request,
   translating: boolean,
@@ -165,12 +142,10 @@ async function readAudioUpload(
 }
 
 /**
- * `/openai/v1/audio/transcriptions` and `/openai/v1/audio/translations` are
- * one verb over one upload; the difference is a single field whisper-server
- * reads per request. So they share this handler, and `endpoint` is what
- * decides which routes may answer -- only a route declaring `translate` serves
- * the translations path (`routeServes`), so an English-only model is refused
- * by address rather than answering with an untranslated transcript.
+ * Transcriptions and translations are one verb over one upload, differing in a single field
+ * whisper-server reads per request, so they share this handler. `endpoint` decides which
+ * routes may answer: only a `translate` route serves translations (`routeServes`), so an
+ * English-only model is refused by address rather than returning an untranslated transcript.
  */
 export async function handleAudioTranscription(
   ctx: DoorContext,
@@ -187,10 +162,8 @@ export async function handleAudioTranscription(
   }
   const live = form.file instanceof ReadableStream
   if (resolved.kind === 'chain' && live) {
-    // The upload is the request, and it is consumed by the hop that reads it.
-    // A second hop would be handed a body already drained -- it would transcribe
-    // silence and report success, which is worse than refusing here. The
-    // buffered form of this verb chains, because its bytes can be sent twice.
+    // The upload is the request and the hop that reads it consumes it; a second hop would get a
+    // drained body, transcribe silence and report success. The buffered form chains: its bytes can be sent twice.
     return jsonError(
       STATUS_BAD_REQUEST,
       'a recording streamed as the request body cannot be replayed on a second hop; send it as a multipart upload to use a chain',

@@ -1,9 +1,4 @@
-/**
- * The upstream proxy: a configured address plus one keyring header, and the
- * two doors that speak through it. Every upstream here is a real
- * `Bun.serve`, and each one records the requests it actually received —
- * a status code alone never proves the wire shape was right.
- */
+/** The upstream proxy: a configured address plus one keyring header, and the two doors that speak through it. Every upstream is a real server recording the requests it received, since a status code alone never proves the wire shape. */
 
 import { expect, test } from 'bun:test'
 import { handleSpeech } from './audioSpeech.ts'
@@ -160,12 +155,8 @@ function startFakeElevenLabs(recorded: RecordedForm[]): { base: string; stop: ()
   })
 }
 
-// The whole point of this delivery: the door's own resolved model reaches
-// the wire, never an engine-config fallback -- asserted against
-// transcribeRemote's OUTGOING FORM (what the fake upstream actually
-// received), not against config. Deleting `[engine.args].model_id` alone
-// would be green and wrong: nothing would throw, and the door would send
-// whatever a stale default held.
+// The door's own resolved model must reach the wire, never an engine-config fallback, asserted against
+// transcribeRemote's outgoing form: deleting `[engine.args].model_id` alone would stay green and wrong.
 test("a remote STT engine posts the door's own model, not an engine-config default", async () => {
   const recorded: RecordedForm[] = []
   const fake = startFakeElevenLabs(recorded)

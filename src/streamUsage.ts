@@ -1,22 +1,13 @@
 /**
- * Cost stated by a streamed reply. The provenance line is deferred until the
- * stream ends, so the figure is there to be read by the time the line is written.
+ * Cost stated by a streamed reply; the provenance line is deferred until the stream ends.
+ * Scans rather than buffers: SSE frames are newline-delimited, so it keeps one partial line,
+ * and the `"usage"` substring guard keeps ordinary token deltas unparsed. The LAST usage
+ * wins (cumulative upstreams end on the total).
  *
- * Scans rather than buffers: SSE frames are newline-delimited, so this keeps
- * one partial line and forgets every frame it has already considered. The
- * `"usage"` substring guard is what keeps it off the hot path -- a token
- * delta never matches it, so no chunk of ordinary output is ever parsed.
- *
- * The LAST usage seen wins. An upstream that reports cumulatively per frame
- * ends on the total; one that reports once ends on the only one.
- *
- * Against llama-server, a streamed reply carries NO `usage` frame unless the
- * caller sent `stream_options: {include_usage: true}`. It always carries
- * `timings`, whose `prompt_n`/`predicted_n` are token counts -- deliberately
- * not read here. With a prefix-cache hit `prompt_n` is only the uncached
- * remainder, so a figure from it would be engined's own arithmetic rather
- * than the engine's answer, and llama is the local engine, which no budget
- * is counting anyway. The paid upstreams all speak `usage` or nothing.
+ * llama-server carries NO `usage` frame unless the caller sent `stream_options:
+ * {include_usage: true}`; its `timings` (`prompt_n`/`predicted_n`) are deliberately not read:
+ * with a prefix-cache hit `prompt_n` is only the uncached remainder, and llama is local, which
+ * no budget counts. The paid upstreams speak `usage` or nothing.
  */
 
 import { usageOrUndefined } from './agents.ts'

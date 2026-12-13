@@ -1,24 +1,13 @@
 /**
- * The acceptance probes, and the images they send.
+ * The acceptance probes and their images: each re-proves, against the live door on a
+ * timer, a criterion a response cannot signal (a vision request can return a confident,
+ * plausible, WRONG description; see `docs/engines.md`).
  *
- * Each one re-proves a criterion that a response cannot signal on its own, in
- * the only place that can prove it: against the live door, on a timer, rather
- * than in a note someone has to remember to act on.
- *
- * `docs/engines.md` records the defect a response cannot signal: a vision
- * request can come back a confident, plausible, WRONG description of the
- * image. This module is ground truth for one synthetic image built here, not
- * for a consumer's real pictures. A green result proves that image on that
- * GGUF and mmproj. It does not prove the Vulkan fault is gone. A vision
- * address that is configured but cannot be asked fails the run: a skip is
- * not a pass. A door with no vision address at all still reports that and
- * exits clean, because nothing was configured to be wrong.
- *
- * It lives in `src/` rather than in the local test tier because two callers
- * need the same image and the same verdict: `test/local/llama.test.ts`, which
- * drives the router directly, and `main.js --probe`, which the installed
- * timer runs against the live door. A second copy of a PNG encoder is the
- * kind of drift this repo keeps getting bitten by.
+ * Ground truth is one synthetic image built here: green proves that image on that GGUF
+ * and mmproj, not that the Vulkan fault is gone. A vision address that is configured but
+ * cannot be asked fails the run (a skip is not a pass); a door with no vision address
+ * reports that and exits clean. Lives in `src/` because `test/local/llama.test.ts` and
+ * `main.js --probe` share the image and verdict.
  */
 
 import { CONTENT_TYPE, discardBody, JSON_CONTENT_TYPE } from './http.ts'
@@ -70,11 +59,7 @@ function tagged(kind: ProbeKind, lines: ProbeLine[]): ProbeLine[] {
   return lines.map((l) => ({ ...l, kind }))
 }
 
-/**
- * Hands the translation and rerank verdicts to the door so its engines and
- * models listings can carry them. A door that refuses the post (older build)
- * only loses that reporting; the probe's own result is already decided.
- */
+/** Hands translation and rerank verdicts to the door for its listings; a door that refuses the post (older build) only loses that reporting. */
 async function reportProbes(
   doorUrl: string,
   lines: readonly ProbeLine[],
@@ -102,28 +87,15 @@ interface ProbeReport {
   /** False only when an address answered and got it wrong, or could not be reached at all. A door offering nothing to prove is `true` with one line saying so. */
   ok: boolean
   lines: ProbeLine[]
-  /**
-   * The door's `discovery` map, the same object `GET /engined/v1/engines`
-   * serves. Text mode still prints findings as lines; this is how `--json`
-   * keeps `last_error` and `fetched_at`, which those lines do not carry.
-   * Absent when that fetch failed.
-   */
+  /** The door's `discovery` map as `GET /engined/v1/engines` serves it; `--json` uses it to keep `last_error` and `fetched_at`, which text lines do not carry. Absent when that fetch failed. */
   discovery?: Record<string, DiscoveryStatus>
 }
 
 /**
- * Whether the running door is new enough for its answers to mean what this
- * probe reads them as.
- *
- * A daemon built before a field was reported answers a menu of perfectly good
- * routes without it, and a probe reading only "is any row vision?" calls that
- * "nothing to prove" and exits 0 -- the same silence this probe exists to end.
- *
- * Read from the door's own `contract` rather than guessed from whether any
- * row happens to carry a `role`. That guess was wrong for a legitimate
- * config: whisper, tts and comfy routes carry no role at all, so a box
- * serving only those looked like a stale daemon and failed weekly for a
- * defect that was not there.
+ * Whether the running door is new enough for its answers to mean what this probe
+ * reads them as: a daemon predating a field would look like "nothing to prove" and
+ * exit 0. Read from the door's own `contract`, not guessed from a row's `role`
+ * (whisper, tts and comfy rows have none, so that guess failed a healthy box).
  */
 async function staleDoorLine(
   doorUrl: string,
@@ -159,17 +131,10 @@ async function staleDoorLine(
 }
 
 /**
- * Every vision address the door lists, probed in turn.
- *
- * `role` is what makes this discoverable at all -- chat and vision answer the
- * same door path, so `serves` cannot tell them apart. A vision address that
- * exists but cannot be asked (`unavailable`) fails this run. `GET
- * /engined/v1/engines` already names the fix; the probe does not repeat that
- * command, and it does not report a pass for a check it did not run.
- *
- * A door with no vision address at all is not a failure. Nothing is
- * configured to be wrong, and the report says exactly that rather than
- * reporting a pass it did not earn. That line is not a fidelity result.
+ * Every vision address the door lists, probed in turn. `role` is what makes them
+ * discoverable (chat and vision share a door path). An address that exists but is
+ * `unavailable` fails the run; no vision address at all is not a failure, and the
+ * report says so rather than claim a fidelity result.
  */
 export async function runProbes(
   doorUrl: string,
@@ -230,13 +195,7 @@ export async function runProbes(
     : { ok, lines, discovery: discovered.discovery }
 }
 
-/**
- * Findings as passing lines, plus the discovery map itself for `--json`.
- *
- * A failed refresh keeps the previous list and sets `last_error`. That string
- * is not a finding, so text mode has nowhere to put it; the JSON report
- * carries the map the engines list already serves.
- */
+/** Findings as passing lines, plus the discovery map for `--json`: a failed refresh keeps the previous list and sets `last_error`, which is no finding, so only the JSON carries it. */
 async function discoveryReport(
   doorUrl: string,
   fetchImpl: typeof fetch,
@@ -282,14 +241,9 @@ function probeVision(
 }
 
 /**
- * The rerank ground truth: one query and three documents, exactly one of
- * which answers it. A working reranker puts that one first -- results come
- * back ordered best-first, so the check is on `results[0].index`.
- *
- * Built here rather than read from a fixture for the same reason the vision
- * image is: the expected answer has to be known by construction. A working
- * reranker clears this by orders of magnitude and a broken one cannot land on
- * it by chance.
+ * The rerank ground truth: one query, three documents, exactly one answering it.
+ * Results come best-first, so the check is `results[0].index`. Built here so the
+ * answer is known by construction.
  */
 const RERANK_QUERY = 'How do I stop a running container?'
 const RERANK_DOCUMENTS = [
@@ -347,11 +301,9 @@ async function probeOneRerank(
 }
 
 /**
- * The fill-in-the-middle ground truth: a one-line function body sits between
- * a known prefix and a known suffix, so the check is on the reply carrying
- * *any* text at all rather than on the exact tokens -- a real model's first
- * line is not always the same, so pinning it further would flag a fine daemon
- * as broken on its off run.
+ * The fill-in-the-middle ground truth: a known prefix and suffix, checked only for
+ * *any* text in the reply, since a real model's first line varies and pinning it
+ * would flag a fine daemon.
  */
 const FIM_PREFIX = 'def add(a, b):\n    '
 const FIM_SUFFIX = '\n\nprint(add(1, 2))\n'
@@ -404,14 +356,10 @@ async function probeOneCompletion(
 }
 
 /**
- * The ground-truth check this route's model can actually answer.
- *
- * A `vision` role says the route takes an image; it does not say what the
- * model does with one. `describe` reads a scene back and is checked on naming
- * two colours in order; `read` recognises characters and is checked on reading
- * a freshly generated string back. Sending either check to the other model
- * fails a model that is working -- PaddleOCR-VL
- * answers the colour question with degenerate repetition.
+ * The ground-truth check this route's model can answer. `vision` says the route
+ * takes an image, not what the model does with it: `describe` is checked on naming
+ * two colours in order, `read` on reading a generated string back. Crossing them
+ * fails a working model (PaddleOCR-VL answers the colour question with degenerate repetition).
  */
 function checkFor(row: KeptRow):
   | {
@@ -429,10 +377,8 @@ function checkFor(row: KeptRow):
   if (row.vision === 'describe') {
     return { body: visionRequestBody(row.id), verdict: visionVerdict }
   }
-  // Config requires a kind on every vision route, so a row without one came
-  // from a door older than that rule. Guessing here is what this whole module
-  // exists to stop: the wrong guess fails a working model and reads as a
-  // vision defect.
+  // Config requires a kind on every vision route, so a row without one came from an
+  // older door. Guessing would fail a working model and read as a vision defect.
   return undefined
 }
 

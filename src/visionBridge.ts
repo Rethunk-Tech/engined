@@ -1,14 +1,8 @@
 /**
- * The opt-in door-side bridge that lets an image reach a text-only chat route.
- * `vision_bridge` on a route (`types.ts`) names a `role = "vision"` address;
- * when the caller's request carries OpenAI image content parts, each image is
- * sent to that address as its own chat request, captioned, and spliced back
- * into the original request as `[Image N: <caption>]` text -- in image order,
- * one image per bridge request -- before the rewritten body ever reaches the
- * route the caller actually addressed.
- *
- * Dispatches through `buildHopExec` exactly as a chat hop does, so the bridge
- * call shares the same lease/abort plumbing: a caller abort cancels it too.
+ * The opt-in bridge letting an image reach a text-only chat route. `vision_bridge` names a
+ * `role = "vision"` address; each image part is captioned there, one request per image, and
+ * spliced into the original request as `[Image N: <caption>]` in image order. Dispatches
+ * through `buildHopExec` as a chat hop does, so a caller abort cancels it too.
  */
 
 import { classifyResult, type HopResult, parseHop } from './chain.ts'
@@ -20,11 +14,7 @@ import { errMessage, isRecord, MS_PER_SECOND } from './records.ts'
 import { CONTENT_ENDPOINT_CHAT } from './routeServes.ts'
 import { pickUsage } from './streamUsage.ts'
 
-/**
- * Fixed rather than configurable: the bridge exists to feed a text-only route
- * a caption, and a caller-supplied instruction here would be a second, wholly
- * unvalidated prompt path into a model this request never named.
- */
+/** Fixed, not configurable: a caller-supplied instruction would be a second unvalidated prompt path into a model the request never named. */
 const BRIDGE_SYSTEM_PROMPT =
   'Transcribe any text visible in the image verbatim, then describe the image concisely.'
 
@@ -72,14 +62,7 @@ function extractCaption(parsed: unknown): string | undefined {
   return typeof content === 'string' && content.trim() !== '' ? content.trim() : undefined
 }
 
-/**
- * The bridge hop's own reply, whatever its status -- both a caption and an
- * error body are small JSON, so this always buffers rather than forwarding a
- * stream nobody but this function reads. Returns `unknown`, not
- * `records.ts`'s `parseRecord`: the result feeds `classifyResult`, which
- * reads a non-record error body too (a bare string message, say), and
- * narrowing here would silently turn that into a missing failure reason.
- */
+/** The bridge hop's reply, whatever its status; always buffered (small JSON). Returns `unknown`, not `parseRecord`: `classifyResult` also reads a non-record error body (a bare string), and narrowing here would lose the failure reason. */
 async function readHopJson(result: HopResult): Promise<unknown> {
   if (result.stream) {
     const text = await new Response(result.stream).text()
@@ -193,12 +176,7 @@ async function captionOneImage(
 const CAPTION_CACHE_MAX = 64
 const captionCaches = new WeakMap<DoorContext, Map<string, Promise<CaptionOutcome>>>()
 
-/**
- * One caption per (image url, bridge address): a hit, or a caption already
- * in flight, is shared. Only the call that starts the caption returns
- * `started`, so provenance lists the captions actually run. A failure is
- * never kept.
- */
+/** One caption per (image url, bridge address): a hit or in-flight caption is shared. Only the call that starts it returns `started`, so provenance lists captions actually run. A failure is never kept. */
 function captionShared(
   ctx: DoorContext,
   args: Parameters<typeof captionOneImage>[1],
@@ -267,13 +245,7 @@ export type BridgeResult =
   | { ok: true; body: Record<string, unknown>; attempts: Attempt[] }
   | { ok: false; response: Response; attempts: Attempt[] }
 
-/**
- * Every image content part, in message order, replaced by its caption --
- * text parts and every other message field pass through untouched. Stops at
- * the first bridge failure: the door refuses the whole request naming the
- * bridge and the image index, rather than silently dropping the image or
- * dispatching a request the caller never sent.
- */
+/** Every image part replaced by its caption, other parts untouched. Stops at the first failure and refuses the request naming the bridge and image index, rather than dropping the image or sending what the caller never sent. */
 export async function bridgeImages(
   ctx: DoorContext,
   opts: {

@@ -1,8 +1,4 @@
-/**
- * The docker invocations the lifecycle issues, each one command and the
- * reading of its answer. None of them holds or changes any runtime state;
- * `DockerLifecycle` decides what their answers mean for an engine.
- */
+/** The docker invocations the lifecycle issues, each one command plus the reading of its answer; none holds runtime state (`DockerLifecycle` decides what answers mean). */
 
 import { existsSync } from 'node:fs'
 import {
@@ -35,14 +31,10 @@ const NO_SUCH_CONTAINER = /no such container/i
 export type Result<T = unknown> = ({ ok: true } & T) | { ok: false; fix?: string; error: string }
 
 /**
- * `pull` always has a runnable fix: the image name is the whole command.
- * `build` does not by default -- `docker build <image>` treats the image
- * name as a context PATH and fails. A real fix needs the spec's own
- * directory, which is the build context and where its Dockerfile lives
- * unless `dockerfile-path` names another. `obtain = "build"` with no
- * Dockerfile to be found means the image was built elsewhere and only
- * tagged locally, so naming a path that does not exist would be the same
- * defect in a new costume.
+ * `pull` always has a runnable fix: the image name. `build` does not: `docker build <image>`
+ * treats the name as a context PATH. A real fix needs the spec's directory (the context,
+ * and where its Dockerfile lives unless `dockerfile-path` names another). `obtain = "build"`
+ * with no Dockerfile means the image was built elsewhere, so naming a path would be wrong too.
  */
 function buildImageFix(spec: RunnableContainerSpec, specSource?: string): string {
   if (spec.obtain === 'pull') {
@@ -99,12 +91,7 @@ function missingArtifact(image: string, artifact: Artifact): Result {
   }
 }
 
-/**
- * A bind-mounted artifact is a plain host `stat` — no container needed.
- * What's left after that (a named volume, or nothing declared to mount it
- * at all) is checked the only way it can be: a short-lived container per
- * artifact, mounting every volume the spec declares.
- */
+/** A bind-mounted artifact is a plain host `stat`; anything else (named volume, nothing declared) needs a short-lived container per artifact mounting every spec volume. */
 export async function checkArtifacts(exec: Exec, spec: RunnableContainerSpec): Promise<Result> {
   const needsContainer: Artifact[] = []
   for (const artifact of spec.artifacts) {
@@ -149,12 +136,7 @@ export async function checkArtifacts(exec: Exec, spec: RunnableContainerSpec): P
   return { ok: true }
 }
 
-/**
- * Running only: a container that already exited holds nothing, and the next
- * start removes it as it always did. `ports` is what the engine's proxy
- * publishes, and null when no proxy launched with the same digest is running
- * beside it: an engine with no proxy is unreachable however healthy it is.
- */
+/** Running only: an exited container holds nothing and the next start removes it. `ports` is what the engine's proxy publishes, null when no proxy with the same digest runs beside it (an engine with no proxy is unreachable). */
 export async function findOrphan(
   exec: Exec,
   containerName: string,
@@ -191,14 +173,11 @@ export async function findOrphan(
 }
 
 /**
- * Both containers and the network, so nothing of an earlier pair survives:
- * a container by this name is never resumed as-is, since its creation-time
- * args can predate the spec now in force. `-f` is required, not cosmetic: a
- * still-running container (the exact case a daemon restart leaves behind)
- * refuses a plain `rm`, and the `docker run` that follows then fails 125
- * "name already in use". "No such container" is the normal case (nothing to
- * remove) and is not an error; anything else means `run` would hit the same
- * conflict, so it is surfaced now instead.
+ * Both containers and the network, so nothing of an earlier pair survives (a same-named
+ * container's creation-time args can predate the spec). `-f` is required: a still-running
+ * container, which a daemon restart leaves, refuses plain `rm` and the following `docker run`
+ * fails 125 "name already in use". "No such container" is normal; anything else would make
+ * `run` hit the same conflict, so it is surfaced now.
  */
 export async function removePair(exec: Exec, containerName: string): Promise<Result> {
   const rm = await exec(['rm', '-f', containerName, proxyName(containerName)])
@@ -218,20 +197,13 @@ export async function removePair(exec: Exec, containerName: string): Promise<Res
   return { ok: true }
 }
 
-/**
- * The proxy and the network, leaving the engine container: a stopped one
- * keeps its logs readable, and the next start removes it. Best effort,
- * since whatever survives is removed by that same start.
- */
+/** The proxy and the network, leaving the engine container (a stopped one keeps readable logs; the next start removes it). Best effort. */
 export async function removeProxy(exec: Exec, containerName: string): Promise<void> {
   await exec(['rm', '-f', proxyName(containerName)])
   await exec(['network', 'rm', '-f', networkName(containerName)])
 }
 
-/**
- * Whether both halves are up; null when docker did not answer, since reading
- * a timeout as `stopped` would let a start kill a live container.
- */
+/** Whether both halves are up; null when docker did not answer, since reading a timeout as `stopped` would let a start kill a live container. */
 export async function pairRunning(
   exec: Exec,
   containerName: string,
@@ -260,10 +232,7 @@ export async function pairRunning(
   )
 }
 
-/**
- * Either half dying takes the engine down: with no proxy it is unreachable
- * while still holding its GPU, and a lone proxy serves nothing.
- */
+/** Either half dying takes the engine down: with no proxy it is unreachable while holding its GPU, and a lone proxy serves nothing. */
 export async function stopPair(exec: Exec, containerName: string): Promise<void> {
   await exec(['stop', containerName])
   await removeProxy(exec, containerName)
@@ -314,12 +283,7 @@ export async function readHostPort(
   return res.exitCode === 0 ? parseHostPort(res.stdout) : null
 }
 
-/**
- * `docker logs --tail`, merged. docker writes the container's stdout to ours
- * and its stderr to ours, so the two arrive already separated and their
- * relative order is lost before this sees them -- most engines log to stderr,
- * so dropping it would return an empty log for a container that is talking.
- */
+/** `docker logs --tail`, merged. stdout and stderr arrive already separated with their relative order lost; most engines log to stderr, so dropping it would show an empty log for a talking container. */
 export async function readLogs(
   exec: Exec,
   containerName: string,

@@ -1,9 +1,4 @@
-/**
- * Reads a GGUF file's own metadata (the key/value header every llama.cpp
- * consumer already trusts) without touching the tensor data that follows
- * it -- the weights `/engined/v1/tokenize` exists to avoid loading. The
- * format: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md
- */
+/** Reads a GGUF's key/value metadata header without the tensor data after it (the weights `/engined/v1/tokenize` exists to avoid loading). Format: https://github.com/ggml-org/ggml/blob/master/docs/gguf.md */
 
 import { open } from 'node:fs/promises'
 import { MEBIBYTE } from './records.ts'
@@ -172,10 +167,7 @@ class Cursor {
     this.need(UINT64_BYTES)
     const v = this.buf.readBigUInt64LE(this.pos)
     this.pos += UINT64_BYTES
-    // Every length and count read here (string bytes, array elements, kv
-    // count) fits a real GGUF's metadata comfortably under 2^53 -- this file
-    // reads no tensor offsets, which is the only field wide enough to need
-    // the full 64 bits.
+    // Every length and count read here fits under 2^53; no tensor offsets are read, the only field needing 64 bits.
     return Number(v)
   }
 
@@ -329,14 +321,7 @@ function parse(buf: Buffer, sizeBytes: number): GgufMetadata {
   return out
 }
 
-/**
- * A vocab of this size fits comfortably in a few MiB even at 250k tokens and
- * a quarter-million merge rules -- this cap is only ever hit by a metadata
- * section that is not what this door expects, not by a real vocab growing.
- * ponytail: fixed *4 growth instead of a real streaming cursor; raise the cap
- * or switch to incremental reads if a model's metadata ever legitimately
- * exceeds it.
- */
+/** A real vocab (250k tokens, a quarter-million merges) fits in a few MiB, so this cap is hit only by metadata that is not what this door expects. Fixed *4 growth, not a streaming cursor: raise the cap or read incrementally if metadata legitimately exceeds it. */
 const INITIAL_METADATA_READ_MEBIBYTES = 16
 const MAX_METADATA_READ_MEBIBYTES = 256
 const METADATA_READ_GROWTH_FACTOR = 4

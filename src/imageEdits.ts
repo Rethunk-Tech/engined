@@ -1,8 +1,4 @@
-/**
- * The image-edit endpoint: a multipart upload, its mask, and the ComfyUI
- * workflow that redraws the parts the mask names. Separate from generation
- * because the request arrives as a form rather than JSON and carries pixels.
- */
+/** The image-edit endpoint: a multipart upload, its mask, and the ComfyUI workflow redrawing the masked parts. Separate from generation because the request is a form carrying pixels. */
 
 import { namespacedComfyName } from './comfyProxy.ts'
 import type { DoorContext } from './doorContext.ts'
@@ -23,22 +19,11 @@ import { parseRecord } from './records.ts'
 import { CONTENT_ENDPOINT_IMAGE_EDITS } from './routeServes.ts'
 
 /**
- * The default an img2img caller gets when they say nothing.
- *
- * 0.9, because lower values left the prompt with no visible effect on
- * Chroma1-HD (a red cube prompted "a deep blue cube on a white table"):
- *
- *   denoise 0.6   -- cube still red, prompt had no visible effect
- *   denoise 0.75  -- cube still red, same
- *   denoise 0.9   -- blue cube, composition still recognisably the input's
- *
- * A caller who sends a prompt expects it to do something, so the default has
- * to be a value where it does. Subtlety is the value a caller lowers it to,
- * which is the direction that fails safe: a weak edit is obvious, while a
- * prompt silently ignored looks like the door dropped it.
- *
- * The ladder is this model's. A different checkpoint may honour a prompt at a
- * lower denoise.
+ * The img2img default denoise. 0.9 because lower values left the prompt with no visible
+ * effect on Chroma1-HD (0.6 and 0.75 kept a red cube red under "a deep blue cube"; 0.9
+ * made it blue with the composition intact). Subtlety is what a caller lowers it to, the
+ * direction that fails safe: a weak edit is obvious, a silently ignored prompt looks like a
+ * dropped one. The ladder is this model's; another checkpoint may honour a prompt lower.
  */
 const DEFAULT_DENOISE = 0.9
 
@@ -114,12 +99,7 @@ function parseEditRequest(form: RequestForm): EditRequest | Response {
   }
 }
 
-/**
- * Puts the caller's image inside the container's own input directory and
- * answers with the name a `LoadImage` node can reach it by. A container reads
- * only what was handed to it, so a path from the caller would name nothing --
- * the upload is what makes the graph's `${image}` mean anything.
- */
+/** Puts the caller's image in the container's input directory and returns the name a `LoadImage` node reaches it by; a container reads only what it was handed, so a caller path would name nothing. */
 async function uploadInputImage(
   base: string,
   httpClient: HttpClient,
@@ -144,14 +124,9 @@ async function uploadInputImage(
 }
 
 /**
- * `POST /openai/v1/images/edits`: the same render with the caller's own image
- * as the starting latent. Multipart rather than JSON, because the image is
- * the request -- base64 in a JSON body would be a third of it again in
- * transfer, held twice in memory to decode.
- *
- * No `size`: the input's own dimensions are the output's. Scaling here would
- * silently resize what a caller handed over, and a caller who wants another
- * size can send another image.
+ * `POST /openai/v1/images/edits`: the same render with the caller's image as the starting
+ * latent. Multipart because base64 JSON would add a third in transfer and be held twice in
+ * memory. No `size`: the input's dimensions are the output's; a caller wanting another size sends another image.
  */
 export async function handleImageEdit(
   ctx: DoorContext,

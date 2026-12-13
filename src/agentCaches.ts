@@ -36,12 +36,7 @@ function bunCacheVersion(name: string): string | undefined {
   return mark === -1 ? undefined : name.slice(0, mark)
 }
 
-/**
- * Drop bun-install cache entries under `dir` whose version is not in `keep`.
- * `prefix` is `base@` for packed `base@version@@@N` names, or empty for
- * version children of `base/` itself. The only path check is immediately
- * before unlink.
- */
+/** Drops bun-install cache entries under `dir` whose version is not in `keep`; `prefix` is `base@` for packed `base@version@@@N` names, empty for version children of `base/`. The only path check is immediately before unlink. */
 function pruneVersioned(
   dir: string,
   cacheRoot: string,
@@ -75,12 +70,7 @@ function pruneVersioned(
   }
 }
 
-/**
- * Remove bun-install cache entries for `pkg` at versions other than those
- * in `keep`. Matches both `pkg@version@@@N` at the package's parent and
- * version children of `pkg/` itself. Hashed `*.npm` blobs and other
- * packages are left alone.
- */
+/** Removes bun-install cache entries for `pkg` at versions not in `keep` (packed names and `pkg/` children); hashed `*.npm` blobs and other packages are left alone. */
 function pruneOtherInstallVersions(
   cacheRoot: string,
   packages: readonly string[],
@@ -97,13 +87,7 @@ function pruneOtherInstallVersions(
   }
 }
 
-/**
- * After a pin's floor probe passes, drop other versions of that agent's
- * bun-install cache only. Paths are the literals under `stateDir` (or the
- * given root), never a location read from the environment of a child.
- * `keep` is the just-proved version plus every `agent_version` the current
- * config pins for engines of this agent.
- */
+/** After a pin's floor probe passes, drops other versions of that agent's cache only. Paths are literals under `stateDir`, never read from a child's environment. `keep` is the just-proved version plus every `agent_version` the config pins for this agent. */
 export function pruneAgentInstallCaches(
   agent: string,
   keep: ReadonlySet<string>,

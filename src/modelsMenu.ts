@@ -1,8 +1,4 @@
-/**
- * `GET /openai/v1/models`: the door's address book, and the row shapes it is
- * built from. Every dispatchable address -- a route, or a chain -- reports
- * its own capabilities, state and whether a tool call survives it.
- */
+/** `GET /openai/v1/models`: the door's address book; every dispatchable address (route or chain) reports capabilities, state and whether a tool call survives it. */
 
 import { parseHop, routeForChainHop } from './chain.ts'
 import { declaredHops } from './configChains.ts'
@@ -56,19 +52,13 @@ function routeCapabilities(
 }
 
 /**
- * The context window a single request actually gets on a local llama
- * container when config left `context_in` undeclared: the same `ctx-size`/
- * `parallel`/`kv-unified` merge the launcher renders into the preset INI
- * (`mergedArgs`), divided across slots exactly as llama-server divides its KV
- * pool -- a merged `parallel` of a positive integer is `n_slots` independent
- * windows of `ctx-size / parallel` each (`llamaSpec.ts`'s own comment),
- * *unless* `kv-unified` is explicitly set: that flag overrides whatever
- * `parallel` would otherwise pick, giving every slot the one shared,
- * whole-`ctx-size` pool regardless (every slot then reports the undivided size). `kv-unified` absent falls back to `parallel`'s own default:
- * unified only when `parallel` is not a positive integer. Only meaningful for
- * a locally-hosted llama container: an `openai-http` proxy to a remote
- * upstream has no `ctx-size` of its own, and `isLocalLlama` is what tells the
- * two apart.
+ * The context window one request gets on a local llama container when config left
+ * `context_in` undeclared: the launcher's `ctx-size`/`parallel`/`kv-unified` merge
+ * (`mergedArgs`), divided across slots as llama-server divides its KV pool
+ * (`ctx-size / parallel` per slot). An explicit `kv-unified` overrides `parallel`
+ * and gives every slot the whole `ctx-size`; absent, it is unified only when
+ * `parallel` is not a positive integer. Local llama only (`isLocalLlama`): a remote
+ * `openai-http` proxy has no `ctx-size`.
  */
 function derivedContextIn(
   engine: EngineEntry,
@@ -119,19 +109,13 @@ export function routeContextOut(
 type RemoteOk = Map<string, Promise<boolean>>
 
 /**
- * An engine-wide proof (`EngineStatus.state`) only ever vouches for what the
- * engine itself carries -- an agentic pin's read-only floor, a container's
- * image -- and carries it regardless of which upstream a route points at, so
- * one proof legitimately covers every route on the engine. A route's own
- * resolvable-address question does not: `@/claude/openrouter/sonnet-5` with
- * no configured secret, or an upstream carrying a secret and no `base_url`,
- * would otherwise report `installed` right alongside a proven ambient route
- * and fail on the first real request. Asked here per row with the resolver
- * the request path itself uses, never folded into the shared engine state.
+ * An engine-wide proof (`EngineStatus.state`) vouches only for what the engine
+ * carries, regardless of upstream. A route's own resolvable-address question
+ * does not fold in: `@/claude/openrouter/sonnet-5` with no secret, or an upstream
+ * with a secret and no `base_url`, would report `installed` and fail on the first
+ * request. Asked per row with the resolver the request path uses.
  *
- * comfy is the one kind exempt: its proxy dials the local container's own
- * private_url and never the upstream's address, so a comfy route naming a
- * peer serves without either half of this.
+ * comfy is exempt: its proxy dials the local container's private_url, never the upstream's address.
  */
 async function remoteRouteState(
   ctx: DoorContext,
@@ -244,13 +228,10 @@ function isDefaultRoute(config: Config, route: ResolvedRoute): boolean {
 }
 
 /**
- * Whether the door hands this route's upstream the request body it was
- * given, tool-calling fields and all. Only a chat-serving `openai-http`
- * route does: an agentic hop refuses the values that demand a tool call
- * (`unhonourableFields`), an embeddings route has no tool-call channel to
- * forward one down whatever its engine kind, and no other kind serves chat.
- * It says nothing about whether the upstream then honours them -- that
- * answer is the upstream's own.
+ * Whether the door hands this route's upstream the body with tool-calling fields
+ * intact. Only a chat-serving `openai-http` route does: an agentic hop refuses
+ * tool-demanding values (`unhonourableFields`) and an embeddings route has no
+ * tool channel. Says nothing about whether the upstream honours them.
  */
 function forwardsTools(status: EngineStatus | undefined, role: Role | undefined): boolean {
   return (
@@ -320,12 +301,7 @@ function chainHops({
   )
 }
 
-/**
- * What a chain can be sent: the union of what its hops serve, kept to the
- * endpoints a chain is dispatchable on at all. Union rather than intersection
- * because a chain is usable while any one hop can answer -- the hops that do
- * not serve an endpoint are exactly the ones it advances past.
- */
+/** What a chain can be sent: the union of what its hops serve (not the intersection), since the chain advances past hops that do not serve an endpoint. */
 function chainServes(walked: readonly ChainHop[]): string[] {
   const union = new Set<string>()
   for (const hop of walked) {
@@ -338,12 +314,7 @@ function chainServes(walked: readonly ChainHop[]): string[] {
   return [...union]
 }
 
-/**
- * A single hop's `context_in`, declared-or-derived exactly as a direct route
- * row would report it -- the menu must not tell a caller two different
- * numbers for the same address depending on whether it was asked for
- * directly or reached through a chain.
- */
+/** A single hop's `context_in`, declared-or-derived as a direct route row reports it, so one address never shows two numbers. */
 function hopContextIn(hop: ChainHop, config: Config): number | undefined {
   if (hop.route === undefined) {
     return undefined
@@ -369,12 +340,9 @@ function hopContextOut(hop: ChainHop, config: Config): number | undefined {
 }
 
 /**
- * `context_in`/`context_out` across a chain's hops: the MINIMUM of whichever
- * hops report one, not the first hop's. `tools` demands every hop for the
- * same reason -- a fallback onto a hop with a smaller window is exactly a
- * request built against the first hop's context overflowing the hop it
- * actually lands on. A hop reporting neither is silently skipped rather than
- * collapsing the whole chain to "unknown".
+ * `context_in`/`context_out` across a chain: the MINIMUM of the hops reporting one,
+ * since a fallback onto a smaller window must not be overflowed by a request built
+ * for the first hop. A hop reporting neither is skipped, not "unknown" for the chain.
  */
 export function chainContext(
   walked: readonly ChainHop[],
@@ -391,33 +359,19 @@ export function chainContext(
 }
 
 /**
- * A chain is not any one engine's route, so it omits engine/upstream/model/
- * egress entirely, and `hops` is what stands in for them: the ordered
- * leaf addresses this id actually resolves to, present here and on no route
- * row. `declared_hops` is that list as the operator wrote it, including
- * `@/<chain-id>`, and is present on every chain row.
- * Without `hops` a healthy chain is the least informative row in the address
- * book -- every field naming a destination absent, and `unavailable_hops`
- * absent too precisely because nothing is broken -- so a caller cannot tell
- * a chain from a bare model id, nor that `ornith` and `@/llama/ornith` are
- * one destination listed twice.
+ * A chain omits engine/upstream/model/egress; `hops` stands in for them (the ordered
+ * leaf addresses it resolves to), and `declared_hops` is the operator's text
+ * including `@/<chain-id>`. Without `hops` a healthy chain would be the least
+ * informative row and `ornith` vs `@/llama/ornith` would not read as one destination.
  *
- * `streaming` and `capabilities` come from its FIRST hop -- that is the hop
- * a request starts on, and the one whose shape a caller writes its request
- * against -- except `context_in`/`context_out`, which are the minimum across
- * every hop that reports one (`chainContext`): a fallback onto a smaller hop
- * must not overflow the window a caller sized against the first.
+ * `streaming` and `capabilities` come from the FIRST hop (where a request starts),
+ * except `context_in`/`context_out` (`chainContext`, the minimum).
  *
- * `state` and `tools` both take EVERY hop, for opposite reasons. `runChain`
- * advances past a hop that cannot answer rather than failing the chain, so
- * the chain is usable exactly as long as one hop is: `state` is the first
- * hop that can answer, and `unavailable_hops` names the ones that cannot --
- * a chain limping on a fallback still says `installed` and says what it is
- * limping on. When no hop can answer there is no such hop, the state is
- * `unavailable`, and every hop is listed. `tools` instead demands every hop:
- * a fallback is precisely when a tool call would otherwise land on an agent
- * that cannot honour it, so one such hop anywhere makes the whole chain
- * unsafe to send a tool loop to.
+ * `state` and `tools` take EVERY hop, for opposite reasons. `runChain` advances past
+ * a hop that cannot answer, so `state` is the first hop that can and
+ * `unavailable_hops` names the rest (none able: `unavailable`, all listed). `tools`
+ * demands every hop: a fallback is when a tool call would land on an agent that
+ * cannot honour it.
  */
 async function chainRow({
   ctx,
@@ -457,13 +411,9 @@ async function chainRow({
 }
 
 /**
- * Cursor lists dozens of ids per base model, one per reasoning depth and
- * priority tier (`cursorModels.ts`'s own grammar) -- a menu built straight
- * off `config.routes` would show every one of them as its own row. This
- * replaces that whole run with one row per base, its `reasoning` capability
- * listing the levels `dispatch.ts`'s own `resolveCursorBase` can actually
- * reach for it, so the menu and the dispatcher never disagree about what a
- * base offers.
+ * Cursor lists dozens of ids per base model (reasoning depth, priority tier;
+ * `cursorModels.ts`). This collapses them to one row per base whose `reasoning`
+ * lists the levels `resolveCursorBase` can reach, so menu and dispatcher agree.
  */
 export function collapseCursorRoutes(routes: readonly ResolvedRoute[]): ResolvedRoute[] {
   const cursorRoutes = routes.filter((r) => r.engine === CURSOR_ENGINE_ID && r.model !== undefined)
@@ -495,16 +445,11 @@ export function collapseCursorRoutes(routes: readonly ResolvedRoute[]): Resolved
 }
 
 /**
- * `GET /openai/v1/models`: every dispatchable address, as a row carrying its
- * own capabilities rather than a bare id -- async and authoritative, so
- * `state` reflects a real probe rather than the sync lifecycle cache.
+ * `GET /openai/v1/models`: every dispatchable address with its own capabilities;
+ * async, so `state` reflects a real probe, not the sync lifecycle cache.
  *
- * `comfy` is listed too, now that it has a real `serves` (the mediated
- * proxy's own paths, not a content endpoint): it is addressable like every
- * other engine, and this menu is the address book. `capabilities` is empty
- * for its row -- comfy has no `[[model]]` capability shape to report -- but
- * `serves` still tells a caller it does not speak chat, exactly as a
- * modelless audio engine's own `serves` (`/openai/v1/audio/speech`) does.
+ * `comfy` is listed too: addressable like every engine. Its `capabilities` is
+ * empty (no `[[model]]` shape) but `serves` tells a caller it does not speak chat.
  */
 async function listRows(ctx: DoorContext): Promise<ModelRow[]> {
   const config = ctx.getConfig()

@@ -1,8 +1,4 @@
-/**
- * What an agentic hop reads off the caller's chat body: the prompt channels,
- * the fields no agent CLI can honour, and the claude-only fields it can
- * (`reasoning_effort`, `response_format` json_schema, image parts).
- */
+/** What an agentic hop reads off the caller's chat body: the prompt channels, the fields no agent CLI can honour, and the claude-only ones it can (`reasoning_effort`, `response_format` json_schema, image parts). */
 
 import { messageText } from './llamaSlots.ts'
 import { isRecord } from './records.ts'
@@ -90,29 +86,15 @@ export function jsonSchemaOf(body: Record<string, unknown>): string | undefined 
 }
 
 /**
- * Whether a field's VALUE demands something no agent CLI has a channel for:
- * `agents.ts`'s whole contract is a prompt string in and answer text out
- * (`parse` yields a `result` string, `delta` an answer fragment), and an
- * agent's own `tools` are engined's read-only floor rather than the
- * caller's. So neither half of a tool loop can cross the boundary in either
- * direction, and dropping such a field silently hands a caller's tool loop
- * prose it will parse as an answer.
+ * Whether a field's VALUE demands something no agent CLI has a channel for: the contract is
+ * a prompt string in and answer text out, and an agent's own `tools` are engined's read-only
+ * floor, so a tool loop cannot cross the boundary and dropping such a field would hand it
+ * prose parsed as an answer. Both OpenAI spellings are covered (`functions`/`function_call`
+ * and `tools`/`tool_choice`).
  *
- * Both spellings are here: a client sending OpenAI's original
- * `functions`/`function_call` pair asks for exactly what `tools`/
- * `tool_choice` asks for, so covering only the newer names leaves the same
- * tool loop reading prose under a different key.
- *
- * Keyed on the value and not the key, because the values that ask for
- * nothing are exactly what an agent already does: an empty `tools` offers
- * none, `tool_choice: "none"` forbids them outright, `"auto"` permits prose,
- * and `response_format: {type: "text"}` IS prose. Several
- * OpenAI-compatible clients send those unconditionally, and refusing them
- * would refuse traffic that wants nothing.
- *
- * `parallel_tool_calls` is absent: it constrains how tool calls are issued,
- * never that any are, so a body carrying it either also carries a `tools`
- * that demands them or asks for nothing at all.
+ * Keyed on the value: empty `tools`, `tool_choice: "none"`/`"auto"` and `response_format:
+ * {type: "text"}` ask for nothing, and several clients send them unconditionally.
+ * `parallel_tool_calls` is absent: it constrains how calls are issued, never that any are.
  */
 const AGENTIC_UNHONOURABLE: Record<string, (value: unknown) => boolean> = {
   tools: (v) => !Array.isArray(v) || v.length > 0,
@@ -132,18 +114,11 @@ export interface LaunchShape {
 }
 
 /**
- * Which of those fields this body carries a demanding value for, in the
- * order a caller would read them back. A caller's `null` unsets a wire
- * default (`withoutCallerNulls`) rather than demanding anything.
- *
- * A `"none"` choice is read across fields, not just on its own: it is the
- * caller asking for prose outright, so the tool list it accompanies demands
- * nothing either -- and a client that sends `"none"` is by definition one
- * carrying a list, which is the very shape this refusal exists to let
- * through.
- *
- * Image parts are named as `image input` unless the launch is claude outside
- * research mode and every image is a data URL it can be handed as a file.
+ * Which fields this body carries a demanding value for, in the order a caller would read
+ * them back. A caller's `null` unsets a wire default (`withoutCallerNulls`). A `"none"`
+ * choice is read across fields: it asks for prose, so the accompanying tool list demands
+ * nothing, which is the shape this refusal exists to let through. Image parts are named
+ * `image input` unless the launch is claude outside research mode and every image is a data URL.
  */
 export function unhonourableFields(body: Record<string, unknown>, shape: LaunchShape): string[] {
   const noneChosen = body.tool_choice === 'none' || body.function_call === 'none'

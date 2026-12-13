@@ -1,9 +1,6 @@
 import type { ModelCapabilities, Role, VisionKind } from './types.ts'
 
-/**
- * The door's OpenAI-surface paths, spelled once. A `serves` list, a dispatch
- * check and a route table that spell one differently disagree silently.
- */
+/** The door's OpenAI-surface paths, spelled once so `serves`, dispatch and the route table cannot disagree silently. */
 export const CONTENT_ENDPOINT_CHAT = '/openai/v1/chat/completions'
 export const CONTENT_ENDPOINT_EMBEDDINGS = '/openai/v1/embeddings'
 export const CONTENT_ENDPOINT_SPEECH = '/openai/v1/audio/speech'
@@ -21,15 +18,10 @@ export const CONTENT_ENDPOINT_COUNT_TOKENS = '/anthropic/v1/messages/count_token
 export const OPENAI_MODELS_PATH = '/openai/v1/models'
 
 /**
- * The one door path a role answers to the exclusion of every other role.
- * `embedding` and `rerank` are each a dedicated model kind serving a verb
- * nothing else serves: a chat GGUF asked to rerank has no such endpoint, and
- * a reranker asked to chat produces a score, not a turn.
- *
- * A role absent from this table (`chat`, `vision`) answers every path its
- * engine serves that is not claimed here. That is what keeps a fourth role
- * from silently inheriting both verbs: adding it means deciding whether it
- * owns a path, in this one table.
+ * The one door path a role answers to the exclusion of others: `embedding` and `rerank` are
+ * dedicated model kinds serving a verb nothing else serves. A role absent here (`chat`,
+ * `vision`) answers every unclaimed path its engine serves, so a new role must decide in
+ * this one table whether it owns a path.
  */
 const ROLE_ENDPOINT: Partial<Record<Role, string>> = {
   embedding: CONTENT_ENDPOINT_EMBEDDINGS,
@@ -47,25 +39,14 @@ interface RouteServesFields {
 }
 
 /**
- * The door paths one route answers, which its engine's own `serves` cannot
- * say on its own: a role that claims a path answers only that path, a role
- * that claims none answers everything no other role claims, and a route with
- * no role (agentic, proxied, media) whatever its engine serves.
+ * The door paths one route answers, which its engine's `serves` cannot say: a role that
+ * claims a path answers only that, one that claims none answers everything unclaimed, and
+ * a roleless route (agentic, proxied, media) whatever its engine serves.
  *
- * Translations is the one path a role cannot decide, because it is the model
- * file and not the role that separates a whisper route that opted in from
- * one that did not. The default is to omit `translate`, which does not serve
- * the path. `translate = true` is an explicit opt-in to a verb whose English
- * can be confidently wrong; it is not a quality claim. Every stt route on an
- * engine whose spec serves that path would otherwise inherit it, English-only
- * weights and all, and an English-only model handed the flag transcribes
- * instead of failing.
- *
- * Completions is the same shape of question for a different reason: every
- * local llama route's engine spec lists it (llama-server's `/infill` answers
- * for any resident GGUF), but not every GGUF is worth pointing a FIM client
- * at, so a route opts in with `fim` rather than inheriting it just for being
- * on the engine.
+ * Translations is decided by the model file, not the role: omitting `translate` does not serve
+ * the path, and `translate = true` is an opt-in to a verb whose English can be confidently wrong
+ * (inheriting it would hand English-only weights a flag they silently ignore).
+ * Completions: every local llama engine lists `/infill`, but not every GGUF suits FIM, so a route opts in with `fim`.
  */
 export function routeServes(route: RouteServesFields, engineServes: readonly string[]): string[] {
   const { role, translate, fim } = route
@@ -83,15 +64,7 @@ export function routeServes(route: RouteServesFields, engineServes: readonly str
     : withTranslate.filter((path) => path !== CONTENT_ENDPOINT_COMPLETIONS)
 }
 
-/**
- * One route's own resolved capability fields, alongside the model they
- * describe -- absent `model` reports the fields a modelless route declared
- * directly on itself. An engine with several model-bearing routes reports
- * one of these per route rather than merging them into a single answer: two
- * routes on the same engine may genuinely differ (different context windows
- * on different upstream tiers, for one), and merging would silently pick a
- * winner the way `EnginesResponse` never has elsewhere.
- */
+/** One route's resolved capability fields with its model (absent `model`: a modelless route's own). Reported per route, not merged: routes on one engine can differ (context window per upstream tier) and merging would silently pick a winner. */
 export interface EngineCapability extends ModelCapabilities {
   model?: string
   /** The door paths this one route answers -- see `routeServes`. */

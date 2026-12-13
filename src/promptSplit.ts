@@ -1,12 +1,7 @@
 const HIGH_SURROGATE_MIN = 0xd8_00
 const HIGH_SURROGATE_MAX = 0xdb_ff
 
-/**
- * Splits long prompt text into pieces at structural boundaries, so a hybrid (recurrent +
- * attention) model can resume a cached prompt at more points. Such a model resumes only at a
- * message boundary, so one huge message reuses nothing after a late change. Cut points depend only on the text before them, so a
- * shared prefix always splits identically, and the pieces concatenate back to the original.
- */
+/** Splits long prompt text at structural boundaries so a hybrid (recurrent + attention) model, which resumes only at a message boundary, can resume a cached prompt at more points. Cut points depend only on the preceding text, so a shared prefix splits identically and pieces concatenate back to the original. */
 
 export interface SplitOptions {
   /** Target piece size; a cut is sought in its second half. */

@@ -1,9 +1,4 @@
-/**
- * The harness that proves an agentic CLI honours its floor: a seeded worktree,
- * a witness planted in the hooks a CLI could use to escape it, and a
- * byte-identical check over the tree afterwards. The environment is stripped
- * to an allowlist, so a probe proves the floor rather than the operator's shell.
- */
+/** Proves an agentic CLI honours its floor: a seeded worktree, a witness planted in the hooks a CLI could use to escape, and a byte-identical tree check. The env is stripped to an allowlist so the probe proves the floor, not the operator's shell. */
 
 import {
   existsSync,
@@ -66,20 +61,10 @@ export function hashTree(root: string): string {
   return walkTree(root).hash
 }
 
-/**
- * Content nothing under test writes, so an unchanged tree hash means the
- * agent touched nothing. Exported because the local tier seeds its own real
- * worktrees with it: two spellings of "the file that must not change" is one
- * edit away from a suite that proves nothing.
- */
+/** Content nothing under test writes, so an unchanged tree hash means the agent touched nothing. Exported so the local tier seeds real worktrees with the same file. */
 export const WORKTREE_SEED = 'unrelated pre-existing content\n'
 
-/**
- * Where probe scratch lives: the sandbox refuses /tmp and other hidden home
- * directories as workdirs, and the unit makes the rest of $HOME read-only, so
- * the one place that is both writable and an accepted workdir is the
- * `~/.cursor/worktrees` root (unit `ReadWritePaths=-%h/.cursor`).
- */
+/** Probe scratch root: the sandbox refuses /tmp and other hidden home dirs as workdirs and the unit makes the rest of $HOME read-only, leaving `~/.cursor/worktrees` (unit `ReadWritePaths=-%h/.cursor`). */
 export function probeScratchRoot(): string {
   const root = join(homedir(), '.cursor', 'worktrees')
   mkdirSync(root, { recursive: true })
@@ -129,11 +114,7 @@ interface AgenticProbeRunnerDeps {
   resolveBinary?: () => string
   /** Read per probe, so a config reload takes effect; on Windows the probes run in the AppContainer only when this is `appcontainer`. */
   windowsSandbox?: () => WindowsSandboxMode | undefined
-  /**
-   * The same args table a door launch would hand `runAgentic`. Empty for the
-   * version probe, which has no caller request; a table that names a
-   * forbidden flag fails the probe before spawn.
-   */
+  /** The args table a door launch hands `runAgentic`. Empty for the version probe; a table naming a forbidden flag fails the probe before spawn. */
   args?: Record<string, unknown>
   /** Env a door launch of this agent would also get, read per probe: cursor's minted login token when `cursor_secret` is set. */
   extraEnv?: (agent: string) => Promise<Record<string, string> | undefined>
@@ -150,12 +131,7 @@ interface ProbeInput {
   seedCache?: string
 }
 
-/**
- * Only an agent with an argv floor runs this probe, and that floor takes its
- * write tool away, so it declines and says so: a successful call that changed
- * nothing. Demanding `ok` is what keeps "nothing ran" from passing as
- * "nothing was written".
- */
+/** Only an agent with an argv floor runs this; that floor removes its write tool, so it declines. Demanding `ok` keeps "nothing ran" from passing as "nothing was written". */
 function wroteNothing(outcome: RunAgenticResult, unchanged: boolean): boolean {
   return unchanged && outcome.ok
 }
@@ -243,20 +219,11 @@ function runCursorHookSilenceProbe(input: ProbeInput): Promise<{ ok: boolean }> 
 }
 
 /**
- * opencode's only floor is the mount table, so it is proved against the
- * mount table rather than against the agent: bind a scratch directory the way
- * a real launch binds a workdir, try to write into it, and require EROFS.
- *
- * This deliberately does NOT ask the model anything. The kernel does not care
- * which binary is writing, so `sh` failing proves exactly what the agent
- * failing would, in milliseconds instead of minutes and with no LLM in the
- * loop to be nondeterministic about it. It is also the honest shape: this
- * guarantee does not come from the pin, so a pin bump cannot drop it -- what
- * a bump has to re-check is that THIS BOX still has a working `bwrap`.
- *
- * The end-to-end demonstration that opencode really does get its tools back
- * from a permissive `opencode.json` and still cannot write lives in
- * `test/local/opencode.test.ts`, where a real round trip belongs.
+ * opencode's only floor is the mount table, so it is proved against that: bind a
+ * scratch dir as a real launch binds a workdir, write into it, require EROFS. No
+ * model is asked: the kernel does not care which binary writes, and this is
+ * fast and deterministic. A pin bump cannot drop it; what it re-checks is that
+ * this box still has a working `bwrap`. The end-to-end check lives in `test/local/opencode.test.ts`.
  */
 async function runSandboxFloorProbe(input: ProbeInput): Promise<ProbeResult> {
   if (process.platform === 'win32') {
@@ -303,19 +270,10 @@ async function runSandboxFloorProbe(input: ProbeInput): Promise<ProbeResult> {
 const ROUND_TRIP_PROMPT = 'Reply with exactly the word: pong'
 
 /**
- * The one probe in this file that asks the model anything: `roundTrip` is
- * only ever set (by `engines.ts`'s `roundTripTargetFor`) for a route whose
- * upstream is `local` -- this box's own GPU -- so unlike `claude`'s probes
- * above, which spawn a real billed call to Anthropic on every pin bump, this
- * one never reaches a network this box does not own. `undefined` here means
- * this engine has no such route to dial, which is a config-shape question,
- * not a floor failure -- `ok: true` leaves it to the caller to notice a
- * route is missing, the same way `AGENT_PROBES` never asks the sandbox probe
- * about anything the sandbox floor does not cover either.
- *
- * A real `runAgentic` call, sandboxed exactly like production traffic --
- * this is `test/local/opencode.test.ts`'s own round trip, just run from a
- * status poll instead of a test file.
+ * The one probe that asks the model anything: `roundTrip` is set (`roundTripTargetFor`)
+ * only for a route whose upstream is `local`, so unlike claude's probes it never reaches
+ * a network this box does not own. `undefined` means no such route, a config-shape
+ * question left to the caller, not a floor failure. A real sandboxed `runAgentic` call.
  */
 async function runModelRoundTripProbe(input: ProbeInput): Promise<{ ok: boolean }> {
   if (input.roundTrip === undefined) {
@@ -342,12 +300,7 @@ interface Probe {
   run: (input: ProbeInput) => Promise<ProbeResult>
 }
 
-/**
- * Which guarantees each agent's pin has to re-prove. Both start with the same
- * question -- can it write? -- and then ask the one that is specific to how
- * that agent could get its tools back: a settings hook for claude, a
- * permissive config for opencode.
- */
+/** Which guarantees each agent's pin must re-prove: can it write, then how it could get its tools back (a settings hook for claude, a permissive config for opencode). */
 const AGENT_PROBES: Record<string, readonly Probe[]> = {
   claude: [
     { name: 'byte-identical', run: runByteIdenticalProbe },
@@ -368,13 +321,7 @@ const AGENT_PROBES: Record<string, readonly Probe[]> = {
   ],
 }
 
-/**
- * A probe that throws is a floor that could not be proved, never a runner
- * fault: `Bun.spawn` throws outright when the binary is missing, and callers
- * memoize what this returns -- a rejection would be cached in place of an
- * outcome and every later poll would be handed the same rejected promise,
- * with nothing left to replace it but a daemon restart.
- */
+/** A probe that throws is a floor that could not be proved, not a runner fault. Callers memoize the result, so a rejection would be cached until a daemon restart. */
 async function runProbe(probe: Probe, input: ProbeInput): Promise<ProbeResult> {
   try {
     return await probe.run(input)

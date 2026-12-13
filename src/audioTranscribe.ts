@@ -1,8 +1,4 @@
-/**
- * The transcription endpoint: whisper locally or a remote provider, the bias
- * prompt each accepts, and the streaming path a caller reaches only by asking
- * for it — the plain verb still answers exactly what whisper-server serves.
- */
+/** The transcription endpoint: whisper locally or a remote provider, each one's bias prompt, and the streaming path reached only by asking; the plain verb still answers exactly what whisper-server serves. */
 
 import {
   type AnyTranscriptionRequestBody,
@@ -32,20 +28,10 @@ import {
 import { errMessage, parseRecord } from './records.ts'
 import { type UpstreamEndpoint, upstreamUrl } from './upstream.ts'
 
-/**
- * ElevenLabs returns words with timings, so `srt`/`vtt` are buildable — and
- * building them means owning a subtitle writer for a format no consumer has
- * asked this door for. Rejected while that is still true, in the same spirit
- * as `SPEECH_RESPONSE_FORMATS` rejecting mp3 rather than mislabelling WAV.
- */
+/** ElevenLabs returns timed words so `srt`/`vtt` are buildable, but that means owning a subtitle writer no consumer has asked for; rejected, like `SPEECH_RESPONSE_FORMATS` rejecting mp3 rather than mislabelling WAV. */
 const REMOTE_TEXT_RESPONSE_FORMATS = new Set(['text'])
 
-/**
- * The ElevenLabs Scribe dialect. `model` is the door's own resolved model --
- * the route's `model` (`@/elevenlabs/scribe_v1`), never `req.engine`, which
- * names the engine and would send the literal string "elevenlabs" as a
- * model id and earn a 422.
- */
+/** The ElevenLabs Scribe dialect. `model` is the route's resolved model (`@/elevenlabs/scribe_v1`), never `req.engine`, which would send the literal "elevenlabs" and earn a 422. */
 export async function transcribeRemote(
   req: TranscriptionRequestBody,
   remote: UpstreamEndpoint,
@@ -96,45 +82,25 @@ export async function transcribeRemote(
   return { status: STATUS_OK, contentType: JSON_CONTENT_TYPE, body: { text } }
 }
 
-/**
- * The path the wrapper in front of whisper answers with frames. Not the
- * OpenAI verb's own path: that one stays exactly what whisper-server has
- * always served, so a caller that does not ask to stream reaches the same
- * handler it always did.
- */
+/** The wrapper's streaming-frames path, distinct from the OpenAI verb's so a caller not asking to stream reaches the unchanged whisper-server handler. */
 const TRANSCRIPTION_STREAM_PATH = '/v1/audio/transcriptions/stream'
 
 /**
- * Whisper's `initial_prompt` is a fixed window -- half the text context, 224
- * tokens -- and vocabulary past it does not reach the decoder at all. The door
- * has no tokenizer, so the window is held as terms and term length: 24 terms
- * of at most 40 characters is ~960 characters, close under the window, and a
- * term longer than that is a phrase, which biases a whole sentence rather than
- * a name.
- *
- * The cap lives here because the limit is whisper's, not any caller's. Two
- * consumers guessed it independently and disagreed about which vocabulary
- * survives, which is the failure a shared door exists to prevent.
+ * Whisper's `initial_prompt` is a fixed window (half the text context, 224 tokens); more
+ * vocabulary never reaches the decoder. With no tokenizer, hold it as terms: 24 of at most
+ * 40 characters (~960 chars, under the window); a longer term is a phrase biasing a whole
+ * sentence. The cap is whisper's, so it lives here rather than as per-consumer guesses.
  */
 const MAX_BIAS_TERMS = 24
 const MAX_BIAS_TERM_LENGTH = 40
 
 /**
- * The comma-separated vocabulary the engine will actually see, or `undefined`
- * when none of it is usable -- an empty `initial_prompt` is not the same as no
- * initial prompt, and the field belongs absent rather than blank.
- *
- * Newest first: a bias prompt exists to carry a name the model has never seen,
- * and corrections are appended as they are taught, so spending the cap on the
- * front of the list drops exactly the terms just added for this conversation.
- * Order within what survives is the caller's own, so a prompt already under
- * the cap round-trips unchanged.
- *
- * Truncated rather than refused. The recording is already uploaded and the
- * prompt is a hint, so a 400 costs the caller a transcription to protect a
- * bias term, and the term it protects is the one the model needs least. What
- * makes the drop honest is that the rule is one rule, stated here and the same
- * for every caller, instead of a per-consumer guess.
+ * The comma-separated vocabulary the engine will see, or `undefined` when none is usable
+ * (an empty `initial_prompt` is not an absent one). Newest first: corrections are
+ * appended as taught, so cutting from the front drops exactly the terms just added.
+ * Order within the survivors is the caller's, so a prompt under the cap round-trips.
+ * Truncated, not refused: the recording is uploaded and the prompt is a hint, so a 400
+ * would cost a transcription to protect the term the model needs least.
  */
 function cappedBiasPrompt(prompt: string | undefined): string | undefined {
   if (prompt === undefined) {
@@ -175,11 +141,7 @@ function vettedTranscriptFrame(frame: Frame): Record<string, unknown> | undefine
   return out
 }
 
-/**
- * The upload goes up as its own body rather than inside a multipart form: this
- * route is the door's, not OpenAI's, and the per-request levers whisper takes
- * ride in the query string instead of earning a parser on the far side.
- */
+/** The upload goes up as its own body, not a multipart form: this route is the door's, and per-request levers ride in the query string. */
 async function transcribeStreamed(
   req: AnyTranscriptionRequestBody,
   privateUrl: string,

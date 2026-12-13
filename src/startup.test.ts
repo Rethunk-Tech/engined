@@ -1,10 +1,4 @@
-/**
- * Startup exit codes, proven by spawning `src/main.ts` rather than by calling
- * into it: the thing under test is what the process exits with, and only a
- * real spawn observes that. The unit carries `RestartPreventExitStatus=78`,
- * so an exit code of 1 here is not a cosmetic difference -- it is a restart
- * loop against a fault no restart can clear.
- */
+/** Startup exit codes, proven by spawning `src/main.ts`: only a real spawn observes the exit code, and the unit's `RestartPreventExitStatus=78` makes exit 1 a restart loop against an unclearable fault. */
 
 import { expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -64,11 +58,9 @@ async function listing(port: number): Promise<{ config_error?: string } | undefi
 const modelsStatus = (port: number) =>
   fetch(`http://127.0.0.1:${port}/openai/v1/models`).then((res) => res.status)
 
-// A spec placeholder the config never supplies is a config fault found at
-// construction. The daemon must not exit (an edit fixes it, a restart cannot):
-// it binds listen_port and reports the fault as 503 and `config_error`. Then
-// the same process proves the reload signals: SIGHUP loads the fixed config,
-// refuses a moved listen_port naming SIGUSR1, and SIGUSR1 moves it.
+// A spec placeholder the config never supplies is a config fault found at construction. The daemon must
+// not exit (an edit fixes it, a restart cannot): it binds listen_port and reports 503 `config_error`. The
+// same process then proves reload: SIGHUP loads the fixed config, refuses a moved listen_port naming SIGUSR1, and SIGUSR1 moves it.
 posixTest('a bad config leaves the door up; SIGHUP loads it, SIGUSR1 moves the port', async () => {
   const [first, second, cursor] = [deadPort(), deadPort(), deadPort()]
   const env = scratchHome(
@@ -125,12 +117,8 @@ posixTest('a bad config leaves the door up; SIGHUP loads it, SIGUSR1 moves the p
   }
 })
 
-// A port already bound (by anything, not necessarily another engined) is
-// fatal rather than a restart-loop candidate -- proven live earlier this
-// session by holding the real 29200 and starting the unit (status=78/CONFIG,
-// NRestarts=0). 39219 here is a second, distinct scratch port from
-// startup.test.ts's other test (39218) -- never 29200, which the real
-// engined.service is bound to and serving on right now.
+// A port already bound (by anything) is fatal, not a restart-loop candidate. 39219 is distinct from the other
+// test's 39218, and never 29200, which the real engined.service serves on.
 test('a port already bound at startup exits 78 naming the port, not a restart loop', async () => {
   const port = 39_219
   const holder = Bun.listen({
@@ -169,10 +157,8 @@ test('a port already bound at startup exits 78 naming the port, not a restart lo
   }
 })
 
-// The unit's RestartPreventExitStatus and FatalError.EXIT_CODE are one fact
-// split across two files that nothing else compares. Without this, changing
-// the constant leaves every test green while every fatal fault becomes a
-// restart loop -- the exact failure the exit code exists to prevent.
+// The unit's RestartPreventExitStatus and FatalError.EXIT_CODE are one fact in two files; without
+// this, changing the constant leaves every test green while every fatal fault becomes a restart loop.
 test('the unit template prevents restart on the same code FatalError exits with', () => {
   const unit = readFileSync(join(import.meta.dir, '../scripts/engined.service.in'), 'utf8')
   const match = unit.match(RX_RESTART_PREVENT_EXIT_STATUS)

@@ -1,8 +1,4 @@
-/**
- * Pointing an agentic CLI at a provider other than its own: the model id that
- * provider knows the route by, and the environment variables that point the
- * CLI at this launch's keyless upstream route.
- */
+/** Pointing an agentic CLI at a provider other than its own: the model id that provider knows, and the env vars pointing the CLI at this launch's keyless upstream route. */
 
 import type { HopResult } from './chain.ts'
 import type { Exec as SecretExec } from './exec.ts'
@@ -16,17 +12,13 @@ import { resolveUpstream } from './upstream.ts'
 const KEYLESS_PLACEHOLDER = 'engined-keyless'
 
 /**
- * The child never holds the provider key. Its base URL is this launch's
- * keyless upstream route (`src/launchUpstream.ts`), which strips the
- * placeholder and adds the real credential in whatever header the upstream's
- * `secret` names. claude sends `ANTHROPIC_API_KEY` as `x-api-key`, so the
- * placeholder rides there; `ANTHROPIC_AUTH_TOKEN` is never set.
- *
- * Every model tier is pointed at the same `model`, so nothing silently
- * falls back to an Anthropic-named tier this endpoint does not serve. The
- * telemetry/agent-feature vars are cheap to carry and keep a read-only
- * completion from spawning machinery nobody asked for against a billing
- * account this call was never going to use.
+ * The child never holds the provider key. Its base URL is this launch's keyless upstream
+ * route (`launchUpstream.ts`), which strips the placeholder and adds the real credential in
+ * the header the upstream's `secret` names. claude sends `ANTHROPIC_API_KEY` as `x-api-key`,
+ * so the placeholder rides there; `ANTHROPIC_AUTH_TOKEN` is never set. Every model tier is
+ * pointed at the same `model` so nothing falls back to an Anthropic-named tier this endpoint
+ * does not serve; the telemetry vars keep a read-only completion from spawning machinery
+ * against a billing account it never used.
  */
 function redirectEnv({
   baseUrl,
@@ -69,14 +61,7 @@ export function claudeModelEnv(model: string): Record<string, string> {
   }
 }
 
-/**
- * The id an upstream actually knows this model by: a route's own
- * `wire_model` when it declared one (an address segment that cannot spell
- * the real id, e.g. an `org/model` slug), else the address segment itself.
- * Shared by the agentic redirect and the remote HTTP proxy: both hand this
- * id straight to someone else's service, where the address a caller dialed
- * would simply 404.
- */
+/** The id an upstream knows this model by: a route's `wire_model` (for an address segment that cannot spell it, e.g. an `org/model` slug), else the segment. Shared by the agentic redirect and the remote HTTP proxy, where the dialed address would 404. */
 export function resolveUpstreamModelId(
   config: Config,
   engineId: string,
@@ -96,13 +81,7 @@ export function resolveUpstreamModelId(
 type RedirectResolution =
   { ok: true; env: Record<string, string> } | { ok: false; result: HopResult }
 
-/**
- * A failed secret is a 5xx: `runChain` advances past a dead engine rather
- * than failing every consumer of the chain for one unconfigured remote key,
- * and a lone request to just this engine surfaces the fix command directly.
- * The resolved endpoint is thrown away: the forwarder resolves it again per
- * request, and the child only ever gets `keylessBaseUrl`.
- */
+/** A failed secret is a 5xx so `runChain` advances past a dead engine instead of failing every consumer for one unconfigured remote key. The resolved endpoint is discarded: the forwarder re-resolves per request and the child only gets `keylessBaseUrl`. */
 interface RedirectOptions {
   upstream: Upstream
   engineId: string
