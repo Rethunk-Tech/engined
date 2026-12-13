@@ -1,101 +1,74 @@
 #:schema ./config.schema.json
-# engined worked example.
+# engined worked example. Reference: docs/configuration.md.
 #
 # Copy this to $XDG_CONFIG_HOME/engined/config.toml (~/.config/engined/config.toml
-# on a box with no XDG_CONFIG_HOME set) and edit it for your machine: which
-# engines you actually have images for, which GGUFs you actually downloaded,
-# and which agent_version you've actually proved. A config naming a file
-# that isn't on disk, or an engine whose spec directory isn't installed,
-# fails loudly at parse rather than starting broken -- see src/config.ts for
-# the exact rules this file is validated against, and src/config-example.test.ts
-# for the test that keeps this file itself honest.
+# when XDG_CONFIG_HOME is unset) and edit it for your machine: the engines you
+# have images for, the GGUFs you downloaded, the agent_version you have proved.
+# A config naming a missing file or an uninstalled spec directory fails at
+# parse. src/config-example.test.ts keeps this file loadable.
 #
-# Every first-class key below is one of a closed set (src/configParse.ts's
-# TOP_KEYS / ENGINE_KEYS / MODEL_KEYS / UPSTREAM_KEYS / ROUTE_KEYS / CHAIN_KEYS)
-# -- a typo'd key fails parse by design rather than doing nothing silently.
-# Whatever isn't first-class for a given engine belongs in that engine's
-# [engine.args] table; whatever isn't first-class for a given route belongs
-# in that route's [route.args] table. Both reach the process argv verbatim.
+# Every first-class key is one of a closed set (src/configKeys.ts); a typo'd
+# key fails parse. Anything else belongs in the engine's [engine.args] or the
+# route's [route.args], which reach the process argv verbatim.
 #
-# Five tables describe a machine. An [[upstream]] is where the bytes for a
-# request come from. An [[engine]] is a way to execute a request. A [[model]]
-# (optional -- declare one only where there's a capability worth recording)
-# is a name with capabilities. A [[route]] pairs an engine with an upstream
-# and, where one applies, a model, and carries everything specific to that
-# pairing: filename, role, keep_resident, args. A [[chain]] is an ordered
-# fallback list of route addresses. None of the five owns another.
+# Five tables: [[upstream]] is where a request's bytes come from, [[engine]]
+# is a way to execute it, [[model]] (optional) names capabilities, [[route]]
+# pairs an engine with an upstream and, where one applies, a model, and
+# [[chain]] is an ordered fallback list of route addresses.
 
-listen_port = 29200 # IANA-unassigned.
-# Omitted, this is 600 (`DEFAULT_CHAT_TIMEOUT_SECONDS` in src/config.ts).
-# 1200 here covers a cold load of a 25 GB-class GGUF plus a full-window
-# prefill: measured 153s for 100k tokens, degrading with depth (1291 t/s
-# at 3.5k, 654 at 100k), so generation on top of that exceeds 600.
+listen_port = 29200
+# Omitted, this is 600 (DEFAULT_CHAT_TIMEOUT_SECONDS in src/config.ts). 1200
+# covers a cold load of a 25 GB-class GGUF plus a full-window prefill.
 chat_timeout_seconds = 1200
-agent_timeout_seconds = 3600 # an agentic CLI reading a repo runs in minutes, not seconds.
+agent_timeout_seconds = 3600
 stream_stall_seconds = 60    # a streamed answer its client stops reading is aborted after this.
 agentic_concurrency = 4      # live /openai/v1 agentic launches; over-cap is 429.
-# Directories tmpfs'd inside the agent sandbox before the workdir bind, so a
-# launch aimed at one checkout cannot read its siblings. Empty list disables.
 # DNS names allowed in Host besides IPs, localhost, this machine's hostnames and
-# its tailnet name. Any other name is refused (DNS rebinding). Empty by default.
+# its tailnet name. Empty by default.
 allowed_hosts = []
+# Directories tmpfs'd inside the agent sandbox before the workdir bind. Empty disables.
 sandbox_mask = ["/usr/local/src", "/mnt", "/media", "/srv"]
-# Windows only: "appcontainer" runs claude, cursor and opencode in a Windows
-# AppContainer; "off" refuses them. Untested on real Windows (HUMANS.md).
+# Windows only: "appcontainer" or "off". Untested on real Windows (HUMANS.md).
 windows_sandbox = "off"
 
-# `disable = true` on an [[engine]], [[upstream]], [[route]] or [[chain]]
-# takes it out of service without deleting it. A disabled engine stays
-# reported by /engined/v1/engines as `disabled` with `state = "unavailable"`
-# and its routes drop; a disabled upstream drops every route naming it; a
-# disabled route drops just that pairing, siblings survive; a disabled chain
-# is not served at all. A chain hop whose engine, upstream or route is
-# disabled drops silently out of that chain rather than failing it -- a chain
-# left with no hops drops too.
+# `disable = true` on an [[engine]], [[upstream]], [[route]] or [[chain]] takes
+# it out of service without deleting it; see docs/configuration.md.
 #
 # This box answers locally: claude, elevenlabs and openai would each send a
-# prompt or a recording to someone else's GPU, so they stay declared below --
-# for the day that changes -- and disabled.
+# prompt or a recording to someone else's GPU, so they are declared and disabled.
 
 # ---------------------------------------------------------------------------
-# Upstreams: where the bytes for a route actually come from.
+# Upstreams
 # ---------------------------------------------------------------------------
 
-# Reserved: this box. Every route that runs here names it explicitly, and the
-# id refuses `base_url` or `secret` so it can never be pointed off-machine.
+# Reserved: this box. The id refuses `base_url` and `secret`.
 [[upstream]]
 id = "local"
 egress = "none"
 
 # Moonshot serves an Anthropic-shaped endpoint, so an agentic engine built for
-# Claude can be pointed at it with no protocol change. `wire = "anthropic"` is
-# the whole reason the route pairing below works.
+# Claude can use it unchanged.
 [[upstream]]
 id = "moonshot"
 base_url = "https://api.kimi.com/coding/"
 secret = { service = "moonshot-api", username = "kimi-k2.7-code", header = "x-api-key" }
 egress = "remote"
 wire = "anthropic"
-# Extra headers on every remote hop. `Host` and the header `secret` names
-# are refused at parse — they would override what engined sets.
+# Extra headers on every remote hop. `Host` and the `secret` header are refused.
 # [upstream.headers]
 # anthropic-version = "2023-06-01"
 #
 # A potluck donation also carries `fingerprint` (64 hex) and, when the donor
-# set one, `monthly_cap_usd`. The ceiling is the cost those calls themselves
-# reported this UTC month; engined does not price tokens. Liveness goes back
-# only when this table is set, and the bearer is a keyring item, never a
-# literal in this file:
+# set one, `monthly_cap_usd`. Liveness is posted only when [potluck] is set; the
+# bearer is a keyring item.
 #
 # [potluck]
 # callback_url = "https://potluck.example/api/callback/status"
 # callback_secret = { service = "potluck", username = "callback" }
 
-# The config web UI (`engined --configsvc`, its own unit) reads these. engined
-# only validates them. Without `password_hash` it mints a random token on every
-# start and logs the URL (`engined --configsvc-url`); `password_hash` is the
-# optional static alternative, an argon2id hash from `engined --hash-password`.
-# `port` must differ from `listen_port` and `cursor_port`.
+# The config web UI (`engined --configsvc`, its own unit). Without
+# `password_hash` it mints a token each start (`engined --configsvc-url`);
+# `password_hash` is an argon2id hash from `engined --hash-password`.
 #
 # [configsvc]
 # enable = false
@@ -119,26 +92,22 @@ secret = { service = "openai-api", username = "default", header = "authorization
 egress = "remote"
 wire = "openai"
 
-# OpenRouter serves both wire shapes from one account: an OpenAI-shaped API
-# at /api/v1, and an Anthropic-compatible gateway at /api that a Claude CLI
-# can point at with no protocol change. One provider, two wires, two rows --
-# the OpenAI-shaped one proven live end to end below; the Anthropic gateway
-# stays off until a route through it gets the same proof, on a separate path.
+# OpenRouter serves an OpenAI-shaped API at /api/v1 and an Anthropic-compatible
+# gateway at /api: two wires, two rows. The Anthropic gateway stays off until a
+# route through it is proven live.
 [[upstream]]
 id = "openrouter"
 base_url = "https://openrouter.ai/api/v1"
 secret = { service = "openrouter-api", username = "claude-code", header = "authorization", scheme = "Bearer" }
 egress = "remote"
 wire = "openai"
-# A wildcard route names this upstream, so max age is required: a failed
-# fetch otherwise has no bound at which to drop the cached /models list.
+# A wildcard route names this upstream, so max age is required.
 inventory_max_age_seconds = 86400
 inventory_refresh_seconds = 3600
-# Make catalog models unavailable: a glob over the full wire id (* spans /),
-# or a /regex/ (unanchored).
+# Hide catalog models: a glob over the wire id (* spans /) or an unanchored /regex/.
 # exclude_models = ["openai/*", "/:free$/"]
 
-# No trailing /v1 -- the claude CLI appends /v1/messages itself.
+# No trailing /v1: the claude CLI appends /v1/messages itself.
 [[upstream]]
 id = "openrouter-anthropic"
 disable = true
@@ -151,143 +120,76 @@ wire = "anthropic"
 # llama: the one local openai-http engine, router mode over llama.cpp.
 # ---------------------------------------------------------------------------
 
-# Each engine id below resolves to engines/<id>/spec.toml, shipped with this
-# repo. What's in THIS file is only what one install differs from another by
-# -- image, devices and the container command live in the spec, not here.
+# Each engine id resolves to engines/<id>/spec.toml. This file holds only what
+# differs per install; image, devices and the container command are spec.
 [[engine]]
 id = "llama"
-# engined expands the tilde to an absolute path for the bind mount, routing
-# `~/.local/share/` through the same XDG_DATA_HOME-aware base its own install
-# directory uses -- so this tree stays that directory's sibling, never inside
-# it, even when XDG_DATA_HOME overrides where both live. install.sh syncs the
-# install directory from the repo, and a sync must never be able to reach
-# real model weights.
+# The tilde expands through the XDG_DATA_HOME-aware base the install directory
+# uses, so this tree stays that directory's sibling (see docs/configuration.md § Paths).
 models_dir = "~/.local/share/engined-models/llm"
-# How many GGUFs may be resident at once across roles (chat, vision, embedding,
-# rerank below) -- first-class because occupancy is engined's job, not
-# llama.cpp's. Below the role count, roles share slots and a cold role evicts
-# the least recently used idle one. Fatal at parse if it drops below the number
-# of keep_resident roles.
+# GGUFs resident at once across roles. Below the role count, a cold role evicts
+# the least recently used idle one. Fatal below the number of keep_resident roles.
 models_max = 4
 ready_timeout_s = 180
 idle_stop_seconds = 900
 
-# llama-server's own process flags. Whatever isn't first-class above lands
-# here untouched; a route's own [route.args] wins over the same key.
+# llama-server's process flags; a route's [route.args] wins over the same key.
 [engine.args]
-parallel = -1 # llama.cpp's auto: 4 slots sharing ONE unified ctx pool,
-# not 4 windows of ctx-size. Fine as an engine-level
-# default for the small roles -- the door admits against
-# that same slot count without the child having to split
-# its pool. ornith overrides it below to buy real
-# context. Full reasoning: spec.toml.
+parallel = -1 # llama.cpp's auto: 4 slots sharing one unified ctx pool; ornith overrides it below. See spec.toml.
 ctx-size = 32768      # floor for any route whose own [route.args] omits it.
 cache-type-k = "q8_0"
 cache-type-v = "q8_0"
-# --no-models-autoload is NOT a config knob: router mode + per-role
-# occupancy is what this engine kind IS, and it's structural in the spec.
 
-# `upstream` is `local` here since this engine only ever serves this box's
-# own llama.cpp. `filename` must sit under the engine's models_dir and must
-# actually exist on disk; both are checked at parse, not deferred to a 400 on
-# first request.
+# `filename` must sit under the engine's models_dir and exist on disk; both are
+# checked at parse.
 [[route]]
 engine = "llama"
 upstream = "local"
 model = "ornith"
 filename = "gbuzhf/Ornith-1.5-35B-A3B-Abliterated-MTPv2-25G-ICE.gguf"
 split_messages = true # Opt-in: user messages over 8000 chars are split at blank lines and
-# closing tags (never inside a code fence or JSON) so this hybrid model resumes
-# its cached prompt past a change inside one huge message; see docs/tuning.md.
-role = "chat"                                                         # chat | vision | embedding | rerank. Required: occupancy is one
-# resident GGUF per role, so without a role models_max has
-# nothing to share out.
-fim = true # Opts this route into POST /openai/v1/completions
-# (input_prefix/input_suffix mapped onto llama-server's own
-# /infill) alongside chat on the same GGUF -- every resident
-# model answers /infill, but not every one is worth pointing a
-# FIM client at, so this is per route rather than inherited
-# from the engine.
-# keep_resident = true   # Load at engine start and reload whenever this role
-# falls idle. A different model on this role still
-# wins the swap -- this only decides what the role
-# returns to. Pins the container up too, since
-# idle-stop stops the container rather than a model,
-# so the engine's share of the pool is never returned.
-# vision_bridge = "@/llama/vision"   # Opt-in: ornith is text-only, so a caller
-# that attaches an image (VS Code, say) gets it captioned by the named
-# role = "vision" route first, spliced into the request as "[Image N:
-# <caption>]" text, then dispatched here -- see docs/http-api.md. Fatal
-# at parse on anything but a role = "chat" route, and the address must
-# resolve to an enabled role = "vision" route.
-# slot_long_threshold = 4096   # Engined-only, never rendered into the preset
-# INI: the token count at or above which the door's
-# own slot placement (below `[route.args].parallel`)
-# calls a prompt "long" and reserves it one of this
-# route's ceil(parallel / 2) long slots, so a small
-# side request (a completion, a title) never lands by
-# llama's own cross-request LRU on the slot holding a
-# long chat's cached prefix and overwrites it.
-# Defaults to 4096 when left unset.
+# closing tags so this hybrid model resumes its cached prompt; see docs/tuning.md.
+role = "chat"         # chat | vision | embedding | rerank. Required: one resident GGUF per role.
+fim = true            # Opts into POST /openai/v1/completions (llama-server /infill) beside chat.
+# keep_resident = true   # Reload whenever this role falls idle; pins the container up. See docs/configuration.md.
+# vision_bridge = "@/llama/vision"   # Opt-in: ornith is text-only, so an attached image is
+# captioned by this role = "vision" route first; see docs/http-api.md.
+# slot_long_threshold = 4096   # Default 4096. Token count at or above which a prompt takes
+# one of the route's ceil(parallel / 2) long slots; see docs/tuning.md.
 
-# A route's [route.args] section is the rendered llama-server preset INI
-# for that route, passed through verbatim -- the channel proven to reach
-# argv (POST /models/load's own args array is not). Omit spec-* entirely
-# on a headless (non-draft) GGUF: naming them there is llama-server exiting
-# 1 at load, and that failure isn't checkable at config parse time.
+# A route's [route.args] is the rendered llama-server preset INI, the channel
+# proven to reach argv. Omit spec-* on a headless (non-draft) GGUF: llama-server
+# exits 1 at load, which config parse cannot check.
 [route.args]
-# Every chat route wants this. Without it llama-server does not use the
-# GGUF's own chat template, so its native tool-call parser is not the one in
-# play and the model's own call format -- Qwen's `<tool_call>` block, for one
-# -- can reach the client as ordinary content instead of as `tool_calls`.
-# A consumer then has a call it cannot see; a voice front-end reads the tags
-# out loud. `chat_template_kwargs` (enable_thinking) is only honoured under
-# it too. Verified in the child's argv, the same way `embedding` below was.
+# Every chat route wants this: without it llama-server skips the GGUF's chat
+# template, so a model's own tool-call format can reach the client as content
+# instead of `tool_calls`. `chat_template_kwargs` (enable_thinking) needs it too.
 jinja = true
 spec-type = "draft-mtp"
-spec-draft-p-min = 0.1  # measured on AMD Strix Halo (Ryzen AI Max+ 395, 128 GB); do not copy without re-measuring yours.
-spec-draft-n-max = 1    # measured on AMD Strix Halo (Ryzen AI Max+ 395, 128 GB); ladder and burst-vs-sustained caveat: docs/tuning.md.
-# Full reasoning: engines/llama/spec.toml.
-# 262144 split across 2 slots = two independent 131072 windows. -np 2 halves
-# ctx-size per slot, which is the lever that buys them; 262144 is also this
-# model's n_ctx_train, so no RoPE scaling is involved. Costs ~5.1 GiB of q8_0
-# KV (27.20 GiB loaded against a 23.13 GiB GGUF). Two ornith requests then run
-# concurrently and a third queues.
+spec-draft-p-min = 0.1  # measured on one box; re-measure yours. See docs/tuning.md § Speculative decoding.
+spec-draft-n-max = 1    # see docs/tuning.md § Speculative decoding and § Quoting decode numbers.
+# 262144 across 2 slots is two 131072 windows (the model's n_ctx_train, no RoPE
+# scaling), costing ~5.1 GiB of q8_0 KV. A third request queues.
 ctx-size = 262144
 parallel = 2
 
-# Embeddings live under the same per-role occupancy as chat/vision. Picked
-# for native 32768 context -- a header that declares a shorter window needs
-# RoPE scaling to stretch, which is one more thing to get wrong.
+# Embeddings share the per-role occupancy of chat and vision.
 [[route]]
 engine = "llama"
 upstream = "local"
 model = "embed"
 filename = "Qwen/Qwen3-Embedding-0.6B-GGUF/Qwen3-Embedding-0.6B-Q8_0.gguf"
 role = "embedding"
-# Successful sub-5s calls fold into one journal line per minute; failures and
-# slower calls still log in full. Absent (the default) logs every request.
+# Successful sub-5s calls fold into one journal line per minute. Absent logs every request.
 log = "summary"
 
-# Without this the child launches without `--embeddings` and every
-# request 501s ("This server does not support embeddings. Start it with
-# --embeddings"). The preset INI key is `embedding`, not `embeddings` --
-# the CLI flag and the INI key are spelled differently. Confirmed live via
-# /proc/<pid>/cmdline on the embed child: this key renders as `--embeddings`
-# in its real argv, and a request through the door then returns a
-# 1024-length vector instead of 501.
+# Required: without it the child launches without `--embeddings` and every
+# request 501s. The INI key is `embedding`, not `embeddings`.
 [route.args]
 embedding = true
 
-# Rerank: a second-stage scorer for retrieval. `role = "rerank"` answers
-# /openai/v1/rerank and nothing else, exactly as `embedding` answers only
-# /openai/v1/embeddings -- one resident GGUF per role, so a reranker and an
-# embedder are both resident without evicting each other or the chat model.
-#
-# Send `{model, query, documents}` and read back `{results: [{index,
-# relevance_score}]}`, scored against the caller's own documents. `index` is
-# into the array as sent, so the caller reorders its own list rather than
-# trusting a copy of the text to come back.
+# Rerank answers /openai/v1/rerank and nothing else. Send `{model, query,
+# documents}`; `results[].index` is into the array as sent.
 [[route]]
 engine = "llama"
 upstream = "local"
@@ -295,97 +197,59 @@ model = "rerank"
 filename = "prithivMLmods/Qwen3-Reranker-0.6B-seq-cls-GGUF/Qwen3-Reranker-0.6B-seq-cls.Q8_0.gguf"
 role = "rerank"
 
-# The same trap as `embedding` above, and measured with the control that
-# probe lacked: without this key the loaded child answers 501 ("This server
-# does not support reranking. Start it with `--reranking`"), with it the
-# endpoint scores correctly. The INI key is `rerank`; the CLI aliases are
-# `--rerank` and `--reranking`. Router mode does not autoload for this verb
-# the way it does for chat, which engined's own start handles.
-#
-# The `-seq-cls` conversion, not the plain one: llama.cpp reranks through a
-# sequence-classification head, which the stock Qwen3-Reranker export does
-# not carry. Measured on this file against the pinned build -- query "How do
-# I stop a container?" over three documents scored the docker one 0.907 and
-# the two irrelevant ones at 7.8e-11 and 4.9e-11.
+# Required: without it the child answers 501. The INI key is `rerank`. The
+# `-seq-cls` conversion is needed because llama.cpp reranks through a
+# sequence-classification head the stock Qwen3-Reranker export lacks.
 [route.args]
 rerank = true
 
-# Vision: the GGUF and its mmproj both sit under models_dir, so the role is
-# registered like any other. mmproj is an ordinary [route.args] key, not
-# first-class -- check output fidelity against a known image before treating
-# vision as working; a broken mmproj build can return the wrong content
-# silently rather than erroring.
+# Vision: the GGUF and its mmproj both sit under models_dir. Check output
+# against a known image before trusting it; a broken mmproj build can answer
+# wrong without erroring.
 [[route]]
 engine = "llama"
 upstream = "local"
 model = "vision"
 filename = "Qwen/Qwen3-VL-8B-Instruct-GGUF/Qwen3VL-8B-Instruct-Q8_0.gguf"
 role = "vision"
-vision = "describe"                                                       # reads a scene back in prose; see the ocr route below
+vision = "describe"   # reads a scene back in prose; see the ocr route below
 
 [route.args]
-# Passed through verbatim, so this is the path as the CONTAINER sees it --
-# models_dir is bind-mounted at /models, and llama does not resolve
-# mmproj relative to the model file.
+# The path as the container sees it: models_dir is bind-mounted at /models.
 mmproj = "/models/Qwen/Qwen3-VL-8B-Instruct-GGUF/mmproj-Qwen3VL-8B-Instruct-F16.gguf"
-no-mmproj-offload = true                                                              # this GPU crashes llama-server on vision load without it.
+no-mmproj-offload = true  # this GPU crashes llama-server on Qwen3-VL load without it.
 
-# A second vision role: PaddleOCR reads a non-memorizable test string back
-# character for character -- real OCR, not a captioned guess. Loads in ~1.2s
-# and holds ~937 MiB in GTT (unified memory, not VRAM). ftype is BF16, so no
-# quantisation caveat, and no-mmproj-offload is not needed here -- measured
-# both ways, no crash either way; that flag on the route above is specific to
-# Qwen3-VL's vision load on this GPU, not a general vision-route requirement.
+# A second vision role: PaddleOCR reads printed characters back.
 [[route]]
 engine = "llama"
 upstream = "local"
 model = "ocr"
 filename = "PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF.gguf"
 role = "vision"
-# What this model does with an image, which `role` does not say: it reads the
-# characters printed in one rather than describing a scene. Both kinds take an
-# image and answer in text, so this is the only thing that tells them apart --
-# and it is what decides which ground-truth check the vision probe sends here.
-# Asked to describe the two-colour image the describe check uses, this model
-# answers with degenerate repetition. Absent means "describe".
+# "read" (characters in the image) or "describe" (the default when absent); it
+# decides which probe check runs. This model answers a describe check with
+# degenerate repetition.
 vision = "read"
 
 [route.args]
-# Passed through verbatim, so this is the path as the CONTAINER sees it --
-# models_dir is bind-mounted at /models, and llama does not resolve
-# mmproj relative to the model file.
 mmproj = "/models/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
 
 # ---------------------------------------------------------------------------
-# Agentic engines: a CLI launched with writing structurally disabled, read
-# through the same openai-shaped door as everything else.
+# Agentic engines: a CLI launched with writing structurally disabled.
 # ---------------------------------------------------------------------------
 
-# The read-only floor (no --add-dir, no permission-bypass flags) is
-# prepended by engined in code, never written here -- a file is a place it
-# could be removed from. Everything else about the invocation is yours.
+# The read-only floor is prepended by engined in code, never written here.
 [[engine]]
 id = "claude"
 disable = true # sends every prompt to Anthropic; leave off until that's wanted.
-# bunx fetches exactly this pin. Whatever you put here must be a version
-# YOU have proved -- engined re-runs the read-only-floor probe against a new
-# pin before it will serve requests through it. Do not copy this value
-# assuming it's still current; it's whatever was proved on this box when
-# this example was written.
+# bunx fetches exactly this pin. Use a version you have proved: engined re-runs
+# the read-only-floor probe against a new pin before serving through it.
 agent_version = "2.1.258"
-# No [engine.args] output-format here: this agent's launch in agents.ts sets
-# --output-format json unconditionally in code on every launch, so this key
-# is never a real tunable -- a config value that disagreed with it would
-# silently break every parseEnvelope call, which is the same last-wins
-# duplication class as the read-only floor, and assertNoForbiddenFlags refuses
-# it for exactly that reason. [engine.args] still applies to whatever claude
-# flags actually ARE yours to set (max-turns, model, ...).
+# No [engine.args] output-format: the launch sets --output-format json in code,
+# and assertNoForbiddenFlags refuses a config that sets it.
 
-# A [[model]] is optional -- declared only where there's a capability worth
-# recording -- and unrelated to any engine or upstream; it names nothing
-# about who can reach it. Values are Anthropic's own published figures for
-# this model, not a guess: input/output modalities, context window in each
-# direction, and the reasoning-effort levels it accepts.
+# A [[model]] is optional and independent of any engine or upstream: modalities,
+# context window each way, and the reasoning-effort levels it accepts.
 [[model]]
 id = "sonnet-5"
 input = ["text", "image"]
@@ -394,142 +258,96 @@ context_in = 200000
 context_out = 64000
 reasoning = ["none", "low", "high"]
 
-# engined asks Anthropic's Models API what it serves at start and every
-# `model_refresh_seconds` (default 3600), using ANTHROPIC_API_KEY or the
-# Claude CLI's own login, and caches the answer under the state dir. Every
-# model it lists is routed as @/claude/<id without "claude-" and any date>
-# with the capabilities Anthropic reports, so no [[route]] below is needed
-# for a model to appear. A [[route]] for the same model wins field by field:
-# declare one to rename, pin capabilities, or hide a model (`disable = true`).
-# The menu marks one route per engine `default`: the newest Sonnet, or
-# `default_model` below. `default_model` names a route's `model` segment.
+# engined lists what Anthropic's Models API serves at start and every
+# `model_refresh_seconds`, and routes each as @/claude/<id>, so no [[route]] is
+# needed for a model to appear. A declared [[route]] wins field by field. See
+# docs/configuration.md § Model discovery.
 # default_model = "sonnet-5-5"
 # model_refresh_seconds = 3600
 
-# Declared routes are only needed to override discovery. A declared claude
-# route with no capabilities still reports image input (every current Claude
-# family accepts it).
-#
-# No upstream: ambient means the CLI's own subscription login rather than an
-# API token, and an ambient route's egress is always "remote". The model still
-# reaches the CLI verbatim (it is what makes @/claude/sonnet-5 and
-# @/claude/opus-5 launch different processes), so "wire_model" carries the id
-# Anthropic actually serves -- measured: the CLI refuses "sonnet-5" and
-# "sonnet" outright, and answers on "claude-sonnet-5".
+# No upstream: ambient means the CLI's own subscription login, egress "remote".
+# The CLI refuses "sonnet-5" and answers on "claude-sonnet-5", so wire_model
+# carries the id Anthropic serves.
 [[route]]
 engine = "claude"
 model = "sonnet-5"
 wire_model = "claude-sonnet-5"
 # display_name = "Claude Sonnet 5"  # presentation only; callers still address @/claude/sonnet-5
 
-# Moonshot serves an Anthropic-shaped endpoint, so this is the same agentic
-# kind as the route above with a different upstream and a different model id
-# -- not a second protocol. `k3` is passed to the CLI verbatim as the
-# upstream model to run, so it has to be the name Moonshot actually serves,
-# not a prettier local alias.
+# Same agentic kind, Moonshot upstream. `k3` goes to the CLI verbatim, so it
+# must be the name Moonshot serves.
 [[route]]
 engine = "claude"
 upstream = "moonshot"
 model = "k3"
 
-# OpenRouter's Anthropic-compatible gateway: the same agentic kind as the two
-# routes above with a different upstream, the wire-compatible pairing rather
-# than a protocol translation. Off because openrouter-anthropic is -- pairing
-# "claude" with the OpenAI-wire "openrouter" upstream instead is a wire
-# mismatch, refused at registry construction the moment the engine is
-# enabled, and so is not declared here at all.
+# OpenRouter's Anthropic-compatible gateway; off because openrouter-anthropic
+# is. Pairing "claude" with the OpenAI-wire "openrouter" upstream is a wire
+# mismatch refused when the engine is enabled.
 [[route]]
 engine = "claude"
 upstream = "openrouter-anthropic"
 model = "sonnet-5"
 wire_model = "anthropic/claude-sonnet-5" # OpenRouter refuses the bare "sonnet-5".
 
-# opencode is a local agentic CLI pointed back at THIS door, so a turn taken
-# through it runs on the box's own GPU and is dispatched, chained and
-# accounted for like every other call here. Its route names the `local`
-# upstream for that reason: the prompt does not leave the machine.
+# opencode is a local agentic CLI pointed back at this door, so a turn runs on
+# the box's own GPU and is dispatched, chained and accounted like any other
+# call; its route names the `local` upstream. engined writes its provider
+# config pointing at listen_port with the route's `wire_model` as the model to
+# dial. That must be the qualified `@/llama/ornith`: the route's own segment
+# would point opencode at itself.
 #
-# opencode is configured by file rather than by flags: engined writes its
-# provider config pointing back at listen_port, naming the route's
-# `wire_model` as the model to dial. That is why `wire_model` here is the
-# qualified `@/llama/ornith` and not the route's own segment -- the segment
-# names THIS route, so handing it back would point opencode at itself, and
-# `dispatch.ts`'s resolveModel never falls through a bare string to an
-# engine/model match. A qualified address resolves on its own, so no
-# `[[chain]]` has to exist to redirect the callback.
+# `model` names the brain: `@/opencode/ornith` is opencode running on ornith.
 #
-# `model` names the brain rather than the job: `@/opencode/ornith` reads as
-# "opencode running on ornith", and a second local brain is another route
-# beside this one rather than another alias.
-#
-# The floor: opencode exposes NO flag that restricts its tools, and its config
-# floor is overridable by an opencode.json in the workdir or any ancestor of
-# it (measured -- config is discovered by walking up, and rules are
-# last-wins). So engined runs it under bwrap with the workdir bound read-only,
-# and refuses the launch outright if bwrap is missing. That floor stops
-# writing; it does not stop reading, because the sandbox shares the host
-# network namespace in order to reach this door at all.
+# opencode has no flag restricting its tools, and an opencode.json in the
+# workdir or any ancestor overrides its config floor. So engined runs it under
+# bwrap with the workdir read-only and refuses the launch if bwrap is missing.
+# That stops writing, not reading: the sandbox shares the host network
+# namespace to reach this door.
 [[engine]]
 id = "opencode"
 agent_version = "1.18.26"
 
-# The model a caller names to run an opencode task, and -- via `wire_model` --
-# the address opencode is handed to dial back for its own answers.
 [[route]]
 engine = "opencode"
 upstream = "local"
 model = "ornith"
 wire_model = "@/llama/ornith"
 
-# cursor's floor is a mode (--mode ask), not a tool allowlist -- measured
-# clean against 2026.10.08-4f5c08d in docs/security-model.md. Ambient only:
-# `CURSOR_API_KEY` is checked against Cursor's own key format client-side
-# before any network attempt, so no third-party upstream key can ever pass
-# it (see engines/cursor/spec.toml and src/agents.ts's cursor entry) --
-# every launch uses this box's own logged-in Cursor account and sends its
-# prompt to Cursor's cloud, the same posture as claude, elevenlabs and
-# openai above, and disabled for the same reason.
-# With no CLI login on this box (a headless one, say), a Cursor API key in the
-# keyring signs cursor in instead: each launch gets a one-hour token minted
-# from it as CURSOR_AUTH_TOKEN, and the key never reaches the agent. Store it:
+# cursor's floor is a mode (--mode ask), not a tool allowlist (docs/security-model.md).
+# Ambient only: no third-party upstream key passes CURSOR_API_KEY's client-side
+# format check (engines/cursor/spec.toml). Every launch uses this box's logged-in
+# Cursor account and sends its prompt to Cursor's cloud, so it is disabled.
+# With no CLI login, a Cursor API key in the keyring signs cursor in instead
+# (one-hour CURSOR_AUTH_TOKEN per launch; the key never reaches the agent):
 #   secret-tool store --label='engined cursor' service engined name cursor username api-key
 # cursor_secret = { service = "cursor", username = "api-key" }
 [[engine]]
 id = "cursor"
 disable = true
-# Whatever pin you've actually proved on this box -- see claude's own
-# comment above for what "proved" means here.
-# cursor self-updates in place, so this pin goes stale on its own schedule,
-# not on yours: test:local reads it and fails loudly the moment the installed
-# binary disagrees, which is the intended way to find out.
+# A pin you have proved, as for claude. cursor self-updates, so test:local
+# fails when the installed binary disagrees with it.
 agent_version = "2026.10.08-4f5c08d"
-# No [engine.args] output-format or mode here: cursor's launch in agents.ts
-# sets --output-format stream-json and --mode ask unconditionally in code,
-# so both keys are never real tunables -- assertNoForbiddenFlags refuses a
-# config that tries either.
+# No [engine.args] output-format or mode: the launch sets --output-format
+# stream-json and --mode ask in code, and assertNoForbiddenFlags refuses both.
 
 [[route]]
 engine = "cursor"
 model = "composer-2.5"
 
 # ---------------------------------------------------------------------------
-# Media engines: each serves a fixed job via a modelless route
-# (@/engine/upstream), selected by engine id rather than a choice of files.
-# They idle longer than llama.cpp: a media model reload is cheap next to a
-# 25 GB GGUF swap, and jobs arrive in bursts rather than back-to-back.
+# Media engines: a fixed job via a modelless route (@/engine/upstream). They
+# idle longer than llama.cpp because a media model reload is cheap.
 # ---------------------------------------------------------------------------
 
 [[engine]]
 id = "chatterbox-multi"
 idle_stop_seconds = 1800
-# Weights are fetched into models_dir by POST /engined/v1/engines/chatterbox-multi/obtain;
-# chatterbox-en names the same directory, so the word aligner both use is stored once.
+# Fetched by POST /engined/v1/engines/chatterbox-multi/obtain; chatterbox-en
+# names the same directory, so the shared word aligner is stored once.
 models_dir = "~/.local/share/engined-models/chatterbox"
-# Cold start to first audio measures ~41s against the 60s default, and that
-# margin is what a sibling engine's GPU load eats first.
 ready_timeout_s = 90
-# Listed by GET /engined/v1/engines; the server has no endpoint to ask. These are
-# chatterbox.mtl_tts.SUPPORTED_LANGUAGES in resemble-ai/chatterbox.
+# Listed by GET /engined/v1/engines (chatterbox.mtl_tts.SUPPORTED_LANGUAGES upstream).
 languages = [
   "ar", "da", "de", "el", "en", "es", "fi", "fr", "he", "hi", "it", "ja",
   "ko", "ms", "nl", "no", "pl", "pt", "ru", "sv", "sw", "tr", "zh",
@@ -539,17 +357,12 @@ languages = [
 engine = "chatterbox-multi"
 upstream = "local"
 
-# Chatterbox Turbo, kept alongside the one above rather than replacing it: a
-# different checkpoint with a one-step diffusion decoder, English-only, and
-# noticeably quieter output. It runs faster than realtime where the
-# multilingual engine does not; roughly half that gain is MIOPEN_FIND_MODE=FAST
-# baked into this image and the rest is the model. Numbers live in one place,
-# docs/engines.md, rather than being restated wherever they are relevant.
+# Chatterbox Turbo: English-only, one-step diffusion decoder, quieter output,
+# faster than realtime. Figures: docs/engines.md.
 [[engine]]
 id = "chatterbox-en"
 idle_stop_seconds = 1800
 models_dir = "~/.local/share/engined-models/chatterbox"
-# ~29s cold start; same reasoning as chatterbox-multi above.
 ready_timeout_s = 90
 languages = ["en"]
 
@@ -561,19 +374,15 @@ upstream = "local"
 id = "kokoro"
 idle_stop_seconds = 1800
 models_dir = "~/.local/share/engined-models/kokoro"
-# Longer than the 60s default: app.py's decoder bucket warm-up runs before
-# /health can answer (see engines.md), and a cold MIOpen cache (first boot,
-# or the named volume not yet populated) pays real JIT-compile time for it.
+# app.py's decoder warm-up runs before /health answers; a cold MIOpen cache adds JIT time.
 ready_timeout_s = 120
-# GPU access comes from the spec; set these to replace it. Empty lists mean none,
-# for a box with no GPU (build the image with `--build-arg TORCH_BACKEND=cpu`).
-# An NVIDIA card takes `--build-arg TORCH_BACKEND=cu130` and, through the NVIDIA
-# Container Toolkit's CDI, devices = ["nvidia.com/gpu=all"] with group_add = [].
+# GPU access comes from the spec; these replace it. Empty means none (build with
+# `--build-arg TORCH_BACKEND=cpu`). NVIDIA: `--build-arg TORCH_BACKEND=cu130`
+# and devices = ["nvidia.com/gpu=all"] with group_add = [].
 # devices = []
 # group_add = []
-# Container environment, merged over the spec's. kokoro reads these two: a
-# British English voice (voices are listed in engines/kokoro/app.py; only lang
-# codes "a" and "b" are installed).
+# Container environment merged over the spec's: a British English voice
+# (voices in engines/kokoro/app.py; lang codes "a" and "b" only).
 # [engine.env]
 # KOKORO_VOICE = "bf_emma"
 # KOKORO_LANG_CODE = "b"
@@ -582,17 +391,14 @@ ready_timeout_s = 120
 engine = "kokoro"
 upstream = "local"
 
-# The CPU voice, its default voice baked into its image, and the only
-# engine here that asks for no GPU at all -- which is the reason to pick it
-# over kokoro or the chatterbox engines for a voice channel: it speaks while a 25 GB GGUF
-# stays resident, instead of contending with it.
+# The CPU voice, default voice baked into its image: it speaks while a large
+# GGUF stays resident instead of contending with it.
 [[engine]]
 id = "piper"
 idle_stop_seconds = 1800
-# The image's baked voice needs nothing here. To pick another, give the engine a
-# models_dir and name the voice's .onnx on a route below; any Piper voice from
-# huggingface.co/rhasspy/piper-voices works, with its .onnx and .onnx.json side
-# by side in models_dir.
+# To pick another voice, give the engine a models_dir and name the .onnx on a
+# route below; any voice from huggingface.co/rhasspy/piper-voices works, with
+# its .onnx and .onnx.json side by side.
 # models_dir = "~/.local/share/engined-models/piper"
 
 [[route]]
@@ -607,42 +413,25 @@ upstream = "local"
 
 [[engine]]
 id = "whisper"
-# Required here, unlike the chatterbox engines or kokoro: whisper's spec.toml bind-mounts
-# this path read-only and its own artifact-fetch commands write into it. An
-# engine that omits models_dir while its spec needs one fails loudly at spec
-# load naming the unresolved placeholder -- it does not start half-broken.
+# Required: the spec bind-mounts this path read-only and its artifact-fetch
+# commands write into it.
 models_dir = "~/.local/share/engined-models/whisper"
 idle_stop_seconds = 1800
-ready_timeout_s = 300                                # whisper.cpp's own model load is slower than a container boot.
+ready_timeout_s = 300   # whisper.cpp's model load is slower than a container boot.
 # [engine.args]
 # threads = 8   # CPU threads for VAD and request handling; whisper.cpp's default when unset.
-# Streaming transcriptions each spawn their own whisper-cli with its own GPU copy of
-# the model: at most WHISPER_MAX_CONCURRENT run at once (default 2) and up to
-# WHISPER_MAX_QUEUE more wait (default 8); anything past that is answered 503.
+# Each streaming transcription spawns its own whisper-cli: at most
+# WHISPER_MAX_CONCURRENT run at once (default 2), WHISPER_MAX_QUEUE more wait
+# (default 8), and the rest get 503.
 # [engine.env]
 # WHISPER_MAX_CONCURRENT = "2"
 # WHISPER_MAX_QUEUE = "8"
 
-# Two model-bearing routes on the one engine rather than two engines: same
-# image, same models_dir, differing only by which weights file starts the
-# container -- "filename" and no "role" is stt's own disposition, checked
-# once the engine's spec has loaded (engines.ts). whisper.cpp loads its model
-# at container start and only one container runs per engine, so switching
-# between these two is a stop-and-restart (EngineRegistry.start), refused
-# with 409 while a transcription is in flight.
-#
-# Word error rate over 8 recorded speech clips (4.3-8.7s, known transcripts),
-# median encode per clip on this box:
-#
-#   medium.en-q8_0   11.5% WER   2715 ms
-#   small.en-q8_0    13.5% WER    929 ms
-#
-# so a consumer waiting on a transcript in a loop names small.en and one that
-# is not names medium.en. Both are English-only; q8_0's quantisation
-# reasoning is in engines/whisper/spec.toml.
-# "filename" may name any whisper.cpp ggml file in models_dir, such as
-# ggml-small.en-q5_1.bin; only the weights an enabled route names have to be
-# on disk, so delete or disable the routes for models this box will not keep.
+# Model-bearing routes on one engine: "filename" and no "role" is stt's shape.
+# Only one container runs per engine, so switching routes is a stop-and-restart,
+# refused with 409 while a transcription is in flight. `filename` may name any
+# whisper.cpp ggml file in models_dir; only enabled routes' weights must exist.
+# medium.en-q8_0 is slower and more accurate than small.en-q8_0 (engines/whisper/spec.toml).
 [[route]]
 engine = "whisper"
 upstream = "local"
@@ -655,23 +444,15 @@ upstream = "local"
 model = "small.en"
 filename = "ggml-small.en-q8_0.bin"
 
-# Not production-safe. The default is to omit `translate`, which is what
-# medium.en, small.en and large-v3-turbo do: they do not serve
-# /openai/v1/audio/translations, and answer it with a 400 naming the address.
-# `translate = true` on the medium route below is the explicit opt-in. It is
-# not a claim the English is right: check the verb against speech you
-# understand before a consumer depends on it.
+# Translation is not production-safe. Routes omit `translate` by default and
+# answer /openai/v1/audio/translations with a 400 naming the address.
+# `translate = true` is an explicit opt-in, not a claim the English is right:
+# check it against speech you understand before a consumer depends on it. See
+# docs/configuration.md § Route keys.
 #
-# Declared here rather than inferred from the filename, because the other
-# failure is silent too: whisper handed the translate flag with English-only
-# weights does not error, it transcribes and returns something that reads
-# like a translation.
-#
-# The multilingual medium is the translating route. large-v3-turbo was
-# fine-tuned on transcription only and returns wrong English for the same
-# Spanish clip, so it stays a transcription route. Download medium with the
-# obtain line in engines/whisper/spec.toml; a box that never asks for a
-# translation should delete it rather than fetch 785 MB.
+# The multilingual medium is the translating route; large-v3-turbo returns
+# wrong English, so it stays transcription-only. Fetch medium with the obtain
+# line in engines/whisper/spec.toml, or delete the route (785 MB).
 [[route]]
 engine = "whisper"
 upstream = "local"
@@ -679,8 +460,7 @@ model = "medium"
 filename = "ggml-medium-q8_0.bin"
 translate = true
 
-# Multilingual transcription, slower than medium.en at English
-# (13.5% WER / 4063 ms against 11.5% / 2715 ms). Does not translate.
+# Multilingual transcription; does not translate.
 [[route]]
 engine = "whisper"
 upstream = "local"
@@ -688,69 +468,41 @@ model = "large-v3-turbo"
 filename = "ggml-large-v3-turbo-q8_0.bin"
 translate = false
 
-# The remote STT engine, and the only one that is not a container. A remote
-# address launches nothing, so its engine declares no models_dir and no
-# idle_stop_seconds -- there is nothing to stop. Which one a caller gets is
-# the route it names on /openai/v1/audio/transcriptions: "whisper" (either of
-# its two models above) stays on this box, "elevenlabs" does not, and the
-# upstream is what says so.
+# The remote STT engine. A remote address launches nothing, so no models_dir or
+# idle_stop_seconds. "whisper" stays on this box and "elevenlabs" does not; the
+# upstream says so.
 [[engine]]
 id = "elevenlabs"
-kind = "stt"      # required: with no spec directory there is nothing else to read it from.
+kind = "stt"      # required: with no spec directory nothing else says what it is.
 disable = true    # sends every recording to ElevenLabs; leave off until that's wanted.
 
 [[route]]
 engine = "elevenlabs"
 upstream = "elevenlabs"
-model = "scribe_v1"     # ElevenLabs' own model id, sent on the wire verbatim: the
-# door's model segment names it directly now, so nothing
-# forwards the engine id "elevenlabs" as a model.
+model = "scribe_v1"     # ElevenLabs' own model id, sent on the wire verbatim.
 
 [[engine]]
 id = "comfy"
-# Comfy's model tree is a host directory like llama's, not baked into the
-# image, and it carries no [[model]] entries: it is a modelless engine,
-# addressed only as @/comfy/local and never at a raw container address.
-# It answers one OpenAI verb, POST /openai/v1/images/generations, and
-# everything a graph can express that the verb cannot -- a custom sampler,
-# a node graph, a video job -- goes through the mediated proxy under
-# /engined/v1/comfy/:engine/:upstream/... instead.
+# A modelless engine, addressed only as @/comfy/local. It answers one OpenAI
+# verb, POST /openai/v1/images/generations; anything else a graph can express
+# goes through /engined/v1/comfy/:engine/:upstream/...
 models_dir = "~/.local/share/engined-models/comfy"
 idle_stop_seconds = 1800
 
-# `cache-lru` is what keeps a checkpoint resident across workflows, and it is
-# load-bearing: comfy holds each loaded model by a WEAK reference, and the
-# strong reference lives in the node-output cache, which by default retains
-# only the workflow currently running. Run a second workflow and the first
-# one's loader-node output is dropped, its ModelPatcher loses its last strong
-# reference, and 27 GB is finalized out from under the next request.
+# `cache-lru` keeps a checkpoint resident across workflows and is load-bearing:
+# comfy holds each loaded model by a weak reference, the strong one lives in the
+# node-output cache, which by default keeps only the running workflow. Without
+# it a second workflow finalizes the first's model, and a consumer alternating
+# image and video work pays a full reload on every switch. `highvram` does not
+# prevent that eviction; it is for steady-state residency.
 #
-# This is not a memory decision and no vram flag prevents it: measured at the
-# moment it happened, comfy reported 94 GB free against the ~6 GB the incoming
-# model needed, so its own free_memory() pass unloads nothing. A consumer that
-# alternates image and video work in one job -- a video-production consumer does, per episode --
-# otherwise pays a full reload on every switch back.
+# The first image after a different workflow runs costs extra (about 28s over a
+# 143s baseline on one box), spread evenly across sampling steps, not
+# kernel recompilation; the cause is a hypothesis (partially displaced
+# weights). The second image is back to baseline.
 #
-# `highvram` is kept for steady-state residency, not for that: it does NOT
-# stop the eviction above, which was measured with it enabled.
-#
-# A smaller cost survives both flags and is worth knowing before someone
-# chases it again. The FIRST image after a different workflow runs costs about
-# 28s extra (171s against a settled 143s +/- 1.6s baseline over eight runs);
-# the second is back to baseline and stays there. So it is one-time per
-# workflow switch, not per image, and a batch amortizes it.
-#
-# It is NOT kernel recompilation: the extra time is spread evenly across all 26
-# sampling steps (~1s each) rather than front-loaded, and comfy's logs mention
-# MIOpen nowhere. The shape fits weights being partially displaced -- comfy's
-# free_memory() can partially_unload a model without removing it from
-# current_loaded_models, which is why no "Requested to load" line appears --
-# so every step pays transfer until the next full run settles it. That last
-# part is a hypothesis; the timing above is measured.
-#
-# Keep an [engine.args] table LAST in its block: every bare key after it
-# belongs to the table, not to the engine, so a following idle_stop_seconds
-# silently becomes an argv flag for the child process instead.
+# Keep [engine.args] last in its block: bare keys after it belong to the table,
+# so a following idle_stop_seconds would become an argv flag.
 [engine.args]
 highvram = true
 "cache-lru" = 50
@@ -759,66 +511,50 @@ highvram = true
 engine = "comfy"
 upstream = "local"
 
-# Which checkpoints the shipped image graph (engines/comfy/text-to-image.json)
-# loads. The graph's wiring is spec because a mis-wired node fails silently;
-# these names are config because they are what this box happens to have on
-# disk. Missing any of them is a 400 naming which, never a black image.
+# Checkpoints the shipped graph (engines/comfy/text-to-image.json) loads. Wiring
+# is spec; these names are config. A missing one is a 400 naming it.
 [route.args]
 unet = "Chroma1-HD.safetensors"
 clip = "t5xxl_fp16.safetensors"
 clip_type = "chroma"
 vae = "ae.safetensors"
 
-# A remote OpenAI-shaped engine: no spec directory, no container, nothing to
-# start -- its upstream's base_url is the whole shape, the same as the remote
-# STT upstream above. This is what lets a consumer stop carrying its own
-# provider key and its own primary/fallback ordering: put the key on the
-# upstream, name the route in a chain, and engined owns both.
+# A remote OpenAI-shaped engine: no spec, no container. Put the key on the
+# upstream, name the route in a chain, and engined owns key and fallback order.
 [[engine]]
 id = "openai"
 kind = "openai-http"
 disable = true       # sends every prompt to OpenAI; leave off until that's wanted.
 
-# Wire defaults for every request through this engine. A caller that sets
-# the same key in its own body wins; these only fill what it left out, and a
-# caller sending the key as an explicit null drops it from the request.
+# Wire defaults for every request through this engine. The caller's body wins;
+# an explicit null from the caller drops the key.
 [engine.args]
 reasoning_effort = "medium"
 
-# Remote routes carry no filename and no role -- nothing is resident, so
-# llama's occupancy rule does not apply. The model id is passed upstream
-# verbatim, so it must be the name the provider actually serves.
+# Remote routes carry no filename or role. The model id goes upstream verbatim.
 [[route]]
 engine = "openai"
 upstream = "openai"
 model = "gpt-5.4-mini"
-# Per-route request filters, applied just before this hop is posted
-# upstream — after [engine.args] fill gaps and the caller overrides them.
-# strip_params = ["temperature"]   # drop these caller (and engine-default) fields
+# Applied just before the hop is posted, after [engine.args] and the caller.
+# strip_params = ["temperature"]   # drop these fields
 # [route.set_params]
 # top_k = 40                       # force these values over the caller
 
-# A second hosted id on the same engine: a consumer that needs vision through
-# this door names it the way it names any other model.
 [[route]]
 engine = "openai"
 upstream = "openai"
 model = "gpt-5.4"
 
-# A second remote OpenAI-shaped engine, same posture as the one above: no
-# spec directory, no container. It shares its id "openrouter" with the
-# upstream of the same name on purpose -- engine ids and upstream ids are
-# separate namespaces, so one id can name both with no conflict.
+# Engine and upstream ids are separate namespaces, so "openrouter" names both.
 [[engine]]
 id = "openrouter"
 kind = "openai-http"
 
-# OpenRouter's real ids are "org/model" -- a slash the address grammar cannot
-# carry, since it is the segment separator. The alias below keeps a stable
-# two-segment name; the wildcard expands the rest of the catalog, encoding
-# each slash as %2F in the address segment and sending the provider id on
-# the wire. The alias is not duplicated when the catalog lists the same
-# wire id.
+# OpenRouter ids are "org/model", and the slash is the address separator. The
+# alias keeps a two-segment name; the wildcard expands the rest of the catalog,
+# encoding each slash as %2F in the address and sending the provider id on the
+# wire. The alias is not duplicated when the catalog lists the same wire id.
 [[route]]
 engine = "openrouter"
 upstream = "openrouter"
@@ -835,9 +571,7 @@ model = "*"
 # A hop may be @/<chain-id>, which inserts that chain's hops in order.
 # ---------------------------------------------------------------------------
 
-# Private is one hop on purpose -- not a degenerate chain, but the name a
-# consumer points at to say "this prompt does not leave the box". Keeping it
-# a chain (rather than a bare model alias) means adding a second local
+# One hop on purpose: "this prompt does not leave the box", and a second local
 # engine later is a config edit, not a consumer change.
 [[chain]]
 id = "chain-private"
@@ -852,14 +586,8 @@ hops = [
   "@/openai/gpt-5.4-mini",
 ]
 
-# Speech and transcription take a chain too. This one degrades on purpose:
-# chatterbox is the voice worth having, kokoro is the fallback, and piper is
-# the one that still speaks when the GPU is entirely spoken for -- it asks for
-# no GPU at all. A consumer names "chain-speech" once and stops caring which
-# of the three is free.
-#
-# Every hop of an audio chain is the modelless two-segment form, because every
-# TTS route here declares no model.
+# Speech chains degrade on purpose: chatterbox, then kokoro, then piper, which
+# needs no GPU. Audio hops are the modelless two-segment form.
 [[chain]]
 id = "chain-speech"
 hops = ["@/chatterbox-multi/local", "@/kokoro/local", "@/piper/local"]
