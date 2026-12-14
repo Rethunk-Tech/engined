@@ -1,3 +1,7 @@
+# rgit release's hook commits only the AUR package files; no gate reads them,
+# so a land of that commit reuses the release commit's pass.
+inert = ["packaging/aur/*/PKGBUILD", "packaging/aur/*/.SRCINFO"]
+
 # Opt-in: a bare gate skips it, gate --e2e runs it. It needs `playwright install chromium` once.
 [gates.e2e]
 run = "bun run test:e2e"
