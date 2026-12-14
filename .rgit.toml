@@ -1,0 +1,2 @@
+[release]
+hook = ["packaging/aur/release.sh"]

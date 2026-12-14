@@ -1,28 +1,24 @@
 #!/usr/bin/env bash
-# Release engined and publish it to the AUR from this machine.
-#
-#   release.sh tag <version>      date the changelog, bump, commit, tag (local)
-#   release.sh publish <version>  push main and the tag, wait for the release
-#                                 workflow, point `engined` at the tarball it
-#                                 attached, publish `engined` to the AUR
+# Publish an engined release to the AUR from this machine. `rgit release vX.Y.Z`
+# runs it as its release hook (.rgit.toml) once the tag is pushed, with
+# RGIT_RELEASE_VERSION and RGIT_RELEASE_TAG set, and lands the commit it makes.
+# A rerun of the same `rgit release` resumes here: each step is a no-op once done.
 #
 # The bundle is architecture-independent, so there is no -bin package. The
 # `engined` package installs the tarball the release workflow builds, so its
 # checksum is that asset's, known only once the workflow has run: it is a commit
-# on top of the tag, made by `publish` and pushed with the next push to main.
+# on top of the tag, which rgit release lands after the hook.
 #
 # The AUR account is shared with packages that are not ours, so the AUR push
 # names its package base and never iterates over the account's repos.
 set -euo pipefail
 
-cmd=${1:-}
-version=${2:-}
-version=${version#v}
-[[ $cmd =~ ^(tag|publish)$ && $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-  echo "usage: ${0##*/} tag|publish <version>" >&2
+version=${RGIT_RELEASE_VERSION:-}
+tag=${RGIT_RELEASE_TAG:-}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $tag == "v$version" ]] || {
+  echo "${0##*/}: run by rgit release (RGIT_RELEASE_VERSION, RGIT_RELEASE_TAG unset or malformed)" >&2
   exit 2
 }
-tag="v$version"
 root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 aur="$root/packaging/aur"
 cd "$root"
@@ -74,31 +70,6 @@ aur_push() {
   rm -rf -- "$work"
 }
 
-# The changelog section for $version, without its heading: the tag annotation
-# body, which the release workflow turns into the GitHub release notes.
-notes() {
-  awk -v h="## $version " 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on' CHANGELOG.md
-}
-
-tag_release() {
-  [[ $(git rev-parse --abbrev-ref HEAD) == main ]] || die "not on main"
-  git diff --quiet HEAD || die "uncommitted changes"
-  git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "$tag already exists"
-  grep -qE '^## \[?Unreleased\]?$' CHANGELOG.md || die "CHANGELOG.md has no '## Unreleased' section"
-
-  sed -i -E "s/^## \[?Unreleased\]?$/## [Unreleased]\n\n## $version - $(date -u +%F)/" CHANGELOG.md
-  sed -i "0,/^  \"version\": .*/s//  \"version\": \"$version\",/" package.json
-  git add CHANGELOG.md package.json
-  git commit -q -m "chore(release): engined $version"
-  {
-    echo "engined $version"
-    echo
-    notes
-  } | git tag -a --cleanup=verbatim "$tag" -F -
-
-  echo "tagged $tag; next: ${0##*/} publish $version"
-}
-
 # The release workflow run for the tag's commit: the run list can lag the push
 # by a few seconds, so it is polled for rather than read once.
 release_run() {
@@ -136,18 +107,11 @@ point_at_asset() {
 }
 
 publish() {
-  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag; run: ${0##*/} tag $version"
-
-  echo "pushing main and $tag:"
-  git log --oneline '@{u}..HEAD'
-  git push -q --atomic origin main "refs/tags/$tag"
+  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag"
   run=$(release_run)
   gh run watch "$run" --exit-status
   point_at_asset
   aur_push engined
 }
 
-case $cmd in
-tag) tag_release ;;
-publish) publish ;;
-esac
+publish

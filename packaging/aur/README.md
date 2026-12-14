@@ -11,20 +11,19 @@ promotion). Each push copies it with `PKGBUILD`, `.SRCINFO` and `engined.install
 
 ## Release
 
-`## Unreleased` in `CHANGELOG.md`, then:
+Entries under `## [Unreleased]` in `CHANGELOG.md`, then:
 
 ```sh
-packaging/aur/release.sh tag 0.1.0       # local only
-packaging/aur/release.sh publish 0.1.0   # pushes
+rgit release v0.1.0
 ```
 
-`tag` dates the changelog, bumps `package.json`, commits, tags.
-
-`publish` pushes main+tag, waits on the release workflow, writes the asset
+rgit dates the changelog, bumps `package.json`, gates, pushes main and the
+tag (its annotation is the changelog section), then runs `release.sh` as its
+hook (`.rgit.toml`). The hook waits on the release workflow, writes the asset
 sha256 into `packaging/aur/engined/PKGBUILD`, regenerates `.SRCINFO`,
-commits `chore(aur): engined <version>`, and pushes `engined` to AUR. The
-checksum cannot exist before the workflow. The `chore(aur)` commit waits
-for the next push to main.
+commits `chore(aur): engined <version>` and pushes `engined` to the AUR; rgit
+lands that commit. The checksum cannot exist before the workflow. Rerun the
+same `rgit release` after a failed step: it resumes at the hook.
 
 Needs Docker (`archlinux:base-devel`), `gh`, and an AUR SSH key (never in
 GitHub).
