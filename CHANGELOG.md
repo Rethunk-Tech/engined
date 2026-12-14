@@ -2,13 +2,13 @@
 
 ## [Unreleased]
 
-## 0.7.0 - 2026-12-13
+## [0.7.0] - 2026-12-13
 
 - The .deb and .rpm packages are no longer built. On Fedora or Debian, remove the package (`sudo dnf remove engined` / `sudo apt remove engined`), then install from `engined-linux-*.tar.gz` with `engined install`, or from Homebrew.
 - Agent calls (claude, cursor, opencode) no longer fail with 502 under the systemd unit on hosts where bwrap could not mount its overlay inside pasta: the unit drops `NoNewPrivileges=` and the seccomp directives that imply it. A sandbox bwrap cannot build now says so in the 502.
 - The llama image builds llama.cpp from a newer PrismML commit, which loads Qwen4 (`qwen4exp`) models, without the embedded web UI whose prebuilt assets were no longer published for the old pin, and with decode as fast as before the bump.
 
-## 0.6.0 - 2026-12-13
+## [0.6.0] - 2026-12-13
 
 - The packaged and prebuilt binaries run their subcommands (`completion`, `man`, `install`, `uninstall`); they started the door instead.
 - On Linux, `engined install` / `engined uninstall` set up and remove the prebuilt archive's systemd --user units from the folder it was unpacked to; rerunning install after unpacking a newer archive is the update.
@@ -47,7 +47,7 @@
 - An engine whose image check fails because docker did not answer (daemon stopped, user not yet in the docker group) says docker is not reachable and how to fix that, instead of telling the user to build an image.
 - The config UI's Starter waits for the host checks and engine list before offering a proposal, and proposes claude or cursor only when that CLI was found on this account, so a quick click can no longer save an empty config or an engine that is refused.
 - `engined --doctor` and the Host checks page skip docker, the GPU devices, the keyring and agent CLIs that no enabled engine needs, check `pasta` beside `bwrap`, fail claude when this account has no Claude login or API key, and give runnable fixes for docker group access and the Fedora keyring package. The Starter requires `bwrap` and `pasta` for every agent CLI.
-## 0.5.0 - 2026-12-12
+## [0.5.0] - 2026-12-12
 
 - The config UI's cursor engine card takes a pasted Cursor API key, stores it in the keyring and sets `cursor_secret`, so cursor works on a machine nobody can sign in at.
 - `cursor_secret` names a keyring item holding a Cursor API key. With it, cursor (and Grok) launches, their read-only check and model discovery sign in with a one-hour token engined mints from the key, so a box with no interactive CLI login still serves cursor. The key itself never reaches the agent.
@@ -57,7 +57,7 @@
 - A fresh install with no `config.toml` now enables the `claude` and `cursor` CLIs it finds, pinned at their installed versions, with the config UI left on. `install.sh` starts engined even before a config exists.
 - The config UI's Starter page pins the installed claude or cursor version, so the engines it adds answer instead of being refused for a missing `agent_version`. It also proposes cursor by default now.
 
-## 0.4.1 - 2026-12-12
+## [0.4.1] - 2026-12-12
 
 - Windows: the Cursor port is listening before the server reports ready, so a connection made straight away is no longer refused.
 - Windows: Docker bind mounts with a drive-letter host path resolve to the host, and pruning a config entry whose weights are missing no longer throws on a backslash path.
@@ -66,7 +66,7 @@
 - Windows: with `windows_sandbox = "appcontainer"`, the AppContainer grant skips read-and-execute grants under `%SystemRoot%`, which every AppContainer can already read and which `icacls` refuses to change.
 - Windows: inventory caches for upstream ids holding `:` and other reserved characters are written under percent-encoded directory names; other platforms keep their existing directories. Spec Dockerfile and build-context paths, and the Linux cursor install path, no longer mix separators on Windows.
 
-## 0.4.0 - 2026-12-12
+## [0.4.0] - 2026-12-12
 
 - Windows: `windows_sandbox = "appcontainer"` (off by default, untested on real Windows) runs claude, cursor and opencode in a per-launch AppContainer with only `internetClient`, ACLs on the workdir and launch home, and a kill-on-close Job object; `--doctor` reports whether a profile can be created.
 - Windows: with `windows_sandbox = "appcontainer"`, cursor is found under `%LOCALAPPDATA%\\cursor-agent` (its installer's own layout), and the agent version check, `--doctor` and the agentic probes run in the same AppContainer launch a request uses; they still refuse when the key is off. cursor's Windows credential file is unconfirmed, so set `CURSOR_API_KEY`.
@@ -77,20 +77,20 @@
 - The torch images (comfy, kokoro, both chatterbox engines) share one torch layer on a plain Ubuntu base and keep only gfx1151 kernels. Their weights move out of the images into each engine's `models_dir`, fetched sha256-pinned by `POST /engined/v1/engines/<id>/obtain`; chatterbox-en and chatterbox-multi can share one directory. **Set `models_dir` on kokoro, chatterbox-en and chatterbox-multi before upgrading.** Together the four images go from about 98 GB to 17 GB, with about 7 GB of weights alongside. ComfyUI no longer installs the workflow templates or embedded docs its web UI serves, which the door never proxies. `--build-arg GPU_TARGETS=all` keeps every AMD architecture, and `TORCH_BACKEND=cu130` or `cpu` builds for NVIDIA or no GPU, replacing `TORCH_INDEX`, which the hash-locked requirements had already broken.
 - Python engine requirements (comfy, kokoro, piper), the llama and whisper image pins and the Node dependencies move to their newest releases.
 
-## 0.3.7 - 2026-11-27
+## [0.3.7] - 2026-11-27
 
 - The agentic probe keeps its scratch directories under `~/.cursor/worktrees`, so its re-proof can write inside the unit's sandbox.
 
-## 0.3.6 - 2026-11-24
+## [0.3.6] - 2026-11-24
 
 - `GET /engined/v1/engines` reports `max_concurrent` (comfy, tts, local llama), `languages` (tts, from the new `languages` engine key) and, for a running comfy, `output` and `checkpoints` read from its `/object_info`; each is absent when unknown, so the contract stays 6.
 - `POST /engined/v1/comfy/:engine/:upstream/history` erases a caller's own finished Comfy prompt, its temp outputs and its temp uploads.
 
-## 0.3.5 - 2026-11-23
+## [0.3.5] - 2026-11-23
 
 - A keyring secret stored before the `service engined` prefix stays queued for its copy after an empty lookup, instead of being crossed off for good and showing as missing while the old item still exists.
 
-## 0.3.4 - 2026-11-22
+## [0.3.4] - 2026-11-22
 
 - A potluck spend file that does not parse refuses capped upstreams instead of reading as zero spend, so a torn write can no longer lift the donor cap.
 - Atomic file writes fsync the temp file before renaming it into place.
@@ -107,11 +107,11 @@
 - `X-Forwarded-Proto` can upgrade an image URL to https but never pick another scheme or downgrade an https URL.
 - `--help` says no command binds the door.
 
-## 0.3.3 - 2026-11-21
+## [0.3.3] - 2026-11-21
 
 - The door and the Cursor listener refuse a `Host` that is not an IP, `localhost`, `*.localhost`, this machine's hostname or tailnet name, or a name in the new `allowed_hosts` config key, so a rebound hostile name can no longer read the GET routes.
 
-## 0.3.2 - 2026-11-21
+## [0.3.2] - 2026-11-21
 
 - The remote transcription call no longer follows an upstream redirect, so a 307 cannot carry the provider key to another host.
 - Request bodies being read at once share one 256 MiB budget. A body that would pass it gets 503 with Retry-After, so two parallel uploads at the cap no longer get the door OOM-killed.
@@ -119,14 +119,14 @@
 - The Cursor Run listener refuses a stream carrying an `Origin` or a `Sec-Fetch-Site` other than `none`.
 - The security model no longer claims `Sec-Fetch-Site` refuses DNS rebinding, and names the GET routes a rebound page can read.
 
-## 0.3.1 - 2026-11-21
+## [0.3.1] - 2026-11-21
 
 - The release archive carries `engines/`, the Caddyfile and a `bunx` wrapper beside the binary, and the binary finds that tree itself, so `brew install` and the deb and rpm work without `ENGINED_INSTALL_DIR` or `ENGINED_BUNX`.
 - The AUR launcher sets `ENGINED_INSTALL_DIR` and `ENGINED_BUNX`, so `engined --doctor` works from a shell.
 - The AUR packages require bun 1.4.2 and suggest libsecret; the deb and rpm recommend libsecret, and the deb and rpm keep bubblewrap and passt as recommends.
 - `packaging/aur/release.sh` stops when a checksum is malformed or no release run is found.
 
-## 0.3.0 - 2026-11-21
+## [0.3.0] - 2026-11-21
 
 - Docker launches refuse an `ExposedPorts` key that is not a single port.
 - The comfy proxy rejects path-traversal in proxied paths and checks `object_info` names against an allowlist.
@@ -134,25 +134,25 @@
 - The config UI token stays valid for the unit's lifetime, so `--configsvc-url` and Open Config UI keep working.
 - The engines list reports `missing` when an engine has unmet `[[artifact]]` paths, so a client can offer Obtain.
 
-## 0.2.21 - 2026-11-13
+## [0.2.21] - 2026-11-13
 
 - `engined --probe` treats an engine that answers 503 as a failed proof (`FAIL`, exit 1), not a skip that passes the run.
 - chatterbox image builds pass `--require-hashes` when pip-installing the Perth and chatterbox-v2 tarballs.
 - The agent sandbox's network namespace sets every pasta forward it does not need to `none`. pasta's `auto` defaults let an agent reach UDP and TCP services bound to the host's loopback, and published any port the agent listened on to every host interface.
 
-## 0.2.20 - 2026-11-13
+## [0.2.20] - 2026-11-13
 
 - Agent sandboxes refuse to copy a login file that is a symlink, so a planted link can't pull a file from outside the sandbox into it.
 - When the agent binary sits directly in a masked directory or an ancestor of the workdir, the sandbox shows just the binary instead of re-binding that whole directory, which undid the mask and exposed every file it hid.
 - A sandbox whose workdir is a subdirectory of a git repo now shows git that ancestor repo, so `git` works in it.
 - `GET /logs?tail=` with an empty value uses the default tail instead of failing.
 
-## 0.2.19 - 2026-11-13
+## [0.2.19] - 2026-11-13
 
 - An unhandled door error answers 500 with `internal error (id <uuid>)` instead of the error's message, which could quote internals or prompt text; the journal logs that id with the error's name and stack frames, never its message.
 - Config validation writes its temporary copy owner-only (0600), since the candidate text can carry `configsvc.password_hash`.
 
-## 0.2.18 - 2026-11-13
+## [0.2.18] - 2026-11-13
 
 - `engined --prune-config` refuses an `--out` beside the source file, which wrote the pruned fragments over the source's own `config.d`.
 - A llama engine restarted under its router (an operator stop or hold, a crash) takes its `keep_resident` pin and any in-flight lease again, so idle-stop no longer stops a pinned or busy container.
@@ -183,11 +183,11 @@
 - `POST /engined/v1/probes` reads its body under the JSON routes' size and stall limits, so an oversized or trickled report is refused instead of buffered whole or held open.
 - An agentic call whose `workdir` is or contains a `sandbox_mask` root (`/usr/local/src`, `/usr/local`, `/mnt`) is refused 400: the workdir bind re-exposed every checkout the mask hides.
 
-## 0.2.17 - 2026-11-12
+## [0.2.17] - 2026-11-12
 
 - An agentic launch on a box without `pasta` (package `passt`) is refused with a 503 naming the package, as a launch without `bwrap` is: it no longer runs in the host network namespace, where host loopback services and the X11 socket were reachable.
 
-## 0.2.16 - 2026-11-12
+## [0.2.16] - 2026-11-12
 
 - The release workflow builds its completions archive again: it stopped asking the CLI for a PowerShell completion, which the CLI no longer generates (v0.2.15 was tagged but never released for this reason).
 - The agent version proof fetches into a private Bun cache and moves only the new pin into the shared cache after every probe passes (discarded on failure), so a probed agent can no longer write to the other pins the shared cache holds.
@@ -236,7 +236,7 @@
 - Engine images install their Python dependencies from hash-locked requirements, pin every `FROM` by digest, and fetch chatterbox's word aligner from a sha256-pinned copy, since torchaudio's own host serves an expired certificate.
 - The AUR package recommends `bubblewrap`, which every agentic engine needs.
 
-## 0.2.14 - 2026-11-08
+## [0.2.14] - 2026-11-08
 
 - The engines and models listings report translation and rerank probe verdicts (`probes`), and the probe grades the English of `translate = true` routes.
 - Translation routes default to the multilingual `medium` Whisper model, since `large-v3-turbo` does not translate.
@@ -244,27 +244,27 @@
 - Config UI: the drag handle is a real button.
 - The comfy image now builds ComfyUI at `7a28332`, which loads MOSS-Image natively (`UNETLoader`, `CLIPLoader` type `moss_image`, FLUX.2 VAE).
 
-## 0.2.13 - 2026-10-20
+## [0.2.13] - 2026-10-20
 
 - Config UI: Use the Add wizard beside the Chains and Upstreams Add boxes carries the id already typed there into the wizard's id field.
 - A wildcard catalog route reports `capabilities.context_in` from the provider's own `/models` row (OpenRouter, Together, Groq, Mistral, LM Studio, vLLM, Anthropic), so clients stop guessing a window. A declared `context_in` still wins.
 - A remote route on OpenAI, DeepSeek or the Gemini API reports the provider's published context window for the model families engined knows, since those `/models` rows state none.
 - Config UI: the Map draws configs past mermaid's 500-edge default instead of failing with `Edge limit exceeded`.
 
-## 0.2.12 - 2026-10-19
+## [0.2.12] - 2026-10-19
 
 - Config UI: the bundle check also runs on page load and on sign-in. A tab left on the sign-in form across a restart now reloads onto the new UI when it signs in, instead of running the old bundle against the new backend.
 
-## 0.2.11 - 2026-10-19
+## [0.2.11] - 2026-10-19
 
 - The door and the Cursor listener serve on every interface, so other machines reach `http://<host>:29200` directly; the door no longer refuses a non-loopback `Host`. The config UI stays on loopback by default. Restricting who reaches the door is the operator's call.
 
-## 0.2.10 - 2026-10-19
+## [0.2.10] - 2026-10-19
 
 - A route can rewrite the request on its hop: `strip_params` drops named fields and `[route.set_params]` sets them, applied just before the request is posted upstream, after the engine-args merge.
 - Config UI: the shell page is served only to same-origin GETs and carries `X-Frame-Options: DENY`.
 
-## 0.2.9 - 2026-10-18
+## [0.2.9] - 2026-10-18
 
 - Config UI: the Add wizard's chain path shows what a `@/<chain-id>` hop inserts, the same line the Chains card shows. A route hop has no extra line.
 - A request may name a chain as `@/<chain-id>` as well as its bare id. When that one segment is also a route model id, the chain wins.
@@ -282,7 +282,7 @@
 - Shutdown refuses when a container stop fails. A non-JSON image inspect is an error.
 - CLI: one argv parser; `--json` and the exit codes match the fleet. Calls that hang `secret-tool`, journal, systemctl, release, or engines-list are bounded.
 
-## 0.2.8 - 2026-10-18
+## [0.2.8] - 2026-10-18
 
 - Config UI: an About view, and the version beside the title, show the engined version this UI was built with. The door's commit and contract are shown when the door answers.
 - Host checks skip an agent whose engines are all disabled, and skip bubblewrap when opencode is. A disabled cursor engine no longer fails the report because its binary is absent.
@@ -290,14 +290,14 @@
 - Config UI: Add hops… has Select all visible, which ticks the hops on screen in the order listed. A filter longer than the 200 shown leaves the rest unticked.
 - A chain hop may be `@/<chain-id>`. That inserts the named chain's hops in order. A cycle is a parse error. A disabled chain contributes nothing. Add hops… lists the other chains. A request still names a chain by its bare id.
 
-## 0.2.7 - 2026-10-18
+## [0.2.7] - 2026-10-18
 
 - Config UI: "Add hops…" on the Chains view and in the Add wizard opens a dialog to filter the
   choices, tick any number and add them at once, in the order ticked. Hops the chain already has are
   not offered again (the Chains view offered them before), and a catalog of thousands of ids lists
   the first 200 matches. Hops on the Chains view can be dragged to reorder, beside ↑/↓.
 
-## 0.2.6 - 2026-10-18
+## [0.2.6] - 2026-10-18
 
 - piper: the image builds again (Python 3.14 base; onnxruntime has no 3.15 wheel), and word timings
   come back for sentences with function words such as "on" or "the" instead of being dropped.
@@ -310,7 +310,7 @@
   that container (empty means none), so a box without ROCm needs no spec edit. The comfy, kokoro and
   chatterbox Dockerfiles take `--build-arg TORCH_INDEX=` to build against the CPU torch wheels.
 
-## 0.2.5 - 2026-10-18
+## [0.2.5] - 2026-10-18
 
 - whisper: no hardcoded `-t 16`; `threads` in `[engine.args]` sets the thread count on both the server
   and the streaming path, and whisper.cpp's own default applies when it is unset.
@@ -325,13 +325,13 @@
 - Config UI: chain hops offer every model in an enabled wildcard route's cached catalog, and a hop
   onto a catalog model reads as served rather than "matches no route".
 
-## 0.2.4 - 2026-10-17
+## [0.2.4] - 2026-10-17
 
 - Config: a disabled route, or any route on a disabled engine or upstream, may name a `filename`
   that is not on disk yet. engined and the config UI no longer refuse the whole config over weights
   nothing will load.
 
-## 0.2.3 - 2026-10-17
+## [0.2.3] - 2026-10-17
 
 - Config UI: the Map tints chains, engines and upstreams in their own colours, with a legend that
   also shows what a disabled entry looks like.
@@ -342,7 +342,7 @@
   Anthropic, Groq, Mistral and DeepSeek), adds a shipped local engine, or builds a chain from its
   hops. Chain hops no longer offer a wildcard route, which is a catalog rather than one model.
 
-## 0.2.2 - 2026-10-17
+## [0.2.2] - 2026-10-17
 
 - Config UI: every engine says what it is and links to its project, on its tile, its card and in
   the starter wizard. A spec declares this with `description` and `homepage` (an https URL); every
@@ -363,7 +363,7 @@
 - Config UI: on a first run, the "cannot read config" error from before any save no longer marks the
   first save and reload as failed.
 
-## 0.2.1 - 2026-10-17
+## [0.2.1] - 2026-10-17
 
 - Config UI: each llama engine card shows estimated resident memory (GGUF size plus KV cache at the
   route's ctx-size and cache types), the largest on-demand model, and the box's total and
@@ -377,7 +377,7 @@
 - Release: `.deb` and `.rpm` packages for x64 and arm64 are attached to each GitHub release. They
   ship a standalone binary, so they need no bun.
 
-## 0.2.0 - 2026-10-17
+## [0.2.0] - 2026-10-17
 
 ### Config
 
@@ -447,7 +447,7 @@
   and `cursor_port` when they changed. `SIGHUP` stays a hot reload and now
   refuses a port change, reporting `config_error` that names USR1.
 
-## 0.1.1 - 2026-10-17
+## [0.1.1] - 2026-10-17
 
 ### Door
 
@@ -455,7 +455,7 @@
   `file:line:column: invalid TOML: <reason>`, at startup and in
   `config_error` after a failed reload, instead of a bare "invalid TOML".
 
-## 0.1.0 - 2026-10-17
+## [0.1.0] - 2026-10-17
 
 First public release.
 
