@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-15
+
 - Dependency updates only: Node and Python dependencies, CI pins and the engine container image pins.
 
 ## [0.7.0] - 2026-12-13
