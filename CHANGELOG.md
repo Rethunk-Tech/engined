@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Dependency updates only: Node and Python dependencies, CI pins and the engine container image pins.
+
 ## [0.7.0] - 2026-12-13
 
 - The .deb and .rpm packages are no longer built. On Fedora or Debian, remove the package (`sudo dnf remove engined` / `sudo apt remove engined`), then install from `engined-linux-*.tar.gz` with `engined install`, or from Homebrew.
