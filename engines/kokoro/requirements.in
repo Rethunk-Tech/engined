@@ -6,4 +6,4 @@ en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_
 kokoro==0.9.4
 soundfile==0.14.0
 fastapi==0.168.1
-uvicorn[standard]==0.57.0
+uvicorn[standard]==0.58.0

@@ -9,7 +9,7 @@
 # "ggml_vulkan: Found ... Vulkan devices" and "using Vulkan0 backend" to tell real
 # offload from a driver that loaded and silently fell back to CPU. The CLI
 # surface matches the CPU image, so the command's flags are unchanged.
-FROM ghcr.io/ggml-org/whisper.cpp:main-vulkan@sha256:19256c71fe3d98c3a3f85af19a00df866cbba6b5c112a2e260990646062c1c8f
+FROM ghcr.io/ggml-org/whisper.cpp:main-vulkan@sha256:67dd3824504e087b41db712f74bbaa4fc671df0b38418f52971980246a9d0cba
 # ENV as well as EXPOSE, because the two readers of this port arrive by
 # different routes: docker.ts reads EXPOSE off the built image, while
 # whisper_app.py is bind-mounted through {spec_dir} and never rebuilt, so a
