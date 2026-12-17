@@ -7,24 +7,24 @@ const PORT_MAX = 65_535
 const LABEL = 'route[0] "port"'
 const FILE = 'config.toml'
 
-test('parsePort: integer 1–65535 is returned unchanged', () => {
-  fc.assert(
+test('parsePort: integer 1–65535 is returned unchanged', async () => {
+  await fc.assert(
     fc.property(fc.integer({ min: 1, max: PORT_MAX }), (n) => {
       expect(parsePort(n, LABEL, FILE, 8080)).toBe(n)
     }),
   )
 })
 
-test('parsePort: undefined yields the fallback', () => {
-  fc.assert(
+test('parsePort: undefined yields the fallback', async () => {
+  await fc.assert(
     fc.property(fc.integer(), (fallback) => {
       expect(parsePort(undefined, LABEL, FILE, fallback)).toBe(fallback)
     }),
   )
 })
 
-test('parsePort: non-ports throw ParseError, never another error', () => {
-  fc.assert(
+test('parsePort: non-ports throw ParseError, never another error', async () => {
+  await fc.assert(
     fc.property(
       fc.oneof(
         fc.integer().filter((n) => n < 1 || n > PORT_MAX),
@@ -42,24 +42,24 @@ test('parsePort: non-ports throw ParseError, never another error', () => {
   )
 })
 
-test('parsePositiveInteger: positive integers are returned unchanged', () => {
-  fc.assert(
+test('parsePositiveInteger: positive integers are returned unchanged', async () => {
+  await fc.assert(
     fc.property(fc.integer({ min: 1, max: 2 ** 31 - 1 }), (n) => {
       expect(parsePositiveInteger(n, LABEL, FILE, 4)).toBe(n)
     }),
   )
 })
 
-test('parsePositiveInteger: undefined yields the fallback', () => {
-  fc.assert(
+test('parsePositiveInteger: undefined yields the fallback', async () => {
+  await fc.assert(
     fc.property(fc.integer(), (fallback) => {
       expect(parsePositiveInteger(undefined, LABEL, FILE, fallback)).toBe(fallback)
     }),
   )
 })
 
-test('parsePositiveInteger: non-positive-integers throw ParseError', () => {
-  fc.assert(
+test('parsePositiveInteger: non-positive-integers throw ParseError', async () => {
+  await fc.assert(
     fc.property(
       fc.oneof(
         fc.integer({ max: 0 }),
@@ -83,8 +83,8 @@ const envKey = fc
   )
   .map(([head, rest]) => head + rest)
 
-test('asEnv: valid KEY=VALUE tables round-trip', () => {
-  fc.assert(
+test('asEnv: valid KEY=VALUE tables round-trip', async () => {
+  await fc.assert(
     fc.property(fc.dictionary(envKey, fc.string()), (table) => {
       expect(asEnv(table, 'engine[0]', FILE)).toEqual(table)
     }),
@@ -95,9 +95,9 @@ test('asEnv: undefined stays absent', () => {
   expect(asEnv(undefined, 'engine[0]', FILE)).toBeUndefined()
 })
 
-test('asEnv: non-tables, bad keys, and non-string values throw ParseError', () => {
+test('asEnv: non-tables, bad keys, and non-string values throw ParseError', async () => {
   const badKey = fc.string().filter((k) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k))
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.oneof(
         fc.constantFrom(null, 1, 'env', true, []),

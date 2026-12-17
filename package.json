@@ -42,9 +42,9 @@
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "^1.66.0",
     "@types/bun": "^1.4.5",
-    "fast-check": "^4.11.0",
+    "fast-check": "^5.0.1",
     "knip": "^6.56.2",
-    "turbo": "^2.11.16",
+    "turbo": "^2.11.17",
     "typescript": "^7.0.2"
   },
   "packageManager": "bun@1.4.5",
@@ -58,7 +58,7 @@
     "@lezer/highlight": "^1.2.5",
     "@preact/signals": "^2.12.0",
     "codemirror": "^6.0.2",
-    "mermaid": "^12.4.1",
+    "mermaid": "^13.0.0",
     "preact": "^11.3.0"
   }
 }
