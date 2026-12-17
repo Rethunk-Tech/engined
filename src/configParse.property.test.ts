@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { asEnv, parsePort, parsePositiveInteger } from './configParse.ts'
 import { ParseError } from './errors/parse.ts'
 
