@@ -56,6 +56,8 @@
       "preset": "all",
 
       "style": {
+        "useConsistentTypeDefinitions": { "level": "on", "options": { "style": "type" } },
+        "noJsxLiterals": "off",
         "useNamedCaptureGroup": "off",
         "useUnicodeRegex": "off",
         "noExportedImports": "off",
@@ -175,6 +177,7 @@
       },
 
       "suspicious": {
+        "noArrayIndexKey": "off",
         // canon ts-biome-00035
         "noBitwiseOperators": "off",
         // canon ts-biome-00021
@@ -377,6 +380,11 @@
     {
       "includes": ["**/scroll-region.tsx"],
       "linter": { "rules": { "a11y": { "noNoninteractiveTabindex": "off" } } }
+    },
+    // canon ts-biomejs-biome-00001: the modules that read process.env once and validate it
+    {
+      "includes": ["**/env.ts", "**/env-public.ts", "**/server/env.ts"],
+      "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
     }
   ]
 }
