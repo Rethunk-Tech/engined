@@ -28,7 +28,7 @@ type GgufValueType = (typeof GgufValueType)[keyof typeof GgufValueType]
 const NEED_MORE_BYTES = Symbol('gguf-need-more-bytes')
 
 /** The handful of keys `bpeVocab.ts` actually reads. Every other key is skipped without allocating its value. */
-export interface GgufMetadata {
+export type GgufMetadata = {
   architecture?: string
   /** `tokenizer.ggml.model`: "gpt2" for byte-level BPE, "llama" for SentencePiece -- the two this file's tables distinguish. */
   tokenizerModel?: string

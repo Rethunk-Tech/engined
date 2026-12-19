@@ -78,7 +78,7 @@ export function needsWeights(engine: ShippedEngine): boolean {
   return engine.models_dir !== undefined && (engine.kind === 'openai-http' || engine.kind === 'stt')
 }
 
-export interface Pick {
+export type Pick = {
   engine: Candidate
   /** Weights to route to: a role for a llama file, none for the single-role kinds. */
   files: { path: string; role?: string }[]

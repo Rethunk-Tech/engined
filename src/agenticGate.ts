@@ -40,7 +40,7 @@ function observationKey(agent: string, configuredVersion: string): string {
   }
 }
 
-export interface AgenticGateOptions {
+export type AgenticGateOptions = {
   runner: AgenticProbeRunner | undefined
   launchNonces: Set<string>
   observeAgentVersion: ObserveAgentVersion

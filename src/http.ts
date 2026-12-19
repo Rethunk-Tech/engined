@@ -61,7 +61,7 @@ type OpenAiErrorType =
   | 'insufficient_quota'
   | 'server_error'
 
-interface OpenAiErrorBody {
+type OpenAiErrorBody = {
   error: {
     message: string
     type: OpenAiErrorType

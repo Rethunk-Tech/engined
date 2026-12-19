@@ -211,7 +211,7 @@ test('a request against a stopped engine starts it on demand through the real do
 })
 
 /** The per-request fields whisper-server reads off the form; `translate` is a string here because a multipart field is always one. */
-interface WhisperRequest {
+type WhisperRequest = {
   language?: string
   response_format?: string
   prompt?: string

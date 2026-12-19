@@ -4,7 +4,7 @@ import { basename, join } from 'node:path'
 import { expandConfigPath } from './configParse.ts'
 import { isRecord } from './records.ts'
 
-export interface ShippedEngine {
+export type ShippedEngine = {
   id: string
   kind: string
   upstream: string

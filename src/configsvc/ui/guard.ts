@@ -4,7 +4,7 @@ import type { Doc } from './model.ts'
 
 const PATH_RE = /^(\w+)\[(\d+)\](?:\.(\w+)(?:\[(\d+)\])?)?$/
 
-interface Ref {
+type Ref = {
   table: string
   index: number
   key?: string

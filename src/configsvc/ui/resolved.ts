@@ -13,7 +13,7 @@ import {
   type Table,
 } from './model.ts'
 
-interface ArgRow {
+type ArgRow = {
   key: string
   value: unknown
   source: 'spec' | 'engine' | 'route'
@@ -21,7 +21,7 @@ interface ArgRow {
   overrides?: unknown
 }
 
-export interface Resolved {
+export type Resolved = {
   upstream: { value: string | null; note: string; declared: boolean }
   capabilities: ModelCapabilities
   args: ArgRow[]

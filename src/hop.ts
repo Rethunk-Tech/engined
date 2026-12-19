@@ -118,7 +118,7 @@ export function egressOf(ctx: DoorContext, hop: string): Egress {
   return route === undefined ? 'remote' : routeEgress(route, config)
 }
 
-export interface HopRequest {
+export type HopRequest = {
   pathname: string
   rawBody: Record<string, unknown>
   setContentType: (ct: string) => void
@@ -129,7 +129,7 @@ export interface HopRequest {
 }
 
 /** One `openai-http` hop, resolved: the engine answering it, the model segment it was addressed by, and the route (if any) that segment resolved to. */
-interface HttpHop {
+type HttpHop = {
   engineEntry: EngineEntry
   modelSeg: string
   route: ResolvedRoute | undefined
@@ -358,7 +358,7 @@ export function buildHopExec(ctx: DoorContext, req: HopRequest, launchScoped: bo
   }
 }
 
-interface HopDispatch {
+type HopDispatch = {
   engineId: string
   modelSeg: string
   kind: EngineKind | undefined

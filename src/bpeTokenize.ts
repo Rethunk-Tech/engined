@@ -109,14 +109,14 @@ function byteEncode(word: string): string {
 }
 
 /** Linked-list node: `next`/`prev` are indices into the same `BpeSymbol[]`, or -1. A merged-away right symbol has empty `text`. */
-interface BpeSymbol {
+type BpeSymbol = {
   prev: number
   next: number
   text: string
 }
 
 /** Heap entry: `size` is `left.text.length + right.text.length` at push time, so a later merge of either side is detected as stale. */
-interface BpeBigram {
+type BpeBigram = {
   left: number
   right: number
   rank: number
@@ -194,7 +194,7 @@ function heapPop(heap: BpeBigram[]): BpeBigram | undefined {
   return first
 }
 
-interface BpeSession {
+type BpeSession = {
   symbols: BpeSymbol[]
   heap: BpeBigram[]
   mergeRank: ReadonlyMap<string, number>

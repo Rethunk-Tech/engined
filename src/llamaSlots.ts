@@ -24,7 +24,7 @@ const FINGERPRINT_TOKEN_COUNT = 2048
 /** Used only when the route's GGUF vocab cannot be read cold (see `classifyPrompt`). Rough, but it only has to place a request in the right size class, not count it exactly. */
 const FALLBACK_CHARS_PER_TOKEN = 3
 
-interface Slot {
+type Slot = {
   id: number
   sizeClass: SlotSizeClass
   fingerprint: string | undefined
@@ -81,7 +81,7 @@ function oldest(slots: readonly Slot[]): Slot {
 }
 
 /** A GPT-2-BPE-vocab-backed token count and prefix fingerprint, or a chars/3 estimate with no fingerprint when the vocab can't be read cold. */
-export interface PromptClassification {
+export type PromptClassification = {
   sizeClass: SlotSizeClass
   tokens: number
   fingerprint: string | undefined

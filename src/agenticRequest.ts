@@ -46,7 +46,7 @@ export function promptsFromMessages(body: Record<string, unknown>): {
 }
 
 /** One base64 image, as a stream-json user message carries it. */
-export interface ImageBlock {
+export type ImageBlock = {
   media_type: string
   data: string
 }
@@ -108,7 +108,7 @@ const AGENTIC_UNHONOURABLE: Record<string, (value: unknown) => boolean> = {
 const AGENTIC_TOOL_LISTS = new Set(['tools', 'functions'])
 
 /** What a launch can honour beyond prose: only claude takes a json_schema, and images too unless it runs the web-only research floor. */
-export interface LaunchShape {
+export type LaunchShape = {
   agent: string
   research: boolean
 }

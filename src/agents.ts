@@ -20,7 +20,7 @@ import { finiteNumber, isRecord, parseRecord } from './records.ts'
 import { type AgentLogin, CLAUDE_INSTALL_DIR } from './sandbox.ts'
 import type { Wire } from './types.ts'
 
-export interface AgenticOutcome {
+export type AgenticOutcome = {
   ok: boolean
   result?: string
   failure?: string
@@ -59,7 +59,7 @@ function envelopeUsage(envelope: Record<string, unknown>): Usage | undefined {
 }
 
 /** What shapes one launch beyond the agent's fixed argv. */
-interface LaunchOptions {
+type LaunchOptions = {
   /** Launch in the agent's streamed output format, for a caller reading deltas as they print. */
   streaming?: boolean
   /** Caller-supplied system instructions, passed through an agent's dedicated system-prompt channel. */
@@ -72,7 +72,7 @@ interface LaunchOptions {
   structuredInput?: boolean
 }
 
-interface AgentCliCommon {
+type AgentCliCommon = {
   id: string
   /** Login files copied from the operator's home into each launch's throwaway one (`copyLogins`); never mounted. Absent where engined renders the login itself. */
   logins?: readonly AgentLogin[]
@@ -114,7 +114,7 @@ interface AgentCliCommon {
 export type AgentCli = AgentCliCommon &
   ({ pkg: string; resolveBinary?: undefined } | { pkg?: undefined; resolveBinary: () => string })
 
-export interface AgentTarget {
+export type AgentTarget = {
   /** An OpenAI-compatible base, normally engined's own door. */
   baseUrl: string
   /** The model id at that base, e.g. `ornith`. */

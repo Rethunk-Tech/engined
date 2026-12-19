@@ -211,7 +211,7 @@ async function clearSecret(req: Request, deps: ConfigsvcDeps): Promise<Response>
   })
 }
 
-interface RouteCheck {
+type RouteCheck = {
   path: string
   body: string | FormData
   json: boolean
@@ -372,7 +372,7 @@ function specText(id: string, deps: ConfigsvcDeps): Response {
   }
 }
 
-interface LiveArgs {
+type LiveArgs = {
   req: Request
   deps: ConfigsvcDeps
 }

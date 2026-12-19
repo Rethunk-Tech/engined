@@ -48,7 +48,7 @@ export interface ConfigsvcDeps extends ValidateEnv {
   platform?: NodeJS.Platform
 }
 
-export interface RequestInfo {
+export type RequestInfo = {
   client: string
 }
 
@@ -167,7 +167,7 @@ function validate(candidate: string, deps: ConfigsvcDeps): Response {
   })
 }
 
-interface ApiArgs {
+type ApiArgs = {
   req: Request
   deps: ConfigsvcDeps
   info: RequestInfo

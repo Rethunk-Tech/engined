@@ -13,7 +13,7 @@ import type {
 } from './types.ts'
 
 /** What one role is doing now: requests holding its lease and those queued. Reported only for a role with either. */
-export interface RoleContention {
+export type RoleContention = {
   role: Role
   active: number
   waiting: number
@@ -24,7 +24,7 @@ export interface RoleContention {
  * No `private_url`, on purpose: call recording, egress ceilings and budgets live at the door, and a raw container address routes around all of them.
  * The internal `RuntimeStatus` in `docker.ts` stays, but never reaches the wire.
  */
-export interface EngineStatus {
+export type EngineStatus = {
   id: string
   kind: EngineKind
   serves: string[]
@@ -70,7 +70,7 @@ export interface EngineStatus {
 
 export type ComfyOutput = 'image' | 'video'
 
-export interface EnginesResponse {
+export type EnginesResponse = {
   /** Bumped when a consumer-visible shape changes. */
   contract: number
   /** The source revision, written into the bundle by the install script. */
@@ -90,7 +90,7 @@ export interface EnginesResponse {
  * One `GET /openai/v1/models` row: an address with its own capabilities, never a bare id. `id` is the `@/...` string for `model`: two-segment when unambiguous, three-segment when a sibling route shares `(engine, model)` on another upstream.
  * A chain row omits `engine`/`upstream`/`model`/`egress`; `streaming` and `capabilities` are its first hop's, except `context_in`/`context_out`, the minimum over all hops so a fallback onto a smaller one cannot overflow.
  */
-export interface ModelRow {
+export type ModelRow = {
   id: string
   /** OpenAI Model object fields; a strict decoder rejects a row that omits them. */
   object: 'model'
@@ -136,7 +136,7 @@ export interface ModelRow {
   capabilities: ModelCapabilities
 }
 
-export interface ModelsResponse {
+export type ModelsResponse = {
   object: 'list'
   data: ModelRow[]
 }
@@ -144,7 +144,7 @@ export interface ModelsResponse {
 /**
  * One `POST /engined/v1/start` row. No `url`: where the container listens is the door's business, and the shape is byte-identical to a peer-forwarded answer.
  */
-export interface StartRow {
+export type StartRow = {
   address: string
   engine: string
   upstream: string | null
@@ -156,7 +156,7 @@ export interface StartRow {
   fix?: string
 }
 
-export interface StartResponse {
+export type StartResponse = {
   object: 'list'
   data: StartRow[]
 }

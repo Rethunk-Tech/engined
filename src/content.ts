@@ -48,7 +48,7 @@ function chatTimeoutMs(ctx: DoorContext): (hop: string) => number {
   }
 }
 
-interface ContentRequest {
+type ContentRequest = {
   pathname: string
   rawModel: string
   body: Record<string, unknown>

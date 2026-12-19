@@ -55,7 +55,7 @@ export function engineWithLlamaRoles(ctx: DoorContext, status: EngineStatus): En
 }
 
 /** The outstanding failed config load: why, and the hash of the files it read. */
-export interface ConfigFault {
+export type ConfigFault = {
   message: string
   sha256?: string
 }

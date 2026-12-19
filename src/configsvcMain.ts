@@ -23,7 +23,7 @@ const DEFAULT_PORT = 29_202
 /** Matches `binExec`: a wedged `systemctl` must not hang the reload button. */
 const SYSTEMCTL_TIMEOUT_MS = 120_000
 
-interface Settings {
+type Settings = {
   host: string
   port: number
   passwordHash?: string

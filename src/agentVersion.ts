@@ -7,7 +7,7 @@ import { applyAppContainerFloor } from './appcontainerWin.ts'
 import type { ExecResult } from './exec.ts'
 import { errMessage } from './records.ts'
 
-export interface ObservedVersion {
+export type ObservedVersion = {
   ok: boolean
   /** Present only when `ok` -- what the binary itself reports. */
   version?: string

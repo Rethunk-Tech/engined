@@ -8,7 +8,7 @@ import type { Egress } from './types.ts'
  * Fields are optional since engines differ (embeddings have no completion half; llama-server rerank sends only prompt and total). A field not
  * received is absent, never zero, which a sum would trust.
  */
-export interface Usage {
+export type Usage = {
   prompt_tokens?: number
   completion_tokens?: number
   total_tokens?: number
@@ -16,7 +16,7 @@ export interface Usage {
   cost_usd?: number
 }
 
-export interface Attempt {
+export type Attempt = {
   engine: string
   model: string
   ok: boolean
@@ -48,7 +48,7 @@ export interface Attempt {
   streamed?: true
 }
 
-export interface CallRecord {
+export type CallRecord = {
   chain: string | null
   requested: string
   attempts: Attempt[]
@@ -133,7 +133,7 @@ export function answeringHeaders(fields: {
 const FOLD_MAX_MS = 5000
 const SUMMARY_WINDOW_MS = 60_000
 
-interface SummaryBucket {
+type SummaryBucket = {
   window: number
   durations: number[]
 }

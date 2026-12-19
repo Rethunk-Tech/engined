@@ -32,7 +32,7 @@ import type {
 import { KIND_TRAITS } from './types.ts'
 
 /** A route's shape before its `upstream` is defaulted -- that needs every other route on the same engine, which is not known until all of them have been parsed once. */
-export interface RawRoute {
+export type RawRoute = {
   engine: string
   model?: string
   wire_model?: string
@@ -219,7 +219,7 @@ export function parseRouteRaw(
 }
 
 /** What a route's own validation needs to know about the engine it names, read from the one place that carries it. */
-export interface SpecFacts {
+export type SpecFacts = {
   trait: UpstreamTrait
   /** A spec-full engine's kind, which config does not restate. `undefined` only when the config's own `kind` already answered. */
   kind?: string

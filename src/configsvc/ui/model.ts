@@ -7,7 +7,7 @@ import { KIND_TRAITS } from '../../types.ts'
 
 export type Table = Record<string, unknown>
 
-export interface Doc {
+export type Doc = {
   top: Table
   engine: Table[]
   upstream: Table[]
@@ -16,7 +16,7 @@ export interface Doc {
   chain: Table[]
 }
 
-export interface SpecInfo {
+export type SpecInfo = {
   kind?: EngineKind
   upstream?: UpstreamTrait
   agent?: string
@@ -81,7 +81,7 @@ export function engineTrait(engine: Table, spec: SpecInfo | undefined): Upstream
   return spec?.upstream ?? (kind === undefined ? undefined : KIND_TRAITS[kind].upstream)
 }
 
-export interface IndexedRoute {
+export type IndexedRoute = {
   index: number
   route: Table
 }

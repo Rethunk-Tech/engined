@@ -28,7 +28,7 @@ const HISTORY_KEEP = 20
 const HISTORY_NAME_RE = /^config-\d{8}T\d{6}Z(?:-\d+)?\.toml$/
 const ISO_FRAC_RE = /\.\d+/
 
-export interface ConfigSnapshot {
+export type ConfigSnapshot = {
   path: string
   text: string
   /** Over `config.toml` and `config.d/`, the same hash engined reports as `config_sha256`. */
@@ -253,7 +253,7 @@ function changedEntries(beforeText: string, afterText: string): string[] {
   return [...changed].sort((a, b) => Number(a > b) - Number(a < b))
 }
 
-interface SaveResult {
+type SaveResult = {
   sha256: string
   restart: string[]
   hard_reload_needed: boolean

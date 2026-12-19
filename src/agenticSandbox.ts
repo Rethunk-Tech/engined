@@ -22,7 +22,7 @@ import {
   sandboxLaunchHome,
 } from './sandbox.ts'
 
-export interface SandboxFloorInput {
+export type SandboxFloorInput = {
   workdir: string
   argv: string[]
   env: Record<string, string>

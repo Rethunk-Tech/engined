@@ -90,7 +90,7 @@ export function fillWorkflow(node: unknown, values: Record<string, unknown>): un
   return node
 }
 
-interface ImageRequest {
+type ImageRequest = {
   prompt: string
   negative: string
   width: number
@@ -210,7 +210,7 @@ async function submitOne({
   return promptId
 }
 
-interface ImageJob {
+type ImageJob = {
   route: ResolvedRoute
   rawModel: string | undefined
   workflowPath: string

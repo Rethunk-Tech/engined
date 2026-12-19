@@ -27,12 +27,12 @@ import { errMessage } from './records.ts'
 import type { Config } from './types.ts'
 import { ENGINED_ENGINES_PATH } from './usage.ts'
 
-export interface DoctorReport {
+export type DoctorReport = {
   ok: boolean
   checks: DoctorCheck[]
 }
 
-export interface DoctorDeps {
+export type DoctorDeps = {
   run: (cmd: string, args: readonly string[]) => Promise<ExecResult>
   exists: (path: string) => boolean
   which: (cmd: string) => string | null
@@ -112,7 +112,7 @@ const DEFAULT_DEPS: DoctorDeps = {
 const DOCTOR_TIMEOUT_MS = 10_000
 
 /** Which agents an enabled engine still launches, and which appear only on disabled engines. */
-interface AgentUse {
+type AgentUse = {
   demanded: Set<string>
   retired: Set<string>
   /** Whether an enabled engine runs a local container, so docker and the GPU devices matter. */

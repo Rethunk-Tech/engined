@@ -143,7 +143,7 @@ async function remoteRouteState(
   return (await probe) ? engineState : 'unavailable'
 }
 
-interface ModelRowOptions {
+type ModelRowOptions = {
   route: ResolvedRoute
   siblingCount: number
   config: Config
@@ -251,7 +251,7 @@ export function hopForwardsTools(
 }
 
 /** One hop of a chain, resolved once: the route it names, its engine's status, and whether it can answer at all. Exported for `modelsMenu.test.ts`'s `chainContext` coverage. */
-export interface ChainHop {
+export type ChainHop = {
   hop: string
   route: ResolvedRoute | undefined
   status: EngineStatus | undefined

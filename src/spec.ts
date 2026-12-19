@@ -30,7 +30,7 @@ import {
   type Volume,
 } from './types.ts'
 
-export interface SpecLoadOptions {
+export type SpecLoadOptions = {
   /** Root of the shipped `engines/` directory. */
   enginesRoot: string
   /** Absolute `bunx` path the install script resolved and recorded. */

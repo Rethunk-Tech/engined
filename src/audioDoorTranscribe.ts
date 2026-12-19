@@ -14,7 +14,7 @@ import {
 } from './http.ts'
 import { CONTENT_ENDPOINT_TRANSCRIPTIONS, CONTENT_ENDPOINT_TRANSLATIONS } from './routeServes.ts'
 
-interface TranscriptionForm {
+type TranscriptionForm = {
   rawModel: string | null
   /** A stream when the recording is still being made; the Blob of a finished multipart upload. */
   file: Blob | ReadableStream<Uint8Array>

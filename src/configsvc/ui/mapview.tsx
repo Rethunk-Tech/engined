@@ -38,7 +38,7 @@ const WHEEL_PER_STEP = 100
 /** Never shrink the map below this on a short window. */
 const MIN_MAP_PX = 240
 
-interface Pan {
+type Pan = {
   k: number
   x: number
   y: number

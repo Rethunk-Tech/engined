@@ -129,7 +129,7 @@ test('a missing keyring entry is a 503 carrying the runnable secret-tool fix', a
   )
 })
 
-interface RecordedForm {
+type RecordedForm = {
   modelId: string | null
   languageCode: string | null
   apiKey: string | null
@@ -256,7 +256,7 @@ function baseConfig(overrides: Partial<Config> = {}): Config {
   })
 }
 
-interface RecordedChat {
+type RecordedChat = {
   body: Record<string, unknown>
   apiKey: string | null
   path: string

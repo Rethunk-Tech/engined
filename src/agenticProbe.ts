@@ -25,7 +25,7 @@ export function writeVerifiedVersion(engineId: string, version: string): void {
   writeFileAtomic(verifiedVersionPath(engineId), version)
 }
 
-export interface AgenticProbeOutcome {
+export type AgenticProbeOutcome = {
   ok: boolean
   /** Which probe failed -- e.g. "byte-identical" or "no-hook-fires". Present only when `ok` is false. */
   failedProbe?: string

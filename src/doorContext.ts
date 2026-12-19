@@ -22,7 +22,7 @@ import { isContainerSpec } from './specTypes.ts'
 import type { Config, EngineEntry } from './types.ts'
 import type { UsageTracker } from './usage.ts'
 
-export interface Door {
+export type Door = {
   /** One-arg callers always get a `Response`; `server` is only for the comfy websocket upgrade. */
   fetch: {
     (req: Request): Response | Promise<Response>
@@ -44,7 +44,7 @@ export interface Door {
   configError: () => string | undefined
 }
 
-export interface DoorOptions {
+export type DoorOptions = {
   /** Set when no config has loaded yet: the door answers 503 with this message until a reload succeeds. */
   awaitingConfigError?: string
   /** `configFilesSha256` of the files that failed to load, reported with `awaitingConfigError`. */
@@ -75,7 +75,7 @@ export interface DoorOptions {
 }
 
 /** Everything a content handler needs, so handlers stay top-level functions. `getConfig`, not a captured `Config`, because `reload` swaps it under in-flight lookups. */
-export interface DoorContext {
+export type DoorContext = {
   getConfig: () => Config
   registry: EngineRegistry
   lifecycle: DockerLifecycle
@@ -121,7 +121,7 @@ type ComfySlots = Map<string, Promise<unknown>>
 export type ComfyBindings = Map<string, ComfyBinding>
 
 /** One bound prompt: when this door bound it, and the output filenames a completed `/history` read surfaced. `at` is never refreshed by a later read, so polling cannot hold a binding open. */
-export interface ComfyBinding {
+export type ComfyBinding = {
   at: number
   /** `(filename, subfolder, type)` as `/history` named them; `/view` rebuilds its query from this, never the caller's params. */
   views: { filename: string; subfolder: string; type: string }[]

@@ -45,7 +45,7 @@ function doorResponseToResponse(result: DoorResponse, headers?: Headers): Respon
 }
 
 /** Whether this call's `audioStart` actually took a lease -- the only thing entitled to give one back. */
-interface AudioLease {
+type AudioLease = {
   held: boolean
 }
 
@@ -115,12 +115,12 @@ function audioHopExec(
   }
 }
 
-interface HopHooks {
+type HopHooks = {
   setContentType: (ct: string) => void
   hold: (engineId: string, leased: AudioLease) => void
 }
 
-interface AudioChain {
+type AudioChain = {
   resolved: Extract<Dispatch, { ok: true }>
   requested: string
   endpoint: string

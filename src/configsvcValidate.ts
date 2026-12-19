@@ -11,7 +11,7 @@ import { errMessage } from './records.ts'
 import { isContainerSpec } from './specTypes.ts'
 import type { Config } from './types.ts'
 
-interface Problem {
+type Problem = {
   message: string
   file?: string
   line?: number
@@ -20,12 +20,12 @@ interface Problem {
   path?: ConfigPath
 }
 
-export interface Checked {
+export type Checked = {
   config?: Config
   problem?: Problem
 }
 
-export interface ValidateEnv {
+export type ValidateEnv = {
   /** The live `config.toml`; the candidate is written beside it so `config.d/` resolves. */
   configFile: string
   enginesRoot: string

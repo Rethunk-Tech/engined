@@ -83,7 +83,7 @@ async function reportProbes(
   }
 }
 
-interface ProbeReport {
+type ProbeReport = {
   /** False only when an address answered and got it wrong, or could not be reached at all. A door offering nothing to prove is `true` with one line saying so. */
   ok: boolean
   lines: ProbeLine[]

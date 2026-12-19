@@ -29,7 +29,7 @@ import { DEFAULT_IDLE_STOP_SECONDS, DEFAULT_READY_TIMEOUT_S } from './engineEntr
 import { EGRESS_RANK, KIND_TRAITS } from './types.ts'
 
 type JsonObject = Record<string, unknown>
-interface Field {
+type Field = {
   description: string
   schema: JsonObject
 }

@@ -516,7 +516,7 @@ describe('a container that vanished underneath engined', () => {
 /** An unclean exit leaves `shutdown` unrun and containers up against an empty map; destroying one is worst then, since it is still serving. */
 const ADOPTED_HOST_PORT = 41_000
 
-interface Orphan {
+type Orphan = {
   digest: string
   /** What its proxy publishes. */
   ports: string

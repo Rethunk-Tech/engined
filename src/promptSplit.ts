@@ -3,7 +3,7 @@ const HIGH_SURROGATE_MAX = 0xdb_ff
 
 /** Splits long prompt text at structural boundaries so a hybrid (recurrent + attention) model, which resumes only at a message boundary, can resume a cached prompt at more points. Cut points depend only on the preceding text, so a shared prefix splits identically and pieces concatenate back to the original. */
 
-export interface SplitOptions {
+export type SplitOptions = {
   /** Target piece size; a cut is sought in its second half. */
   chunkChars: number
   /** Only text longer than this is split; 0 disables splitting. */
@@ -21,7 +21,7 @@ const Tier = {
 } as const
 type Tier = (typeof Tier)[keyof typeof Tier]
 
-interface Candidate {
+type Candidate = {
   /** The cut goes right before this index (just after a newline). */
   at: number
   tier: Tier

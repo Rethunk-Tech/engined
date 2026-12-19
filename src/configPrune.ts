@@ -22,7 +22,7 @@ import { errMessage, isRecord } from './records.ts'
 const BLANK_OR_COMMENT = /^\s*(#.*)?$/
 const COMMENT_LINE = /^\s*#/
 
-interface PruneRemoval {
+type PruneRemoval = {
   kind: 'duplicate' | 'retired' | 'model'
   engine?: string
   /** A route's `model`, or a `[[model]]`'s `id`. */
@@ -30,7 +30,7 @@ interface PruneRemoval {
   file: string
 }
 
-interface PruneResult {
+type PruneResult = {
   removals: PruneRemoval[]
   /** Where each source file was written. */
   written: string[]

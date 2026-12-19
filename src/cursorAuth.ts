@@ -20,7 +20,7 @@ const RENEW_BEFORE_S = 600
 
 export type CursorAuth = { ok: true; env: Record<string, string> } | { ok: false; failure: string }
 
-export interface CursorAuthDeps {
+export type CursorAuthDeps = {
   resolve: (
     ref: KeyringItemRef,
   ) => Promise<{ ok: true; value: string } | { ok: false; fix: string }>

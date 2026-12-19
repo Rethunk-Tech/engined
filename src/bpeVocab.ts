@@ -6,7 +6,7 @@ import { readGgufMetadata } from './ggufMetadata.ts'
 /** A GGUF whose tokenizer this door cannot count against without guessing -- reported to the caller, never silently approximated. */
 export class UnsupportedVocabError extends Error {}
 
-export interface BpeVocab {
+export type BpeVocab = {
   /** `tokenizer.ggml.pre`, kept for the pretokenizer registry lookup in `bpeTokenize.ts`. */
   pre: string
   tokenToId: ReadonlyMap<string, number>

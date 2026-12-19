@@ -67,7 +67,7 @@ export function llamaBaseOpts(httpClient: HttpClient, presetHostPath: string) {
   }
 }
 
-export interface LlamaRecordedCall {
+export type LlamaRecordedCall = {
   path: string
   body: { model?: string; stream?: boolean; id_slot?: number } | undefined
 }

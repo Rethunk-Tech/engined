@@ -3,14 +3,14 @@
 import type { RoleContention } from './responses.ts'
 import type { Role } from './types.ts'
 
-interface RoleWaiter {
+type RoleWaiter = {
   modelId: string
   /** `true` when this waiter's own grant is the one that swapped the resident. */
   resolve: (swapped: boolean) => void
   reject: (err: unknown) => void
 }
 
-interface RoleState {
+type RoleState = {
   activeModelId: string | null
   activeCount: number
   /** The door's admission ceiling while `activeModelId` is resident (`capacityFor`'s reading of its merged `parallel`); recomputed on each swap. `Infinity` until a model loads. */
@@ -25,7 +25,7 @@ interface RoleState {
   lastUsed: number
 }
 
-interface RoleSchedulerDeps {
+type RoleSchedulerDeps = {
   /** Unloads `from` (when a model is resident) and loads `to`, resolving once `to` can serve. */
   swap: (from: string | null, to: string) => Promise<void>
   /** The admission ceiling while `modelId` is resident for `role`. */

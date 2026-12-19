@@ -1,7 +1,7 @@
 /** The desktop keyring as the config UI uses it: presence checks, stores and clears, all under engined's own prefix. */
 import { clearSecret, resolveSecret, storeSecret } from './secrets.ts'
 
-export interface SecretTool {
+export type SecretTool = {
   /** Whether the item resolves. The value itself is dropped. */
   present: (service: string, username: string) => Promise<boolean>
   store: (

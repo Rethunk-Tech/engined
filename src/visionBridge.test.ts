@@ -50,7 +50,7 @@ function bridgedDoorConfig(): { cfg: Config; root: string } {
   return { cfg, root }
 }
 
-interface RecordedBody {
+type RecordedBody = {
   model?: string
   messages?: unknown[]
 }

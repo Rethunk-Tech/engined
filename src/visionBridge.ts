@@ -21,7 +21,7 @@ const BRIDGE_SYSTEM_PROMPT =
 const BRIDGE_MAX_TOKENS = 512
 const BRIDGE_TEMPERATURE = 0.2
 
-interface ImageUrlPart {
+type ImageUrlPart = {
   type: 'image_url'
   image_url: { url: string }
 }
@@ -75,7 +75,7 @@ async function readHopJson(result: HopResult): Promise<unknown> {
   return result.body
 }
 
-interface CaptionOutcome {
+type CaptionOutcome = {
   ok: boolean
   caption?: string
   attempt: Attempt

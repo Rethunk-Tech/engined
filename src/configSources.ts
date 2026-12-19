@@ -11,7 +11,7 @@ const BUN_TOML_PREFIX = /^TOML Parse error: /
 const FRAGMENT_TABLE_KEYS = new Set(['engine', 'upstream', 'model', 'route', 'chain'])
 
 /** A parsed source file plus the raw table it produced, in the order its entries merge. */
-interface ConfigSource {
+type ConfigSource = {
   file: string
   raw: Record<string, unknown>
   text: string
@@ -141,7 +141,7 @@ export function inEntry<T>(table: string, index: number, fn: () => T): T {
 }
 
 /** One `[[table]]` array plus which file each of its parsed entries came from -- what a collision or a cross-entry check needs to name the right fragment. */
-interface Collected<T> {
+type Collected<T> = {
   items: T[]
   files: string[]
   /** Parallel to `items`: each entry's position within its own file's array, which is what a diagnostic names. */

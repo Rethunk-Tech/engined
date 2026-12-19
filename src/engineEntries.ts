@@ -97,7 +97,7 @@ export function hasLocalBinding(engineId: string, routes: readonly ResolvedRoute
   return localRoutesOf(routes, engineId).length > 0
 }
 
-export interface Entry {
+export type Entry = {
   engine: EngineEntry
   spec: LoadedSpec
 }

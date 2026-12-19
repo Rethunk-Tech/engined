@@ -2,7 +2,7 @@
 import { DOCKER_ACCESS_FIX } from './dockerCommands.ts'
 import type { DoctorDeps } from './doctor.ts'
 
-export interface DoctorCheck {
+export type DoctorCheck = {
   id: string
   ok: boolean
   detail: string

@@ -443,7 +443,7 @@ const PROBE_ROOT = makeTestRoot('engined-probe-cli-')
 /** `ok|FAIL|SKIP <address>: <detail>`. The address contains colons; the separator is colon-space. */
 const RX_PROBE_TEXT = /^(ok|FAIL|SKIP) (.*?): (.*)$/
 
-interface ReportedLine {
+type ReportedLine = {
   address: string
   ok: boolean
   detail: string

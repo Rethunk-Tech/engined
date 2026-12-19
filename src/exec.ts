@@ -1,7 +1,7 @@
 /** One command collector: stdout and stderr accumulate to completion and the exit code is reported; a spawn that never starts reports 1 rather than throwing, since every caller treats "did not run" like "ran and failed". */
 import { ambientEnv } from './env.ts'
 
-export interface ExecResult {
+export type ExecResult = {
   stdout: string
   stderr: string
   exitCode: number

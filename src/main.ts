@@ -121,13 +121,13 @@ const EXTRAS_RE = new RegExp(`^${ENGINED_ENGINES_PATH}/([^/]+)/(tokenize|apply-t
 
 export type { Door }
 
-interface GetArgs {
+type GetArgs = {
   ctx: DoorContext
   url: URL
   fault: ConfigFault | undefined
   signal: AbortSignal
 }
-interface PostArgs {
+type PostArgs = {
   ctx: DoorContext
   req: Request
   pathname: string

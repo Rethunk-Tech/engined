@@ -124,7 +124,7 @@ export function containerRunning(alive = true): ExecResult {
   return { stdout: `${alive}\n`, stderr: '', exitCode: 0 }
 }
 
-interface BuildExecOptions {
+type BuildExecOptions = {
   missingImages?: Set<string>
   /** Exact `docker port` answer per engine container name (asked of its proxy) -- for a test distinguishing two engines. */
   portByContainer?: Record<string, number>

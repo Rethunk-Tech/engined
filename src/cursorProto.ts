@@ -56,7 +56,7 @@ export function endOfStream(): Uint8Array {
   return envelope(new TextEncoder().encode('{}'), FLAG_END_STREAM)
 }
 
-export interface Field {
+export type Field = {
   no: number
   value: number | Uint8Array
 }

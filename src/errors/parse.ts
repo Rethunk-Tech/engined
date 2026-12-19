@@ -1,7 +1,7 @@
 import { FatalError } from './fatal.ts'
 
 /** Where in the config a fault is: the file, then the table entry (`index` counts within that file) and key when known. */
-export interface ConfigPath {
+export type ConfigPath = {
   file: string
   table?: string
   index?: number

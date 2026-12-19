@@ -28,7 +28,7 @@ import { pickUsage, StreamUsage } from './streamUsage.ts'
 import type { Egress } from './types.ts'
 import { withinCeiling } from './types.ts'
 
-export interface HopResult {
+export type HopResult = {
   status: number
   body?: unknown
   stream?: ReadableStream
@@ -60,7 +60,7 @@ export interface HopResult {
 
 export type HopExec = (hop: string, signal: AbortSignal) => Promise<HopResult>
 
-export interface RunChainOptions {
+export type RunChainOptions = {
   /** The named chain this hop list came from, or null for a single unqualified hop. */
   chain: string | null
   /** The model id the caller actually asked for — what provenance calls `requested`. */
@@ -82,7 +82,7 @@ export interface RunChainOptions {
   record: (record: CallRecord) => void
 }
 
-interface ChainResult {
+type ChainResult = {
   status: number
   body?: unknown
   stream?: ReadableStream
@@ -286,7 +286,7 @@ function emit(
   opts.record(record)
 }
 
-interface HopOutcome {
+type HopOutcome = {
   attempt: Attempt
   result?: HopResult
   advance: boolean

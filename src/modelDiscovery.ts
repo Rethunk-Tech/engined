@@ -52,7 +52,7 @@ const PREFERRED_LINE: Record<string, string> = { [CLAUDE_ENGINE_ID]: 'sonnet' }
 
 const CLAUDE_WIRE_ID = /^claude-([a-z]+)-/
 
-interface Cached {
+type Cached = {
   fetchedAt: number
   models: DiscoveredModel[]
 }
@@ -353,7 +353,7 @@ function discoveredRoute(engine: string, m: DiscoveredModel): ResolvedRoute {
   }
 }
 
-interface DiscoveryFinding {
+type DiscoveryFinding = {
   kind: 'duplicate' | 'retired'
   route: string
   /** What to do to the config, literally. */
@@ -361,7 +361,7 @@ interface DiscoveryFinding {
 }
 
 /** Per engine, what the last asks of its provider found; served on `GET /engined/v1/engines`. */
-export interface DiscoveryStatus {
+export type DiscoveryStatus = {
   /** When the list in use was last fetched; absent before the first success. */
   fetched_at?: string
   models: number

@@ -32,7 +32,7 @@ const ROLE_ENDPOINT: Partial<Record<Role, string>> = {
 const CLAIMED_ENDPOINTS: ReadonlySet<string> = new Set(Object.values(ROLE_ENDPOINT))
 
 /** The subset of a route this answer depends on -- `EngineCapability` and `ResolvedRoute` both satisfy it, so neither has to be reshaped to ask the question. */
-interface RouteServesFields {
+type RouteServesFields = {
   role?: Role
   translate?: boolean
   fim?: boolean

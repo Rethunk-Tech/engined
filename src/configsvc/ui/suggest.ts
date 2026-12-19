@@ -3,7 +3,7 @@ import type { ModelFile } from './data.ts'
 import type { Doc } from './model.ts'
 import { isTable } from './model.ts'
 
-interface Discovery {
+type Discovery = {
   providers: Record<string, unknown>
   inventories: Record<string, unknown>
 }

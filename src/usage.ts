@@ -21,7 +21,7 @@ const MAX_DAYS = 90
 const DEFAULT_FLUSH_INTERVAL_MS = 10_000
 const DAY_FILE = /^(\d{4}-\d{2}-\d{2})\.json$/
 
-interface RouteCounters {
+type RouteCounters = {
   requests: number
   ok: number
   failed: number
@@ -36,7 +36,7 @@ interface RouteCounters {
   egress?: Egress
 }
 
-interface DayFile {
+type DayFile = {
   routes: Record<string, RouteCounters>
 }
 
@@ -45,12 +45,12 @@ export interface UsageRow extends RouteCounters {
   route: string
 }
 
-interface UsageResponse {
+type UsageResponse = {
   object: 'list'
   data: UsageRow[]
 }
 
-export interface UsageOptions {
+export type UsageOptions = {
   now?: () => number
   /** Overrides `stateDir()/usage`; a test redirects this so nothing writes under the operator's state. */
   stateRoot?: string

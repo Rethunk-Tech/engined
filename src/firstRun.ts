@@ -10,7 +10,7 @@ import { writeFileAtomic } from './paths.ts'
 const VERSION_RE = /^\d+\.\d+\.\d+\S*/
 const VERSION_TIMEOUT_MS = 30_000
 
-export interface DetectedAgent {
+export type DetectedAgent = {
   id: string
   version: string
 }

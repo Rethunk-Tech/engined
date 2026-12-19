@@ -195,7 +195,7 @@ const SHELL_SUCCESS = 1
 const SHELL_FAILURE = 2
 const SHELL_SPAWN_ERROR = 5
 
-export interface ToolOutcome {
+export type ToolOutcome = {
   ok: boolean
   text: string
 }

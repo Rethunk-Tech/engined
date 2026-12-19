@@ -48,7 +48,7 @@ export function speakableText(input: string): string {
     .replace(ASTERISKS, '')
 }
 
-export interface SpeechRequestBody {
+export type SpeechRequestBody = {
   /** The engine to dispatch through. */
   engine: string
   /** The route's model, set only on an engine whose routes pick a weights file (piper's voice): the start loads that file. */
@@ -83,7 +83,7 @@ export const SPEECH_DOOR_KEYS = new Set([
   'instructions',
 ])
 
-export interface DoorResponse {
+export type DoorResponse = {
   status: number
   contentType: string
   /** A JSON error body, a transcription's bare-text/srt/vtt body, or its parsed JSON — never set on a speech success, which is `bytes` or `stream`. */
@@ -93,7 +93,7 @@ export interface DoorResponse {
   stream?: ReadableStream<Uint8Array>
 }
 
-export interface TranscriptionRequestBody {
+export type TranscriptionRequestBody = {
   /** The engine to dispatch through. */
   engine: string
   /** The model segment of the resolved address, when this engine's routes carry one; absent for a modelless engine. */
@@ -146,7 +146,7 @@ export function liveUpload(
  */
 export type EngineStart = (id: string, model?: string) => Promise<StartedEngine>
 
-export interface StartedEngine {
+export type StartedEngine = {
   private_url: string | null
   remote?: UpstreamEndpoint
   /** The runnable fix for an unreachable engine (a `secret-tool store` line, usually); kept because it is always specific. */
@@ -186,7 +186,7 @@ export function extractAudioFromNdjson(body: string): { audio?: string; error?: 
   return {}
 }
 
-export interface Frame {
+export type Frame = {
   phase?: unknown
   pcm?: unknown
   rate?: unknown

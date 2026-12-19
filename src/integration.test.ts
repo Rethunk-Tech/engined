@@ -495,7 +495,7 @@ function fakeLlamaUpstream(
   }
 }
 
-interface ChatDoorSetup {
+type ChatDoorSetup = {
   exec: Exec
   stoppables?: { stop: () => void }[]
   doorOpts?: DoorOptions
@@ -1002,7 +1002,7 @@ function fakeStreamingTts(): (request: Request) => Response {
   }
 }
 
-interface StreamingSpeechDoor {
+type StreamingSpeechDoor = {
   door: ReturnType<typeof createDoor>
   lines: string[]
   stop: () => void

@@ -10,7 +10,7 @@ import { isContainerSpec } from './specTypes.ts'
 /** Short relative to `idle_stop_seconds` (minutes), so a started job is noticed before a stale deadline from the last empty poll fires mid-job. */
 export const COMFY_POLL_INTERVAL_MS = 15_000
 
-export interface QueueSnapshot {
+export type QueueSnapshot = {
   queue_running?: unknown
   queue_pending?: unknown
 }

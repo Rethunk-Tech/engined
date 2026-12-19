@@ -21,7 +21,7 @@ const CURSOR_ROW = /^(\S+) - (.+)$/
 const DATE_SUFFIX = /-\d{8}$/
 const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max']
 
-export interface DiscoveredModel {
+export type DiscoveredModel = {
   /** The id the provider serves; sent on the wire. */
   wire: string
   /** The route `model` segment it is addressed by. */
@@ -37,7 +37,7 @@ export interface DiscoveredModel {
 
 export type ModelSource = () => Promise<DiscoveredModel[]>
 
-export interface DiscoveryOptions {
+export type DiscoveryOptions = {
   fetch?: HttpClient
   /** Runs `cursor-agent --list-models`; defaults to the resolved cursor binary. */
   cursorExec?: Exec

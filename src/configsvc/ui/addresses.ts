@@ -189,7 +189,7 @@ export function expansionText(preview: ChainPreview): string {
     : `inserts ${preview.addresses.join(', ')}`
 }
 
-export interface AddressRow {
+export type AddressRow = {
   address: string
   kind: 'route' | 'chain'
   disabled: boolean

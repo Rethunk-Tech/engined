@@ -12,7 +12,7 @@ import { forgetSecret, resolveSecretCached } from './secrets.ts'
 import type { Upstream } from './types.ts'
 
 /** Where an upstream actually is, and what proves we may talk to it. */
-export interface UpstreamEndpoint {
+export type UpstreamEndpoint = {
   /** The configured `base_url`, verbatim — engined writes no port for anything but this. */
   base_url: string
   /** `{ [secret.header]: <resolved value>, or "<scheme> <resolved value>" when the secret names one }`. One header, named by config. */

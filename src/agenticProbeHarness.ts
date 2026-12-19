@@ -106,7 +106,7 @@ export function plantCursorPromptHook(workdir: string, witness: string): void {
   )
 }
 
-interface AgenticProbeRunnerDeps {
+type AgenticProbeRunnerDeps = {
   /** Defaults to the real child-process spawn; a test injects a fake so no billed call ever runs. */
   spawn?: AgenticSpawn
   ambientEnv?: NodeJS.ProcessEnv
@@ -120,7 +120,7 @@ interface AgenticProbeRunnerDeps {
   extraEnv?: (agent: string) => Promise<Record<string, string> | undefined>
 }
 
-interface ProbeInput {
+type ProbeInput = {
   agent: string
   agentVersion: string
   bunx: string
@@ -288,13 +288,13 @@ async function runModelRoundTripProbe(input: ProbeInput): Promise<{ ok: boolean 
   }
 }
 
-interface ProbeResult {
+type ProbeResult = {
   ok: boolean
   /** Why, when `!ok` and the probe can say -- appended to the engine's `fix`. */
   detail?: string
 }
 
-interface Probe {
+type Probe = {
   /** Reported verbatim in the engine's `fix` string when it fails. */
   name: string
   run: (input: ProbeInput) => Promise<ProbeResult>
@@ -367,7 +367,7 @@ export function buildAgenticProbeRunner(
 }
 
 /** Mirrors `engines.ts`'s own shape so the two cannot drift apart silently. */
-interface AgenticProbeOutcome {
+type AgenticProbeOutcome = {
   ok: boolean
   failedProbe?: string
   detail?: string

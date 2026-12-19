@@ -32,7 +32,7 @@ export type Dispatch =
   ModelDispatch | { ok: true; kind: 'chain'; chain: string; hops: readonly string[] }
 
 /** Everything one resolution reads. No `endpoint` skips the serves check: starting a container asks nothing about which door path the engine answers. `body` is the caller's own JSON, read only for the cursor engine's `reasoning_effort`/`service_tier` -- absent for every caller (start, audio, images) that never carries either. */
-interface ResolveCtx {
+type ResolveCtx = {
   endpoint?: string
   config: Config
   registry: EngineRegistry

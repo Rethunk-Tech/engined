@@ -5,7 +5,7 @@
 
 export type PathMatch = (pathname: string) => readonly string[] | undefined
 
-export interface Route<A> {
+export type Route<A> = {
   methods: readonly string[]
   match: PathMatch
   /** `undefined` falls through to the next row, as a handler that declines the request. */

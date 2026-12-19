@@ -10,7 +10,7 @@ export type ProbeKind = 'translation' | 'rerank'
 const KINDS: readonly ProbeKind[] = ['translation', 'rerank']
 
 /** One address's latest quality-probe answer. `quality` is the verdict alone, shaped to pass whole as `refuseTranslate`'s `probe`: on an English-only route it says `/translations` was refused as it must be, on a `translate = true` route that the English for a known Spanish clip scored above the pass mark (`probeTranslation.ts`). */
-export interface ProbeResult {
+export type ProbeResult = {
   kind: ProbeKind
   quality: boolean
   detail: string
@@ -42,7 +42,7 @@ export class ProbeStore {
   }
 }
 
-interface Submitted {
+type Submitted = {
   address: string
   kind: ProbeKind
   quality: boolean

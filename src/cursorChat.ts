@@ -13,13 +13,13 @@ import { CONTENT_TYPE, JSON_CONTENT_TYPE, sseDataPayloads, sseFrames } from './h
 import { parseRecord } from './records.ts'
 import { CONTENT_ENDPOINT_CHAT } from './routeServes.ts'
 
-interface ToolCallDelta {
+type ToolCallDelta = {
   index?: number
   id?: string
   function?: { name?: string; arguments?: string }
 }
 
-interface ChatChunk {
+type ChatChunk = {
   choices?: {
     delta?: {
       content?: string
@@ -63,7 +63,7 @@ export async function completeLocally(
   return await readChatStream(res.body, on)
 }
 
-interface ToolCallSlot {
+type ToolCallSlot = {
   id: string
   name: string
   args: string

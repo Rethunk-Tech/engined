@@ -7,7 +7,7 @@ import { parseDoc } from './model.ts'
 import { needsEnableDefault, revertTarget, verdict, waitForApply } from './saveflow.ts'
 import { draft, lastSavedSha, notice, type Snapshot, snapshot } from './store.ts'
 
-export interface Applied {
+export type Applied = {
   sha256: string
   restart: string[]
   hard_reload_needed: boolean

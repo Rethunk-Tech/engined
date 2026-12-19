@@ -2,7 +2,7 @@
 
 import type { Artifact, EngineKind, ReadyProbe, UpstreamTrait, Volume } from './types.ts'
 
-interface SpecCommon {
+type SpecCommon = {
   /** This engine can answer a streamed request (NDJSON frames from `tts`, SSE from `openai-http`, deltas from an agent CLI). Off unless the spec says so: claiming it without chunking 502s every streamed request. */
   streaming: boolean
   serves: string[]
@@ -65,7 +65,7 @@ export function isContainerSpec(s: Spec): s is RunnableContainerSpec {
 }
 
 /** A spec paired with where it was read from, because status reports which won. */
-export interface LoadedSpec {
+export type LoadedSpec = {
   spec: Spec
   /** The directory it was built from — shipped, or a `spec_dir` override. */
   source: string

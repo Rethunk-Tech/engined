@@ -70,7 +70,7 @@ const RECONCILE_TOLERANCE = GIB
 
 const EMPTY_ENGINE: EngineEntry = engine({ id: 'llama' })
 
-interface Fixture {
+type Fixture = {
   engine: EngineEntry
   chat?: ChatRoute
   image?: string

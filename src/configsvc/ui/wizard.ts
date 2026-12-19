@@ -3,7 +3,7 @@ import type { EditOp } from '../../editOps.ts'
 import type { Wire } from '../../types.ts'
 import type { Doc } from './model.ts'
 
-export interface Preset {
+export type Preset = {
   id: string
   label: string
   base_url: string
@@ -72,7 +72,7 @@ export const PRESETS: Preset[] = [
   },
 ]
 
-export interface ProviderPlan {
+export type ProviderPlan = {
   id: string
   base_url: string
   wire: Wire

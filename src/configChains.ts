@@ -77,7 +77,7 @@ function parseChainHops({
   return kept
 }
 
-interface RawChain {
+type RawChain = {
   id: string
   hops: string[]
   disabled: boolean

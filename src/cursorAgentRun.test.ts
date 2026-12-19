@@ -63,7 +63,7 @@ function promptFrame(text: string): Uint8Array {
 
 const READ_OK = message(bytesField(7, message(bytesField(1, message(stringField(2, 'file body'))))))
 
-interface Seen {
+type Seen = {
   text: string
   turnEnded: Field[] | undefined
   execs: number

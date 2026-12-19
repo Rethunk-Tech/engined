@@ -8,13 +8,13 @@ export type WindowsSandboxMode = 'off' | 'appcontainer'
 /** Well-known capability SIDs. Only `internetClient` is ever granted: no LAN, no files, no devices. */
 export const CAPABILITY_SIDS = { internetClient: 'S-1-15-3-1' } as const
 
-interface AclGrant {
+type AclGrant = {
   path: string
   /** icacls rights: modify, or read and execute. */
   access: 'M' | 'RX'
 }
 
-export interface AppContainerPlan {
+export type AppContainerPlan = {
   capabilities: (keyof typeof CAPABILITY_SIDS)[]
   grants: AclGrant[]
 }

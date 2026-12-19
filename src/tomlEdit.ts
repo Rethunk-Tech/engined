@@ -181,7 +181,7 @@ export const renameIdIn = (src: string, table: string, oldId: string, newId: str
   applyOps(src, [{ op: 'renameId', table, oldId, newId }])
 
 /** One place a value names an id: where it sits and how it reads after a rename. */
-interface Reference {
+type Reference = {
   path: TomlPath
   value: string
   rewrite: (newId: string) => string

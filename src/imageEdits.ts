@@ -27,7 +27,7 @@ import { CONTENT_ENDPOINT_IMAGE_EDITS } from './routeServes.ts'
  */
 const DEFAULT_DENOISE = 0.9
 
-interface EditRequest {
+type EditRequest = {
   prompt: string
   negative: string
   n: number

@@ -7,7 +7,7 @@ const MAX_FAILURES = 5
 const FAILURE_WINDOW_MS = 60_000
 const LOOPBACK_PEERS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
-interface Auth {
+type Auth = {
   /** The token, valid for the unit's lifetime, when no password hash is configured. */
   token: string | undefined
   /** A session id for a correct secret, `'limited'` when this client has failed too often, else `undefined`. */

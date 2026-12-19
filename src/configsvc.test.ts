@@ -398,7 +398,7 @@ test('save refuses a stale base, then writes atomically with history and one aud
   expect(((await moved.json()) as { hard_reload_needed: boolean }).hard_reload_needed).toBe(true)
 })
 
-interface Reply {
+type Reply = {
   ok?: boolean
   errors?: { message: string; file?: string; line?: number; path?: unknown }[]
   text?: string

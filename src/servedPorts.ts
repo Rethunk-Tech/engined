@@ -1,7 +1,7 @@
 import type { Config } from './types.ts'
 
 /** The ports actually bound, which a hot reload compares against; `cursor` is unset until that listener starts. */
-export interface ServedPorts {
+export type ServedPorts = {
   listen: number
   cursor?: number
 }

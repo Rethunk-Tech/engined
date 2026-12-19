@@ -347,7 +347,7 @@ describe('POST /openai/v1/images/generations', () => {
 const SSE = 'text/event-stream'
 const PREVIEW_INLINE_MAX_BYTES = 32 * 1024
 
-interface SseEvent {
+type SseEvent = {
   event: string
   data: Record<string, unknown>
 }
@@ -559,7 +559,7 @@ describe('the shipped comfy engine', () => {
   })
 })
 
-interface ProvenanceLine {
+type ProvenanceLine = {
   attempts: { engine: string; ok: boolean; failure?: string }[]
   engine_used: string | null
   upstream_used: string | null

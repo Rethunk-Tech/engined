@@ -2,19 +2,19 @@
 import { computed, signal } from '@preact/signals'
 import type { RunningStatus } from './banner.ts'
 
-interface Fragment {
+type Fragment = {
   file: string
   text: string
 }
 
-export interface Snapshot {
+export type Snapshot = {
   path: string
   text: string
   sha256: string
   fragments: Fragment[]
 }
 
-export interface Problem {
+export type Problem = {
   message: string
   file?: string
   line?: number

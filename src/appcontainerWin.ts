@@ -114,7 +114,7 @@ function sidString(sid: bigint): string {
   return text
 }
 
-interface Profile {
+type Profile = {
   sid: bigint
   sidText: string
   delete: () => void
@@ -263,7 +263,7 @@ function drain(handle: bigint, controller: ReadableStreamDefaultController<Uint8
   }
 }
 
-interface Launched {
+type Launched = {
   proc: bigint
   job: bigint
   stdout: bigint

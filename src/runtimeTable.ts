@@ -3,7 +3,7 @@
 import type { Result } from './dockerCommands.ts'
 import type { EngineState } from './types.ts'
 
-export interface RuntimeStatus {
+export type RuntimeStatus = {
   state: EngineState
   private_url: string | null
   fix?: string
@@ -24,7 +24,7 @@ export interface RuntimeStatus {
   adopted?: boolean
 }
 
-export interface Runtime {
+export type Runtime = {
   id: string
   containerName: string
   state: EngineState

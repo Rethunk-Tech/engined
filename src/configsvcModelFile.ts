@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { readGgufMetadata } from './ggufMetadata.ts'
 
-export interface ModelFile {
+export type ModelFile = {
   path: string
   bytes: number
   gguf?: {

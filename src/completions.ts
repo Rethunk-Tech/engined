@@ -32,7 +32,7 @@ import { CONTENT_ENDPOINT_COMPLETIONS } from './routeServes.ts'
 const INFILL_PATH = '/infill'
 
 /** A neighbouring-file hint, forwarded to llama-server's own `input_extra` verbatim. Documented engined extension: `extra: [{filename, text}]` on the request body. */
-interface ExtraFile {
+type ExtraFile = {
   filename: string
   text: string
 }
@@ -76,7 +76,7 @@ export function infillRequestInit(
 }
 
 /** llama-server's own `/infill` (and `/completion`) reply shape -- never OpenAI's, which is exactly why this door maps it rather than forwarding it. */
-interface InfillFrame {
+type InfillFrame = {
   content?: string
   stop?: boolean
   stop_type?: string

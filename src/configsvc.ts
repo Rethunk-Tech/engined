@@ -36,7 +36,7 @@ const SECURITY_HEADERS = {
   'permissions-policy': 'camera=(), microphone=(), geolocation=()',
 }
 
-export interface ConfigsvcOptions {
+export type ConfigsvcOptions = {
   /** 0 picks a free port; the bound one is on the result. */
   port: number
   passwordHash?: string
@@ -47,7 +47,7 @@ export interface ConfigsvcOptions {
   bridgeHop?: string
 }
 
-export interface StartedConfigsvc {
+export type StartedConfigsvc = {
   port: number
   /** The line to log: `${CONFIGSVC_URL_PREFIX}<url>`, carrying the token when no password hash is set. */
   logLine: string

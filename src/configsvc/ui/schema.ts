@@ -2,14 +2,14 @@
 import { signal } from '@preact/signals'
 import { call } from './api.ts'
 
-export interface Prop {
+export type Prop = {
   description?: string
   type?: string | string[]
   enum?: string[]
   items?: { type?: string }
 }
 
-interface Schema {
+type Schema = {
   properties?: Record<string, Prop>
   $defs?: Record<string, { properties?: Record<string, Prop> }>
 }

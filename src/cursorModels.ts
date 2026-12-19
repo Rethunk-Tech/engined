@@ -28,7 +28,7 @@ function effortRank(effort: CursorEffort | undefined): number {
   return effort === undefined ? -1 : CURSOR_EFFORT_ORDER.indexOf(effort)
 }
 
-export interface CursorVariant {
+export type CursorVariant = {
   id: string
   base: string
   thinking: boolean
@@ -79,7 +79,7 @@ function naturalLevel(variant: CursorVariant): CursorEffort {
   return variant.effort ?? 'medium'
 }
 
-export interface CursorBaseGroup {
+export type CursorBaseGroup = {
   base: string
   variants: CursorVariant[]
   /** `variant.id` -> its ladder position. */
@@ -180,7 +180,7 @@ export function cursorBaseDisplayName(
   return stripReasoningWords(raw)
 }
 
-export interface CursorRequestHint {
+export type CursorRequestHint = {
   reasoningEffort?: string
   serviceTier?: string
   /** Selects the `-thinking` sibling (`true`) or the plain one (`false`) where they share an effort word; absent keeps the collapsed ladder. Engined's own extension, not a Cursor API field. */

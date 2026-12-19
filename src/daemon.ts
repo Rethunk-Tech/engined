@@ -20,7 +20,7 @@ import { seedLegacySecrets } from './secrets.ts'
 import type { Config } from './types.ts'
 
 type Bound = ReturnType<typeof bindDoor>
-interface RebindDraft {
+type RebindDraft = {
   listen?: Bound
   listenPort?: number
   cursorPort?: number

@@ -14,7 +14,7 @@ const NO_CALLS_RECORDED = 'No calls recorded.'
 const DAYS = ' days'
 const LAST = 'Last '
 
-interface Total {
+type Total = {
   route: string
   requests: number
   failed: number

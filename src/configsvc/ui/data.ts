@@ -16,13 +16,13 @@ const WEEK_BACK_DAYS = 6
 const ISO_DATE_LEN = 10
 const ISO_MONTH_LEN = 7
 
-export interface SpecEntry {
+export type SpecEntry = {
   info: SpecInfo
   text: string
   file: string
 }
 
-export interface LiveEngine {
+export type LiveEngine = {
   id: string
   kind: string
   state: string
@@ -35,7 +35,7 @@ export interface LiveEngine {
 
 export type { ModelFile }
 
-export interface DoctorCheck {
+export type DoctorCheck = {
   id: string
   ok: boolean
   detail: string
@@ -44,7 +44,7 @@ export interface DoctorCheck {
   wouldFail?: boolean
 }
 
-export interface UsageRow {
+export type UsageRow = {
   date: string
   route: string
   requests: number
@@ -157,7 +157,7 @@ export function upstreamResolver(doc: Doc): (route: Table) => string | null {
 }
 
 /** One keyring item the saved config names: an upstream's, or potluck's callback secret. */
-export interface SecretRow {
+export type SecretRow = {
   upstream?: string
   potluck?: true
   cursor?: true

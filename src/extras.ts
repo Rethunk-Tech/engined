@@ -25,7 +25,7 @@ function injectModel(parsed: Record<string, unknown>, model: string): string {
 }
 
 /** Where the request goes: the engine's own base URL, and its own path for this verb. */
-interface ExtrasTarget {
+type ExtrasTarget = {
   /** Read inside the lease: taking it can recreate the container on a new port. */
   baseUrl: () => string | null
   enginePath: string

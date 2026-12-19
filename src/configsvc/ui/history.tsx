@@ -13,7 +13,7 @@ const B = ' B'
 const NO_PREVIOUS_SAVES = 'No previous saves.'
 const EACH_SAVE_KEEPS_THE = 'Each save keeps the file it replaced. The newest 20 are kept.'
 
-interface Entry {
+type Entry = {
   name: string
   bytes: number
   modified: string

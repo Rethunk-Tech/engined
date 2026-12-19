@@ -25,7 +25,7 @@ const CONFIGSVC_UNIT = 'engined-configsvc'
 const JOURNAL_TIMEOUT_MS = 10_000
 const CR_RE = /\r$/
 
-export interface JournalRead {
+export type JournalRead = {
   stdout: string
   exitCode: number
 }

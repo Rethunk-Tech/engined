@@ -55,7 +55,7 @@ export type UpstreamTrait = 'self' | 'optional' | 'required'
 export type Disposition = 'required' | 'forbidden' | 'allowed'
 
 /** `filename`/`role`/`args`/`translate`/`fim` dispositions for a route on a given engine kind, checked at registry construction once `kind` is known. */
-interface RouteFieldRules {
+type RouteFieldRules = {
   filename: Disposition
   role: Disposition
   args: Disposition
@@ -153,7 +153,7 @@ export const KIND_LABELS: Record<EngineKind, string> = {
 export type EngineState = 'unavailable' | 'installed' | 'warming' | 'running'
 
 /** Names a keyring pair and the header to project it into. Never a value. */
-export interface SecretRef {
+export type SecretRef = {
   service: string
   username: string
   header: string
@@ -162,7 +162,7 @@ export interface SecretRef {
 }
 
 /** Fields shared by a `[[model]]` row and a `[[route]]`'s overrides of it. */
-export interface ModelCapabilities {
+export type ModelCapabilities = {
   input?: string[]
   output?: string[]
   context_in?: number
@@ -186,7 +186,7 @@ export interface ModelEntry extends ModelCapabilities {
 }
 
 /** Names a keyring pair, an address and the wire it speaks -- *where* the bytes for a route come from, never *how* they are produced. */
-export interface Upstream {
+export type Upstream = {
   id: string
   base_url?: string
   secret?: SecretRef
@@ -211,13 +211,13 @@ export interface Upstream {
 }
 
 /** A keyring item by name: `secret-tool` attributes under engined's own service. */
-export interface KeyringItemRef {
+export type KeyringItemRef = {
   service: string
   username: string
 }
 
 /** Where engined posts what normal use of a fingerprinted upstream already showed. */
-export interface PotluckCallback {
+export type PotluckCallback = {
   url: string
   secret: { service: string; username: string }
 }
@@ -292,7 +292,7 @@ export interface ResolvedRoute extends ModelCapabilities {
   disabled?: boolean
 }
 
-export interface EngineEntry {
+export type EngineEntry = {
   id: string
   /** Configured but not served (`disable = true`); kept so `GET /engined/v1/engines` can report "turned off here" versus "gone from the config". */
   disabled?: boolean
@@ -329,7 +329,7 @@ export interface EngineEntry {
 }
 
 /** The `[configsvc]` table. engined only carries it; `engined --configsvc` reads it. */
-export interface ConfigsvcSettings {
+export type ConfigsvcSettings = {
   enable: boolean
   host: string
   port: number
@@ -337,7 +337,7 @@ export interface ConfigsvcSettings {
   password_hash?: string
 }
 
-export interface Config {
+export type Config = {
   listen_port: number
   /** h2c listener for the Cursor turn stream; see `cursorAgent.ts`. */
   cursor_port: number
@@ -372,7 +372,7 @@ export interface Config {
   model_discovery?: Record<string, DiscoveryStatus>
 }
 
-export interface Volume {
+export type Volume = {
   name: string
   path: string
   /** Mount `:ro`: the container reads the model store and presets INI once and must not be able to rewrite its own occupancy configuration. */
@@ -382,7 +382,7 @@ export interface Volume {
 }
 
 /** Declared so `installed` can be honest about what a pulled image still lacks. */
-export interface Artifact {
+export type Artifact = {
   path: string
   /** The literal command that supplies it, surfaced verbatim in status. */
   obtain: string
@@ -391,7 +391,7 @@ export interface Artifact {
 }
 
 /** A TCP connect is not readiness, so each spec names its own probe. */
-export interface ReadyProbe {
+export type ReadyProbe = {
   path: string
   /** The exact status meaning ready, when `accept` is absent. */
   status: number

@@ -59,7 +59,7 @@ export function sandboxLaunchHome(agentId: string): string {
 }
 
 /** A login file an agent keeps under the operator's home, and where the same agent looks for it under a launch home. */
-export interface AgentLogin {
+export type AgentLogin = {
   /** Relative to the operator's home. */
   from: string
   /** Relative to the launch home, already accounting for the XDG paths `sandboxEnv` sets. */
@@ -272,7 +272,7 @@ function binaryShown(binary: string, reexposes: (path: string) => boolean): stri
   ]
 }
 
-interface SandboxInput {
+type SandboxInput = {
   /** Absolute `bwrap` path, resolved by the install script the way `bunx` is. */
   bwrap: string
   /** The agent's writable state directory, from `sandboxLaunchHome`. */

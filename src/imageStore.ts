@@ -28,7 +28,7 @@ import { imagesDir } from './paths.ts'
 import { errMessage, MEBIBYTE, MS_PER_DAY, pollUntil } from './records.ts'
 
 /** A refusal on its way out, kept as data: provenance needs its words and a Response body reads once, so re-reading it would hand the caller a drained body. */
-export interface Refusal {
+export type Refusal = {
   status: number
   error: string
 }
@@ -60,7 +60,7 @@ const IMAGE_EXT_RE = /^(png|jpg|jpeg|webp|gif)$/
 
 export type ImageResponseFormat = 'b64_json' | 'url'
 
-export interface ImageStoreBounds {
+export type ImageStoreBounds = {
   dir?: () => string
   now?: () => number
   keep?: number
@@ -208,7 +208,7 @@ export function responseForImageGet(pathname: string): Response | undefined {
   return id === undefined ? undefined : handleStoredImageGet(id)
 }
 
-export interface RenderedImage {
+export type RenderedImage = {
   bytes: Uint8Array
   ext: string
 }

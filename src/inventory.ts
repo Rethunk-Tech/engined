@@ -27,7 +27,7 @@ const CONTEXT_FIELDS = [
   'max_input_tokens',
 ] as const
 
-export interface InventoryOptions {
+export type InventoryOptions = {
   fetch?: HttpClient
   secretExec?: SecretExec
   now?: () => number
@@ -35,7 +35,7 @@ export interface InventoryOptions {
   stateRoot?: string
 }
 
-export interface InventoryLookup {
+export type InventoryLookup = {
   ids: string[]
   /** Set when ids came from an in-age cache because the live fetch failed. */
   fetchError?: string
@@ -43,7 +43,7 @@ export interface InventoryLookup {
   stale?: boolean
 }
 
-interface CachedInventory {
+type CachedInventory = {
   fetchedAt: number
   ids: string[]
   /** Input window per id, for the rows that stated one. */

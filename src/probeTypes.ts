@@ -5,7 +5,7 @@ import type { ProbeKind } from './probeStore.ts'
 import { parseRecord } from './records.ts'
 
 /** One line per address the door offers, in the order the menu listed them. */
-export interface ProbeLine {
+export type ProbeLine = {
   address: string
   ok: boolean
   detail: string
@@ -30,7 +30,7 @@ export function httpProbeError(
 }
 
 /** The subset of a `/openai/v1/models` row this probe reads. Parsed from the wire, so it is narrowed here rather than imported: a row is whatever the running door sent, not whatever this build's `ModelRow` says. */
-export interface MenuRow {
+export type MenuRow = {
   id?: unknown
   role?: unknown
   vision?: unknown

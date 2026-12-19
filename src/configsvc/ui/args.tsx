@@ -9,7 +9,7 @@ import type { Table } from './model.ts'
 const REMOVE_LABEL = 'Remove'
 const ADD_LABEL = 'Add'
 
-interface Scope {
+type Scope = {
   site: 'route' | 'engine'
   kind: EngineKind | undefined
 }

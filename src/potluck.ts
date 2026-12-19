@@ -30,11 +30,11 @@ const HTTP_STATUS_IN_FAILURE = /^http (\d+)/
 /** `YYYY-MM` is the first seven characters of an ISO timestamp. */
 const MONTH_KEY_LENGTH = 7
 
-interface SpendFile {
+type SpendFile = {
   months: Record<string, Record<string, number>>
 }
 
-export interface DonorLedgerOptions {
+export type DonorLedgerOptions = {
   /** Directory the spend file lives in. Defaults to `stateDir()`. */
   stateRoot?: string
   now?: () => number

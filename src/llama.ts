@@ -44,7 +44,7 @@ export function reportedModelFrom(body: unknown): string | undefined {
 /** Fixed and internal: not configuration, so no operator ever sees or names it. */
 const DEFAULT_POLL_INTERVAL_MS = 250
 /** One hop's answer, with the GGUF the engine reported holding for the role, read under the same lease. */
-export interface LlamaHop {
+export type LlamaHop = {
   response: Response
   modelResident: string | undefined
   /**
@@ -57,7 +57,7 @@ export interface LlamaHop {
 }
 
 /** One `proxy()` call's fields, bundled so `fetchBuffered`/`fetchStreamed` take one object rather than five positional arguments. */
-interface HopCall {
+type HopCall = {
   role: Role
   modelId: string
   path: string
@@ -65,7 +65,7 @@ interface HopCall {
   route: ResolvedRoute
 }
 
-export interface LlamaRouterOptions {
+export type LlamaRouterOptions = {
   /** The registry's spec for this engine, read per start so `devices`/`group_add`/`env` overrides and a reload reach a chat-path cold start exactly as they reach `POST /engined/v1/start`. */
   spec: () => RunnableContainerSpec
   idleStopSeconds: number

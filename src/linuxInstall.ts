@@ -14,7 +14,7 @@ const PLACEHOLDER = '/@ENGINED_LIBEXEC@'
 const PACKAGE_UNIT = '/usr/lib/systemd/user/engined.service'
 const WHITESPACE_RE = /\s/
 
-export interface LinuxInstallDeps {
+export type LinuxInstallDeps = {
   /** The folder the archive was unpacked to: the running binary's own. */
   dir: string
   /** systemd's per-user unit folder. */

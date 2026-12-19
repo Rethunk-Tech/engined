@@ -20,7 +20,7 @@ const PROXY_UNREACHABLE_MESSAGE = 'Could not establish connection'
 const WARMING_COMMENT = new TextEncoder().encode(': warming\n\n')
 
 /** One entry of llama-server's `GET /v1/models`, in the only shape this router reads. */
-interface ListedModel {
+type ListedModel = {
   id: string
   status?: { value?: string }
 }
@@ -90,7 +90,7 @@ export function pipeUpstream(
   })
 }
 
-export interface LlamaUpstreamOptions {
+export type LlamaUpstreamOptions = {
   engineId: string
   lifecycle: {
     getStatus: (engineId: string) => { private_url: string | null }

@@ -22,7 +22,7 @@ const posixTest = process.platform === 'win32' ? test.skip : test
 
 const TEST_ROOT = makeTestRoot('engined-door-test-')
 
-interface EnginesList {
+type EnginesList = {
   engines: { id: string }[]
   config_error?: string
   config_sha256?: string

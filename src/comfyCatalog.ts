@@ -4,7 +4,7 @@ import { discardBody } from './http.ts'
 import { isRecord, MS_PER_MINUTE, MS_PER_SECOND, parseRecord } from './records.ts'
 import type { ComfyOutput } from './responses.ts'
 
-export interface ComfyCatalog {
+export type ComfyCatalog = {
   output: ComfyOutput[]
   checkpoints: { image: string[]; video: string[] }
 }

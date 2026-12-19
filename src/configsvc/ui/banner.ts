@@ -1,6 +1,6 @@
 /** The saved-vs-running banner: what an operator must know before trusting that a saved edit is live. */
 
-export interface RunningStatus {
+export type RunningStatus = {
   config_sha256?: string
   config_error?: string
   /** The hash of the files the failed load read; absent when they could not be read at all. */
@@ -16,12 +16,12 @@ export function faultFor(running: RunningStatus, savedSha: string): string | und
   return running.config_error_sha256 === savedSha ? running.config_error : undefined
 }
 
-export interface Banner {
+export type Banner = {
   kind: 'ok' | 'warn' | 'error'
   text: string
 }
 
-export interface BannerInput {
+export type BannerInput = {
   /** Hash of the config on disk (`GET /api/config`). */
   savedSha: string
   /** What engined reports; undefined when it could not be reached. */

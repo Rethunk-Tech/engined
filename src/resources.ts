@@ -17,7 +17,7 @@ const FDINFO_LINE = /^(?<file>[^:]+):(?<key>[^:]+):(?<value>.*)$/
 const AMOUNT = /^(\d+)\s*KiB$/
 const DIGITS = /^\d+$/
 
-export interface EngineResources {
+export type EngineResources = {
   /**
    * The container's cgroup memory, in bytes; null when unreadable. Not comparable to
    * `graphics_bytes`: a loaded model lands in GTT, which the cgroup does not account for. It also
@@ -46,7 +46,7 @@ function kib(value: string): number {
 }
 
 /** One fd's reading, before the per-client fold below collapses the repeats. */
-interface FdEntry {
+type FdEntry = {
   client?: string
   vram: number
   gtt: number

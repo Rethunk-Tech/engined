@@ -43,7 +43,7 @@ const POLL_INTERVAL_MS = 500
 const TEST_TIMEOUT_MS = 240_000
 const EMBEDDING_DIMENSIONS = 1024
 
-interface Fixture {
+type Fixture = {
   engine: EngineEntry
   routes: ResolvedRoute[]
   image?: string
@@ -211,7 +211,7 @@ async function sampleContainerCountDuring<T>(
   }
 }
 
-interface Timed<T> {
+type Timed<T> = {
   start: number
   end: number
   value: T
@@ -250,7 +250,7 @@ async function proxyStatus(
   return res.status
 }
 
-interface EmbeddingResponse {
+type EmbeddingResponse = {
   status: number
   body: { data?: { embedding?: number[] }[] }
 }

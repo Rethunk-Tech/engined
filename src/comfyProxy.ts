@@ -48,7 +48,7 @@ export function namespacedComfyName(original: string): string {
 }
 
 /** The three path segments `COMFY_PROXY_RE` captures. */
-export interface ComfyMatch {
+export type ComfyMatch = {
   engineSeg: string
   upstreamSeg: string
   rest: string
@@ -62,7 +62,7 @@ export function matchComfyPath(pathname: string): ComfyMatch | undefined {
 }
 
 /** One resolved comfy engine plus the client every forwarded call goes through. */
-export interface ComfyProxy {
+export type ComfyProxy = {
   ctx: DoorContext
   engineId: string
   /** Who submitted the prompt: half the binding key, so no rekey is needed the day a call arrives from somewhere other than this box. */
@@ -72,7 +72,7 @@ export interface ComfyProxy {
 }
 
 /** `ServerWebSocket.data` for one comfy relay connection: where to reach the real container, the door-assigned clientId comfy filters frames by, and the live upstream socket once `open` has dialed it. */
-export interface ComfyWsData {
+export type ComfyWsData = {
   upstreamUrl: string
   clientId: string
   upstream?: WebSocket
@@ -84,7 +84,7 @@ export type EnginedServer = ReturnType<typeof Bun.serve<ComfyWsData>>
 /** Every caller reaching this door reached it directly, so far; a federated hop will supply its own origin instead of this constant. */
 export const COMFY_LOCAL_ORIGIN = 'local'
 
-interface ComfyTarget {
+type ComfyTarget = {
   engineId: string
   /** `http://host:port`, this container's own address -- never handed to a caller, only used to build the door's own forwarded request. */
   base: string
@@ -221,7 +221,7 @@ export async function proxyComfyPrompt(
  * only the drain check and forward, so a `/cancel` is never queued behind a submission waiting
  * for the render it would end.
  */
-export interface ComfyPromptSubmission {
+export type ComfyPromptSubmission = {
   ctx: DoorContext
   engineId: string
   base: string

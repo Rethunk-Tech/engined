@@ -93,7 +93,7 @@ async function proveAgenticPin(ctx: DoorContext, engineId: string): Promise<HopR
   }
 }
 
-export interface AgenticHop {
+export type AgenticHop = {
   engineId: string
   modelSeg: string
   route: ResolvedRoute | undefined
@@ -108,7 +108,7 @@ export interface AgenticHop {
   }
 }
 
-interface RouteRedirectOptions {
+type RouteRedirectOptions = {
   engineId: string
   modelSeg: string
   route: ResolvedRoute | undefined
@@ -159,7 +159,7 @@ function ambientAgentEnv(
   return agent === 'claude' && ambientModel !== undefined ? claudeModelEnv(ambientModel) : undefined
 }
 
-interface AgenticLaunch {
+type AgenticLaunch = {
   spec: AgenticSpec
   /** Already merged: the engine's own table with this route's on top. */
   args: Record<string, unknown>

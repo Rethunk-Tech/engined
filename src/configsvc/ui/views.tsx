@@ -46,7 +46,7 @@ const RECENT_SAVES = 'Recent saves'
 const NO_CALLS_RECORDED = 'No calls recorded.'
 const BUSIEST_ROUTES_7_DAYS = 'Busiest routes, 7 days'
 
-interface ViewDef {
+type ViewDef = {
   id: string
   title: string
   /** Shown in the nav only while this holds. */

@@ -58,7 +58,7 @@ const KNOWN_FLAGS = new Set([
   '--caddyfile',
 ])
 
-interface ParsedCli {
+type ParsedCli = {
   help: boolean
   version: boolean
   json: boolean

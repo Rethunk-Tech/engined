@@ -43,7 +43,7 @@ const MS = ' ms '
 const SEPARATOR_3 = ' · '
 const TESTING = 'testing…'
 
-export interface EngineCtx {
+export type EngineCtx = {
   doc: Doc
   engine: Table
   kind: EngineKind | undefined
@@ -51,7 +51,7 @@ export interface EngineCtx {
   spec: SpecEntry | null | undefined
 }
 
-interface TestResult {
+type TestResult = {
   status: number
   ms: number
   error?: string

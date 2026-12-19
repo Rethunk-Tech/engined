@@ -70,7 +70,7 @@ const MIN_RENDERED_PNG_BYTES = 20_000
 const RENDER_BUDGET_MS = 600_000
 const RENDER_TIMEOUT_MS = 900_000
 
-interface Fixture {
+type Fixture = {
   config: Config
   llamaEngine: EngineEntry
   chatRoute: ChatRoute
@@ -314,7 +314,7 @@ async function chatCompletes(router: LlamaRouter, route: ChatRoute): Promise<boo
   return res.status === 200
 }
 
-interface Rig {
+type Rig = {
   lifecycle: DockerLifecycle
   registry: EngineRegistry
   router: LlamaRouter

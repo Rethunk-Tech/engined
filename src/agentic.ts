@@ -62,7 +62,7 @@ export function renderEmptyMcpConfig(): string {
   return path
 }
 
-export interface AgenticSpawnOptions {
+export type AgenticSpawnOptions = {
   cwd: string
   env: Record<string, string>
   input: string
@@ -140,7 +140,7 @@ export async function defaultAgenticSpawn(
   }
 }
 
-interface BuildArgvInput {
+type BuildArgvInput = {
   /** The absolute path the install script resolved — never a bare `bunx`, never a path this module guesses. */
   bunx: string
   /** Which agent CLI, from the spec. `agents.ts` supplies its package and its launch argv. */
@@ -211,7 +211,7 @@ export function buildChildEnv(
   return out
 }
 
-interface RunAgenticInput {
+type RunAgenticInput = {
   /** Which agent CLI the spec declared. Decides the argv, the parser and the login carried into the sandbox. */
   agent: string
   agentVersion: string
@@ -258,7 +258,7 @@ interface RunAgenticInput {
   windowsSandbox?: WindowsSandboxMode
 }
 
-export interface RunAgenticResult {
+export type RunAgenticResult = {
   status: number
   ok: boolean
   result?: string
@@ -297,7 +297,7 @@ function configureUpstream(
   return { cleanup: configured.cleanup, readOnly: configured.readOnly }
 }
 
-interface LaunchInput {
+type LaunchInput = {
   argv: string[]
   env: Record<string, string>
   workdir: string

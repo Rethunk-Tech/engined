@@ -31,7 +31,7 @@ function engineOf(hop: string): string {
   return qualifiedSegments(hop)?.[0] ?? hop
 }
 
-interface Behavior {
+type Behavior = {
   status: number
   body?: string
   contentType?: string

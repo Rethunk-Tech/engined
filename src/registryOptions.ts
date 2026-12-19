@@ -7,7 +7,7 @@ import type { DockerLifecycle, Probe } from './docker.ts'
 import type { Exec } from './exec.ts'
 import type { Inventory } from './inventory.ts'
 
-export interface RegistryOptions {
+export type RegistryOptions = {
   /** Root of the shipped `engines/` directory, passed straight through to `loadSpec`. */
   enginesRoot: string
   bunx: string

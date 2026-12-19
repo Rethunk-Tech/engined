@@ -82,7 +82,7 @@ type RedirectResolution =
   { ok: true; env: Record<string, string> } | { ok: false; result: HopResult }
 
 /** A failed secret is a 5xx so `runChain` advances past a dead engine instead of failing every consumer for one unconfigured remote key. The resolved endpoint is discarded: the forwarder re-resolves per request and the child only gets `keylessBaseUrl`. */
-interface RedirectOptions {
+type RedirectOptions = {
   upstream: Upstream
   engineId: string
   modelSeg: string

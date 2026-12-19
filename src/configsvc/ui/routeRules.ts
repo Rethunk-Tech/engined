@@ -18,7 +18,7 @@ export type RouteField =
   | 'split_messages'
   | 'args'
 
-export interface FieldPlan {
+export type FieldPlan = {
   disposition: Disposition
   /** Why a hidden or disabled field is so, shown beside it. */
   reason?: string

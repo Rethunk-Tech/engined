@@ -76,7 +76,7 @@ function clamp(text: string): string {
   return `${text.slice(0, half)}\n... [${dropped} characters elided] ...\n${text.slice(-half)}`
 }
 
-export interface AgentDeps {
+export type AgentDeps = {
   /** Asks the local chat route for the next step, tools included; text and reasoning arrive via callbacks, the reply carries tool calls and usage. */
   complete: (messages: ChatMessage[], on: StreamSink) => Promise<ChatReply>
   /** Extra `Host` names accepted, read per stream so a config reload applies. */
@@ -85,33 +85,33 @@ export interface AgentDeps {
   onBindError?: (detail: string) => void
 }
 
-export interface StreamSink {
+export type StreamSink = {
   text: (chunk: string) => void
   thinking: (chunk: string) => void
   toolArgs: (callId: string, chunk: string) => void
 }
 
-export interface ChatMessage {
+export type ChatMessage = {
   role: 'system' | 'user' | 'assistant' | 'tool'
   content: string
   tool_call_id?: string
   tool_calls?: ToolCallOut[]
 }
 
-interface ToolCallOut {
+type ToolCallOut = {
   id: string
   type: 'function'
   function: { name: string; arguments: string }
 }
 
-export interface ChatReply {
+export type ChatReply = {
   text: string
   toolCalls: ToolCallOut[]
   usage?: TurnUsage
 }
 
 /** The turn's cost as the CLI reports it, read from `TurnEndedUpdate` only; an empty turn_ended is why a local run shows no tokens. */
-interface TurnUsage {
+type TurnUsage = {
   input: number
   output: number
   cacheRead: number
@@ -195,7 +195,7 @@ function userText(frame: Uint8Array): string | undefined {
 }
 
 /** One turn: whenever the model calls a tool the request goes to the CLI and the answer returns on the same stream before the model is asked again. */
-interface Turn {
+type Turn = {
   deps: AgentDeps
   send: (frame: Uint8Array) => void
   awaitExec: () => Promise<Uint8Array>
@@ -369,7 +369,7 @@ export function loopbackHeld(port: number): Promise<boolean> {
   })
 }
 
-export interface CursorAgentServer {
+export type CursorAgentServer = {
   stop: () => void
   port: number
   /** Resolves once the socket accepts connections; the Windows bind waits on a loopback probe first. */

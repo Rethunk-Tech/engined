@@ -1,7 +1,7 @@
 /** Resident-memory estimate for a llama route from its GGUF header and cache settings; no tensors are read. */
 
 /** The GGUF facts the estimate needs, as `/api/models` reports them. */
-export interface GgufShape {
+export type GgufShape = {
   context_length?: number
   block_count?: number
   head_count?: number
@@ -88,7 +88,7 @@ export function estimateResidentBytes(
   return { bytes: file.bytes + (kv ?? 0), ctx: effective }
 }
 
-export interface EngineMemory {
+export type EngineMemory = {
   resident: number
   largestOnDemand: number
 }
@@ -109,7 +109,7 @@ export function engineMemory(
   return { resident, largestOnDemand }
 }
 
-export interface BoxMemory {
+export type BoxMemory = {
   total: number
   available: number
 }

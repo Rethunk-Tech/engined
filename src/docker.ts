@@ -45,14 +45,14 @@ export const dockerExec: Exec = binExec('docker')
 export type { Probe }
 
 /** Schedules the idle-stop countdown; real timers unless a test drives it. */
-export interface IdleTimers {
+export type IdleTimers = {
   set(fn: () => void, ms: number): object
   clear(handle: object): void
 }
 
 const realTimers: IdleTimers = { set: setTimeout, clear: (h) => clearTimeout(h as Timer) }
 
-interface LifecycleOptions {
+type LifecycleOptions = {
   idleStopSeconds: number
   readyTimeoutS: number
   /** The spec's own directory (shipped `engines/<id>`, or a `spec_dir` override). */

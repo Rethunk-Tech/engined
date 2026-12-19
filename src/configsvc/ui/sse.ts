@@ -3,7 +3,7 @@
 const EVENT_PREFIX_LEN = 'event:'.length
 const DATA_PREFIX_LEN = 'data:'.length
 
-export interface SseFrame {
+export type SseFrame = {
   event: string
   data: unknown
 }

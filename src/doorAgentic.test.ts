@@ -925,7 +925,7 @@ describe('agentic concurrency cap', () => {
 })
 
 /** What the fake Anthropic upstream saw of the one request it served. */
-interface UpstreamSeen {
+type UpstreamSeen = {
   pathAndQuery: string
   headers: Record<string, string>
   body: string

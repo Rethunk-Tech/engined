@@ -5,7 +5,7 @@ const HEADER_RE = /^\s*\[\[?[^\]]+\]\]?\s*$/
 const ARGS_HEADER_RE = /^\s*\[\w+\.args\]/
 const WORD_RE = /^[\w.-]+|^./
 
-export interface Span {
+export type Span = {
   from: number
   to: number
 }
