@@ -216,10 +216,7 @@
   "overrides": [
     {
       "includes": [
-        "**/*.test.ts",
-        "**/*.test.tsx",
-        "**/*.spec.ts",
-        "**/*.spec.tsx",
+        "**/*.{spec,test}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}",
         "**/*.pw.ts",
         "**/__tests__/**",
         "**/test/**",
@@ -230,11 +227,8 @@
     // canon ts-biome-00015 — test files
     {
       "includes": [
-        "**/*.spec.ts",
-        "**/*.spec.tsx",
+        "**/*.{spec,test}.{js,jsx,ts,tsx,mjs,mts,cjs,cts}",
         "**/*.pw.ts",
-        "**/*.test.ts",
-        "**/*.test.tsx",
         "**/__tests__/**",
         "**/test/**"
       ],
@@ -319,10 +313,11 @@
     // canon ts-biome-00017 — build scripts, tooling and config files
     {
       "includes": [
-        "**/*.config.js",
-        "**/*.config.mjs",
-        "**/*.config.ts",
+        "**/*.config.{js,mjs,cjs,ts,mts,cts}",
+        "**/*.mjs",
+        "**/bin/**",
         "**/scripts/**",
+        "build/**",
         "tools/**"
       ],
       "linter": {
@@ -387,6 +382,10 @@
     {
       "includes": ["**/env.ts", "**/env-public.ts", "**/server/env.ts"],
       "linter": { "rules": { "style": { "noProcessEnv": "off" } } }
+    },
+    {
+      "includes": ["**/content-collections.ts", "**/plugins/index.ts", "**/*-extension/index.ts"],
+      "linter": { "rules": { "style": { "noDefaultExport": "off" } } }
     }
   ]
 }
