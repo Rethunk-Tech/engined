@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join } from 'node:path'
 
 const ENGINES = join(dirname(import.meta.dir), 'engines')
 const ROOT = dirname(ENGINES)
