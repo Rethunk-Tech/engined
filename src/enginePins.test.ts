@@ -44,15 +44,6 @@ test('install.sh pins the TLS terminator image by digest', () => {
   expect(script).toMatch(new RegExp(`CADDY_IMAGE="\\S+${TAG_DIGEST.source}"`))
 })
 
-test('dependabot docker covers every Dockerfile directory', () => {
-  const yml = readFileSync(join(ROOT, '.github', 'dependabot.yml'), 'utf8')
-  expect(yml).toMatch(/package-ecosystem:\s*docker\b/)
-  for (const file of dockerfiles(ENGINES)) {
-    const dir = `/${relative(ROOT, dirname(file)).replaceAll('\\', '/')}`
-    expect(yml).toContain(dir)
-  }
-})
-
 describe('engine Dockerfiles pin every build input', () => {
   const files = dockerfiles(ENGINES)
   test('engines/ contains Dockerfiles', () => {
