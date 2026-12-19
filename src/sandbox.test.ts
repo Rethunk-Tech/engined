@@ -40,7 +40,11 @@ function run(argv: readonly string[]): { code: number; stdout: string; stderr: s
     stderr: 'pipe',
     env: { PATH: '/usr/bin:/bin', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
   })
-  return { code: proc.exitCode, stdout: proc.stdout.toString(), stderr: proc.stderr.toString() }
+  return {
+    code: proc.exitCode ?? -1,
+    stdout: proc.stdout.toString(),
+    stderr: proc.stderr.toString(),
+  }
 }
 
 function git(cwd: string, ...args: string[]): void {

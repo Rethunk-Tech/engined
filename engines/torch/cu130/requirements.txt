@@ -30,15 +30,15 @@ cuda-bindings==13.5.1 \
     --hash=sha256:f9cf9b8107ac00b057cba5532a8611805d87081dd1917e3df3c313f824d4dfa4 \
     --hash=sha256:fb2dc7ec757658eaa49cabb6cc940fef6c52e896dfd1c26e13f34f389240e31b
     # via torch
-cuda-pathfinder==1.10.0 \
-    --hash=sha256:5eaf5aa3b8c921c4e4434b5e2118409fc3251b0198cd5fa42a6e24bbfac448c3
+cuda-pathfinder==1.10.1 \
+    --hash=sha256:54c5ae13b720864004609693c8db3f239e64ff16639a47a183ca85796e94605e
     # via cuda-bindings
 cuda-toolkit==13.0.3.0 \
     --hash=sha256:d693caaa261214ddd7dbb60d68e71cbed884e68c2be7509778f3051da0b91c3f
     # via torch
-filelock==4.6.2 \
-    --hash=sha256:0b1f2853ba8e2497316a5c8df19f02c2d658d3c4374a24206a5c8a0b071f874a \
-    --hash=sha256:115d34506566898db8d5ff1e2a09a7a5714442ba3e85c9865bd8fa77d7ce3a05
+filelock==4.7.0 \
+    --hash=sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b \
+    --hash=sha256:e8bd243a446fc6d5b72beaf66ea9c8fe861b9c9282cd22866c41e9899182c076
     # via torch
 fsspec==2026.9.0 \
     --hash=sha256:0f08147951c8cb31d844c3547d631053b127863b60be04cf06e121333ee0e2fe \
