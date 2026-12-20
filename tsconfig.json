@@ -52,7 +52,7 @@
     // canon ts-typescript-00013
     "allowJs": false,
 
-    // canon ts-bun-typescript-00002
+    // canon ts-types-bun-typescript-00001
     "types": ["bun"],
 
     "incremental": true
