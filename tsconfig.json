@@ -1,61 +1,10 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": ["@rethunk/canon/ts/@types/bun/typescript/tsconfig.json"],
   "compilerOptions": {
     "target": "ESNext",
     "lib": ["ESNext"],
-    "module": "Preserve",
-    // canon ts-typescript-00001
-    "strict": true,
-
-    // canon ts-typescript-00002
-    "noUncheckedIndexedAccess": true,
-
-    // canon ts-typescript-00003
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "allowUnusedLabels": false,
-    "allowUnreachableCode": false,
-
-    // canon ts-typescript-00004
-    "noImplicitOverride": true,
-    "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true,
-
-    // canon ts-typescript-00005
-    "isolatedModules": true,
-    "verbatimModuleSyntax": true,
-    "moduleDetection": "force",
-
-    // canon ts-typescript-00006
-    "erasableSyntaxOnly": true,
-    "useDefineForClassFields": true,
-
-    // canon ts-typescript-00007
-    "noUncheckedSideEffectImports": true,
-
-    // canon ts-typescript-00008
-    "skipLibCheck": true,
-
-    // canon ts-typescript-00009
-    "noEmit": true,
-
-    // canon ts-typescript-00010
-    "moduleResolution": "bundler",
-    "allowImportingTsExtensions": true,
-
-    // canon ts-typescript-00011
-    "resolveJsonModule": true,
-
-    // canon ts-typescript-00012
-    "esModuleInterop": true,
-
-    // canon ts-typescript-00013
-    "allowJs": false,
-
-    // canon ts-types-bun-typescript-00001
-    "types": ["bun"],
-
-    "incremental": true
+    "module": "Preserve"
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "e2e/**/*.ts", "playwright.config.ts"],
   "exclude": ["src/configsvc/ui"]

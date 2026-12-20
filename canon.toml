@@ -1,2 +1,4 @@
+reconciled = "canon v0.1.0"
+
 [deviations]
 "ts-biomejs-biome-00002 !config.schema.json" = "generated from src/configSchema.ts by bun run schema and committed for editors; formatting it would drift from the generator"

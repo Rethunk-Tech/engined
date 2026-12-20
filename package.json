@@ -41,6 +41,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@playwright/test": "^1.66.1",
+    "@rethunk/canon": "^0.1.0",
     "@types/bun": "^1.5.0",
     "fast-check": "^5.0.1",
     "knip": "^6.57.0",
