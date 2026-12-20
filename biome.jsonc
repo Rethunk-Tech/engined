@@ -1,6 +1,9 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
-  "extends": ["@rethunk/canon/ts/@types/bun/@biomejs/biome.jsonc"],
+  "extends": [
+    "@rethunk/canon/ts/@biomejs/biome.jsonc",
+    "@rethunk/canon/ts/@types/bun/@biomejs/biome.jsonc"
+  ],
   "files": {
     "includes": [
       "!**/*.dc.html",
