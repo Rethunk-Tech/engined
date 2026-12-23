@@ -39,7 +39,7 @@
     "test:e2e": "playwright test"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
+    "@biomejs/biome": "2.6.12",
     "@playwright/test": "^1.66.1",
     "@rethunk/canon": "^0.2.0",
     "@types/bun": "^1.5.0",
@@ -54,7 +54,7 @@
     "@codemirror/legacy-modes": "^6.5.5",
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
-    "@codemirror/view": "^6.44.3",
+    "@codemirror/view": "^6.44.4",
     "@decimalturn/toml-patch": "3.3.6",
     "@lezer/highlight": "^1.2.5",
     "@preact/signals": "^2.12.0",

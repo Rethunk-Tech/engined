@@ -30,8 +30,8 @@ cuda-bindings==13.5.1 \
     --hash=sha256:f9cf9b8107ac00b057cba5532a8611805d87081dd1917e3df3c313f824d4dfa4 \
     --hash=sha256:fb2dc7ec757658eaa49cabb6cc940fef6c52e896dfd1c26e13f34f389240e31b
     # via torch
-cuda-pathfinder==1.10.1 \
-    --hash=sha256:54c5ae13b720864004609693c8db3f239e64ff16639a47a183ca85796e94605e
+cuda-pathfinder==1.10.2 \
+    --hash=sha256:8852df4715c81592b3eda8aa51dc5c1303116507eda5f4e0250305628ae8c8af
     # via cuda-bindings
 cuda-toolkit==13.0.3.0 \
     --hash=sha256:d693caaa261214ddd7dbb60d68e71cbed884e68c2be7509778f3051da0b91c3f

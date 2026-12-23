@@ -1,5 +1,5 @@
 # Compile: uv pip compile --generate-hashes --python-version 3.14 --python-platform x86_64-manylinux_2_28 requirements.in -o requirements.txt
 piper-tts==1.9.2
 onnx==1.24.0
-fastapi==0.168.3
+fastapi==0.168.4
 uvicorn[standard]==0.58.0
