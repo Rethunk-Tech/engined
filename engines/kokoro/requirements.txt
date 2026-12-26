@@ -1816,9 +1816,9 @@ shellingham==1.5.4 \
     --hash=sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686 \
     --hash=sha256:8dbca0739d487e5bd35ab3ca4b36e11c4078f3a234bfce294b0a0291363404de
     # via typer
-smart-open==10.0.6 \
-    --hash=sha256:9c80dde96594f2c7ca23d0ccca041f7e488598b723b48e4e20678a58ddc736ee \
-    --hash=sha256:e8b3ec55711f11d7ddcaf551a82ad8cdd0a34180920e0e0b3fad7c4b16f92138
+smart-open==10.1.0 \
+    --hash=sha256:7a264667e66cf0f81b58c20541b79934018c5eb6044d9cef0a2fee619e6a7eb5 \
+    --hash=sha256:b84499f4e4ebb644509311309e945a005eefaef576fcd57fb6cf29b2a438a1fa
     # via weasel
 soundfile==0.14.0 \
     --hash=sha256:0a6ae43c50c71b4e020cc55382925cb89451c1ed1a0c3d0f5d802da269226849 \
@@ -2080,9 +2080,9 @@ truststore==0.10.5 \
     # via
     #   httpcore2
     #   httpx2
-typer==0.29.5 \
-    --hash=sha256:10a9806f2b03a5579ab2ebce39c5daba9c268b61b1a3e485db040ea0e1342e68 \
-    --hash=sha256:4faa8363dddaf3637e17aa3c172ae6d8e036da07cf8956d405e9acaff78d737b
+typer==0.30.1 \
+    --hash=sha256:598887a1a4367d0d2ff3d94006e35a60acd410a6911c63d1df4250e70391b0bd \
+    --hash=sha256:bd3dc915be19531d07f0414cef6b93353168238b323a310b48175d1c11aaedb0
     # via
     #   spacy
     #   transformers
