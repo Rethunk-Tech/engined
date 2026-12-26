@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: Rethunk-Tech/gh-actions/setup-bun@87cc6c4b486ae89f253f44bc5fa028e21ceaaf35 # v1.38
+      - uses: Rethunk-Tech/gh-actions/setup-bun@f0d929d6021298eb90360c8630c208e854957def # v1.39
 
       # Everything packaging/aur/engined/PKGBUILD's package() reads, under one
       # top-level directory. Reproducible (sorted, fixed mtime and owner, gzip -n)

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Rethunk-Tech/gh-actions/setup-bun@87cc6c4b486ae89f253f44bc5fa028e21ceaaf35 # v1.38
+      - uses: Rethunk-Tech/gh-actions/setup-bun@f0d929d6021298eb90360c8630c208e854957def # v1.39
         with:
           # Turbo replays a task only when its input hash matches, so a restored
           # .turbo holding other hashes is inert and never serves a stale green;
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Rethunk-Tech/gh-actions/setup-bun@87cc6c4b486ae89f253f44bc5fa028e21ceaaf35 # v1.38
+      - uses: Rethunk-Tech/gh-actions/setup-bun@f0d929d6021298eb90360c8630c208e854957def # v1.39
       - run: bun run typecheck
       - run: bun test src
       - run: bun build src/main.ts --compile --splitting --target=bun-windows-x64 --outfile engined.exe
