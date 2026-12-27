@@ -262,17 +262,17 @@ reasoning = ["none", "low", "high"]
 # `model_refresh_seconds`, and routes each as @/claude/<id>, so no [[route]] is
 # needed for a model to appear. A declared [[route]] wins field by field. See
 # docs/configuration.md § Model discovery.
-# default_model = "sonnet-5-5"
+# default_model = "sonnet-5-6"
 # model_refresh_seconds = 3600
 
 # No upstream: ambient means the CLI's own subscription login, egress "remote".
-# The CLI refuses "sonnet-5" and answers on "claude-sonnet-5", so wire_model
+# The CLI refuses "sonnet-5" and answers on "claude-sonnet-5-6", so wire_model
 # carries the id Anthropic serves.
 [[route]]
 engine = "claude"
 model = "sonnet-5"
-wire_model = "claude-sonnet-5"
-# display_name = "Claude Sonnet 5"  # presentation only; callers still address @/claude/sonnet-5
+wire_model = "claude-sonnet-5-6"
+# display_name = "Claude Sonnet 5.6"  # presentation only; callers still address @/claude/sonnet-5
 
 # Same agentic kind, Moonshot upstream. `k3` goes to the CLI verbatim, so it
 # must be the name Moonshot serves.
@@ -288,7 +288,7 @@ model = "k3"
 engine = "claude"
 upstream = "openrouter-anthropic"
 model = "sonnet-5"
-wire_model = "anthropic/claude-sonnet-5" # OpenRouter refuses the bare "sonnet-5".
+wire_model = "anthropic/claude-sonnet-5.6" # OpenRouter refuses the bare "sonnet-5".
 
 # opencode is a local agentic CLI pointed back at this door, so a turn runs on
 # the box's own GPU and is dispatched, chained and accounted like any other
@@ -534,7 +534,7 @@ reasoning_effort = "medium"
 [[route]]
 engine = "openai"
 upstream = "openai"
-model = "gpt-5.4-mini"
+model = "gpt-6-luna"
 # Applied just before the hop is posted, after [engine.args] and the caller.
 # strip_params = ["temperature"]   # drop these fields
 # [route.set_params]
@@ -543,7 +543,7 @@ model = "gpt-5.4-mini"
 [[route]]
 engine = "openai"
 upstream = "openai"
-model = "gpt-5.4"
+model = "gpt-6.2-sol"
 
 # Engine and upstream ids are separate namespaces, so "openrouter" names both.
 [[engine]]
@@ -582,7 +582,7 @@ hops = [
   "@/llama/ornith",
   "@/claude/moonshot/k3",
   "@/claude/sonnet-5",
-  "@/openai/gpt-5.4-mini",
+  "@/openai/gpt-6-luna",
 ]
 
 # Speech chains degrade on purpose: chatterbox, then kokoro, then piper, which
