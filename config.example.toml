@@ -327,7 +327,7 @@ id = "cursor"
 disable = true
 # A pin you have proved, as for claude. cursor self-updates, so test:local
 # fails when the installed binary disagrees with it.
-agent_version = "2026.10.08-4f5c08d"
+agent_version = "2026.12.26-2d568bf"
 # No [engine.args] output-format or mode: the launch sets --output-format
 # stream-json and --mode ask in code, and assertNoForbiddenFlags refuses both.
 
