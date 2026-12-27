@@ -10,7 +10,7 @@
         "@codemirror/lint": "^6.9.8",
         "@codemirror/state": "^6.7.6",
         "@codemirror/view": "^6.44.5",
-        "@decimalturn/toml-patch": "3.3.6",
+        "@decimalturn/toml-patch": "3.3.7",
         "@lezer/highlight": "^1.2.5",
         "@preact/signals": "^2.12.0",
         "codemirror": "^6.0.2",
@@ -70,7 +70,7 @@
 
     "@codemirror/view": ["@codemirror/view@6.44.5", "", { "dependencies": { "@codemirror/state": "^6.7.0", "crelt": "^1.0.6", "style-mod": "^4.1.0", "w3c-keyname": "^2.2.4" } }, "sha512-mFVeR1A4126S6l/N6kaCLENrbXu3JhLRC1ClR62l1vG8YtS8ACL5YM3WGvIM7SBezmFcrNvBVB+rnThHNM5iJQ=="],
 
-    "@decimalturn/toml-patch": ["@decimalturn/toml-patch@3.3.6", "", {}, "sha512-x73HVxlKdeiM7bXkMbnfx/DrT8+T2Yao8YDLBTv+k/YlhBJFad+FbbX5olzjwveqUTyA2doJiUZXy7yI3V+QPg=="],
+    "@decimalturn/toml-patch": ["@decimalturn/toml-patch@3.3.7", "", {}, "sha512-+3hXu97m/5xMQ+Nf2WEfsSVg7s6FN13mVKk/XAPlp4IGaOMBKl6DiYENj5xhbqV5Z3Zg2Z2zGgscwRaoxUu6gQ=="],
 
     "@emnapi/core": ["@emnapi/core@2.0.0-beta.3", "", { "dependencies": { "@emnapi/wasi-threads": "2.2.0", "tslib": "^2.4.0" } }, "sha512-KA+gOBtbifRATmUa/Gpf5C2B2EJ0r4brHUT3XSgACeHREcuiObXH56xd+B3fFsEFbUT04VBEe6MuZiCtMp0tQg=="],
 

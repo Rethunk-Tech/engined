@@ -55,7 +55,7 @@
     "@codemirror/lint": "^6.9.8",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.5",
-    "@decimalturn/toml-patch": "3.3.6",
+    "@decimalturn/toml-patch": "3.3.7",
     "@lezer/highlight": "^1.2.5",
     "@preact/signals": "^2.12.0",
     "codemirror": "^6.0.2",

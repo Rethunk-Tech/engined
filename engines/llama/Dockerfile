@@ -17,7 +17,7 @@ ARG REPO=https://github.com/PrismML-Eng/llama.cpp.git
 # llama.cpp with nothing recording which one.
 ARG LLAMA_COMMIT=cefef7c9d1415814ef2d00ca721ee1b8a6984d55
 
-FROM quay.io/fedora/fedora:46@sha256:09a3da37d10254e3c01a2baed95ca68922072aa14d2ba895f03e575494bac812 AS builder
+FROM quay.io/fedora/fedora:46@sha256:0a40ceb62a1ad110ea9e87ef7d242d4f08919f1087e053c703ed4f6561d8997c AS builder
 
 RUN dnf -y --nodocs --setopt=install_weak_deps=False install \
   git \
