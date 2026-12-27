@@ -28,6 +28,8 @@ test('cursor-agent lists models, one of them the provider default', async () => 
     stateRoot: mkdtempSync(join(ROOT, 's-')),
     log: (l) => log.push(l),
   })
+  // Signs in as the daemon does under `cursor_secret`: no engines, so `start` only takes the ref. Without a stored key the CLI's own login is used.
+  d.start(config({ cursor_secret: { service: 'cursor', username: 'api-key' }, engines: [] }))
   await d.refresh('cursor')
   expect(log[0]).toMatch(/^models: cursor: found \d+/)
   const view = d.apply(config({ engines: [engine({ id: 'cursor' })], routes: [] }))
