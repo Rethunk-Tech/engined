@@ -17,6 +17,7 @@ const healthy = {
   loadConfig: () => config({ engines: [engine({ id: 'llama', models_dir: '/models' })] }),
   claudeLogin: () => undefined,
   cursorStatus: async () => '✓ Logged in as someone',
+  cursorLoginInKeyring: () => false,
 }
 
 posixTest('a healthy host passes every check, including per-engine models_dir', async () => {
@@ -234,6 +235,13 @@ posixTest(
         }),
     })
     expect(keyed.checks.find((c) => c.id === 'agent cursor')?.ok).toBe(true)
+    const keyring = await runDoctor({
+      ...signedOut,
+      cursorStatus: async () => 'Logged in',
+      cursorLoginInKeyring: () => true,
+      loadConfig: () => config({ engines: [engine({ id: 'cursor' })] }),
+    })
+    expect(keyring.checks.find((c) => c.id === 'agent cursor')).toMatchObject({ ok: false })
   },
 )
 

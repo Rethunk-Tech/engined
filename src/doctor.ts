@@ -1,5 +1,6 @@
 /** `engined --doctor`: one line per host check, with the fix when it fails. Every probe is an injected function with a real default, so tests drive pass and fail without the host. Nothing here reads or prints a secret. */
-import { accessSync, constants, existsSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AGENT_IDS, agentCli } from './agents.ts'
 import { type ObservedVersion, observeAgentVersion } from './agentVersion.ts'
@@ -52,6 +53,8 @@ export type DoctorDeps = {
   claudeLogin: () => string | undefined
   /** What the cursor CLI prints for `status`, colours stripped. */
   cursorStatus: () => Promise<string>
+  /** Whether the CLI login lives in the OS secret store, which no sandboxed launch can read. */
+  cursorLoginInKeyring: () => boolean
 }
 
 const DEFAULT_DEPS: DoctorDeps = {
@@ -105,6 +108,14 @@ const DEFAULT_DEPS: DoctorDeps = {
       return Bun.stripANSI(`${res.stdout}${res.stderr}`)
     } catch {
       return ''
+    }
+  },
+  cursorLoginInKeyring: () => {
+    try {
+      const path = join(homedir(), '.config/cursor/auth.json')
+      return readFileSync(path, 'utf8').includes('"os-secret-store"')
+    } catch {
+      return false
     }
   },
 }
@@ -276,6 +287,13 @@ async function binaryAgentCheck(
           `agent ${id}`,
           `binary reports ${seen.version} but is not signed in`,
           CURSOR_LOGIN_FIX,
+        )
+      }
+      if (deps.cursorLoginInKeyring()) {
+        return fail(
+          `agent ${id}`,
+          `binary reports ${seen.version}, but its login is in the OS secret store, which the sandbox cannot read`,
+          'set cursor_secret to a Cursor API key, or run: AGENT_CLI_CREDENTIAL_STORE=file agent login',
         )
       }
     }

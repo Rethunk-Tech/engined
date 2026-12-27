@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- `engined --doctor` fails cursor when the CLI keeps its login in the OS secret store, which no sandboxed launch can read, unless `cursor_secret` is set.
 - opencode launches reuse the install the version proof made instead of unpacking it into the sandbox's tmpfs each time, which had charged about 420 MiB to the agent's 2G memory cap.
 - The torch engine images (kokoro, comfy, the chatterbox pair) run torch 2.16 on ROCm 10.2; the NVIDIA build is `TORCH_BACKEND=cu134` (`cu130` still works).
 - The torch engine images build again: their Ubuntu base stopped shipping python3.12.
