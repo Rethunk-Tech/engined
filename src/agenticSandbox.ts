@@ -76,7 +76,7 @@ export function makeSeedCache(shared: string): string {
   return mkdtempSync(`${shared}.probe-`)
 }
 
-/** Move what a passed probe fetched into the shared cache: package entries under `install/cache` (one `@scope` deep) it does not hold; an existing entry is never replaced and a symlink never moved. */
+/** Move what a passed probe fetched into the shared cache: package entries under `install/cache` (into `@scope` and `bunx`'s own `.bunx-<uid>` trees, which later launches run in place) it does not hold; an existing entry is never replaced and a symlink never moved. */
 export function promoteSeedCache(seed: string, shared: string): void {
   const merge = (from: string, to: string, scopes: boolean): void => {
     if (!existsSync(from)) {
@@ -90,8 +90,9 @@ export function promoteSeedCache(seed: string, shared: string): void {
       if (kind.isSymbolicLink()) {
         continue
       }
-      if (scopes && name.startsWith('@') && kind.isDirectory()) {
-        merge(src, dst, false)
+      const bunxTrees = name.startsWith('.bunx-')
+      if (scopes && (name.startsWith('@') || bunxTrees) && kind.isDirectory()) {
+        merge(src, dst, bunxTrees)
       } else if (!existsSync(dst)) {
         renameSync(src, dst)
       }

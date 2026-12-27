@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join, relative } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import process from 'node:process'
 import {
   type AgenticSpawn,
@@ -32,7 +32,7 @@ import {
 import { researchMode } from './agenticHop.ts'
 import { buildAgenticProbeRunner } from './agenticProbeHarness.ts'
 import { promptsFromMessages } from './agenticRequest.ts'
-import { applySandboxFloor } from './agenticSandbox.ts'
+import { applySandboxFloor, makeSeedCache, promoteSeedCache } from './agenticSandbox.ts'
 import { pipedArgv, scopedArgv } from './agentScope.ts'
 import { agentCli, parseClaudeEnvelope as parseEnvelope } from './agents.ts'
 // Read-only import of config.ts: proves the real reachable path (config parse), not just the shared validator.
@@ -872,6 +872,31 @@ posixTest(
     expect(passed.outcome.ok).toBe(true)
     expect(existsSync(newPin(passed.shared))).toBe(true)
     expect(readFileSync(join(passed.other, 'cli.js'), 'utf8')).toBe('original')
+
+    // A later pin's `bunx` tree joins the `.bunx-<uid>` directory an earlier one left.
+    const tree = (root: string, version: string) =>
+      join(root, 'install', 'cache', '.bunx-0', `opencode-ai@${version}`)
+    const seed = makeSeedCache(passed.shared)
+    mkdirSync(tree(passed.shared, '1.0.0'), { recursive: true })
+    mkdirSync(tree(seed, '1.0.1'), { recursive: true })
+    promoteSeedCache(seed, passed.shared)
+    expect(existsSync(tree(passed.shared, '1.0.1'))).toBe(true)
+
+    // A launch runs the installed binary; a version with no tree still goes through `bunx`.
+    const bin = join(tree(passed.shared, '1.0.1'), 'node_modules', '.bin', 'opencode')
+    mkdirSync(dirname(bin), { recursive: true })
+    writeFileSync(bin, '')
+    const argv = (agentVersion: string) =>
+      buildArgv({
+        bunx: BUNX,
+        agent: 'opencode',
+        agentVersion,
+        args: {},
+        mcpConfigPath: '',
+        installCache: passed.shared,
+      })
+    expect(argv('1.0.1')[0]).toBe(bin)
+    expect(argv('1.0.2').slice(0, 2)).toEqual([BUNX, 'opencode-ai@1.0.2'])
 
     const failed = await probeWithSharedCache(fetch, true)
     expect(failed.outcome.ok).toBe(false)

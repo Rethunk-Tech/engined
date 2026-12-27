@@ -103,6 +103,8 @@ type AgentCliCommon = {
     /** What the rendered env points at, which the sandbox has to show back. */
     readOnly: string[]
   }
+  /** The `pkg` binary a launch runs straight out of the tree the pin proof installed: `bunx` rejects the cache inside the sandbox and reinstalls into its tmpfs, charged to the launch's memory cap. */
+  installedBin?: string
 }
 
 /**
@@ -435,6 +437,7 @@ const AGENTS: Record<string, AgentCli> = {
   opencode: {
     id: 'opencode',
     pkg: 'opencode-ai',
+    installedBin: 'opencode',
     wire: AGENT_WIRES.opencode,
     // `-p` here would be `--password`. The print mode is the `run` subcommand.
     launch: () => ['run', '--format', 'json'],

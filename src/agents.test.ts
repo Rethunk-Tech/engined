@@ -468,8 +468,11 @@ describe('agent install cache prune', () => {
     mkdirSync(opencode, { recursive: true })
     for (const version of ['1.18.25', '1.18.26', '1.18.27']) {
       plantBunPackage(opencode, 'opencode-ai', version)
+      mkdirSync(join(opencode, '.bunx-0', `opencode-ai@${version}`), { recursive: true })
     }
     pruneAgentInstallCaches('opencode', new Set(['1.18.26', '1.18.27']), root)
+    expect(existsSync(join(opencode, '.bunx-0', 'opencode-ai@1.18.25'))).toBe(false)
+    expect(existsSync(join(opencode, '.bunx-0', 'opencode-ai@1.18.26'))).toBe(true)
     expect(existsSync(join(opencode, 'opencode-ai@1.18.26@@@1'))).toBe(true)
     expect(existsSync(join(opencode, 'opencode-ai', '1.18.26@@@1'))).toBe(true)
     expect(existsSync(join(opencode, 'opencode-ai@1.18.27@@@1'))).toBe(true)

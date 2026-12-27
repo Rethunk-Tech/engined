@@ -43,12 +43,7 @@ function pruneVersioned(
   prefix: string,
   keep: ReadonlySet<string>,
 ): void {
-  let names: string[]
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return
-  }
+  const names = readNames(dir)
   const base = prefix.endsWith('@') ? prefix.slice(0, -1) : undefined
   for (const name of names) {
     const path = join(dir, name)
@@ -70,6 +65,30 @@ function pruneVersioned(
   }
 }
 
+/** Drops `bunx`'s installed trees (`[@scope/]name@version`, plus `.lock`) of `pkg` at versions not in `keep`. */
+function pruneBunxTrees(cacheRoot: string, pkg: string, keep: ReadonlySet<string>): void {
+  const slash = pkg.lastIndexOf('/')
+  const scope = pkg.slice(0, Math.max(slash, 0))
+  const prefix = `${pkg.slice(slash + 1)}@`
+  for (const tree of readNames(cacheRoot).filter((name) => name.startsWith('.bunx-'))) {
+    const dir = join(cacheRoot, tree, scope)
+    for (const name of readNames(dir)) {
+      const version = name.slice(prefix.length).replace('.lock', '')
+      if (name.startsWith(prefix) && !keep.has(version) && isUnder(cacheRoot, join(dir, name))) {
+        rmSync(join(dir, name), { recursive: true, force: true })
+      }
+    }
+  }
+}
+
+function readNames(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+  } catch {
+    return []
+  }
+}
+
 /** Removes bun-install cache entries for `pkg` at versions not in `keep` (packed names and `pkg/` children); hashed `*.npm` blobs and other packages are left alone. */
 function pruneOtherInstallVersions(
   cacheRoot: string,
@@ -84,6 +103,7 @@ function pruneOtherInstallVersions(
     const parent = slash === -1 ? cacheRoot : join(cacheRoot, pkg.slice(0, slash))
     const base = slash === -1 ? pkg : pkg.slice(slash + 1)
     pruneVersioned(parent, cacheRoot, `${base}@`, keep)
+    pruneBunxTrees(cacheRoot, pkg, keep)
   }
 }
 

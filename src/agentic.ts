@@ -13,7 +13,8 @@
  * Only the agent's own parser decides success.
  */
 
-import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import {
   argKeysAsFlags,
@@ -24,7 +25,7 @@ import {
 } from './agenticArgs.ts'
 import { applyFloor, placeSystemPrompt } from './agenticFloor.ts'
 import { claudeUserTurn, type ImageBlock } from './agenticRequest.ts'
-import { SANDBOX_FIX } from './agenticSandbox.ts'
+import { SANDBOX_FIX, sharedInstallCache } from './agenticSandbox.ts'
 import { launchFailure, STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
 import {
@@ -165,6 +166,20 @@ type BuildArgvInput = {
   structuredInput?: boolean
   /** Overrides the agent's own `resolveBinary` for a test, which cannot redirect `Bun.which` or `homedir()` in-process. Ignored for an npm-pinned agent. */
   resolveBinary?: () => string
+  /** The install tree a passed pin proof filled; see `AgentCli.installedBin`. Unset for the proof itself, which is what fills it. */
+  installCache?: string
+}
+
+/** The pinned binary under `bunx`'s per-uid tree in `cache`, when one is there. */
+function installedBinary(cache: string, pkg: string, bin: string): string | undefined {
+  const root = join(cache, 'install', 'cache')
+  if (!existsSync(root)) {
+    return undefined
+  }
+  return readdirSync(root)
+    .filter((name) => name.startsWith('.bunx-'))
+    .map((tree) => join(root, tree, pkg, 'node_modules', '.bin', bin))
+    .find((path) => existsSync(path))
 }
 
 /**
@@ -178,10 +193,14 @@ export function buildArgv(input: BuildArgvInput): string[] {
   if (agent === undefined) {
     throw new Error(`unknown agent "${input.agent}"`)
   }
+  const pinned = `${agent.pkg}@${input.agentVersion}`
+  const installed =
+    agent.installedBin === undefined || input.installCache === undefined
+      ? undefined
+      : installedBinary(input.installCache, pinned, agent.installedBin)
+  const fetched = installed === undefined ? [input.bunx, pinned] : [installed]
   const command =
-    agent.resolveBinary === undefined
-      ? [input.bunx, `${agent.pkg}@${input.agentVersion}`]
-      : [(input.resolveBinary ?? agent.resolveBinary)()]
+    agent.resolveBinary === undefined ? fetched : [(input.resolveBinary ?? agent.resolveBinary)()]
   return [
     ...command,
     ...agent.launch(input.mcpConfigPath, {
@@ -460,6 +479,7 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     jsonSchema: input.jsonSchema,
     structuredInput: input.images !== undefined && input.images.length > 0,
     resolveBinary: input.resolveBinary,
+    installCache: input.seedSandboxCache === undefined ? sharedInstallCache(agent) : undefined,
   })
   const env: Record<string, string> = {
     ...buildChildEnv(input.envAllowlist, input.ambientEnv ?? ambientEnv),
