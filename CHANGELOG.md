@@ -4,6 +4,7 @@
 
 - The torch engine images (kokoro, comfy, the chatterbox pair) run torch 2.16 on ROCm 10.2; the NVIDIA build is `TORCH_BACKEND=cu134` (`cu130` still works).
 - The torch engine images build again: their Ubuntu base stopped shipping python3.12.
+- The CPU and `cu134` torch layers install setuptools 84.2.1, fixing the advisories against 78.1.0.
 
 ## [0.7.1] - 2026-12-15
 
