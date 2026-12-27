@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs'
 import { defaultAgenticSpawn, type RunAgenticResult, runAgentic } from '../../src/agentic.ts'
 import { PROBE_ENV_ALLOWLIST, plantCursorPromptHook } from '../../src/agenticProbeHarness.ts'
 import { observeAgentVersion } from '../../src/agentVersion.ts'
+import { cursorAuthEnv } from '../../src/cursorAuth.ts'
 import {
   agentEnv,
   agenticIntegrityTests,
@@ -77,19 +78,26 @@ function assertVersionCurrent(): void {
 
 const WORKTREE_PREFIX = 'engined-cursor-'
 
+/** What a door launch gets under `cursor_secret`; without a stored key, only a file-store CLI login reaches the sandbox. */
+async function keyEnv(): Promise<Record<string, string> | undefined> {
+  const auth = await cursorAuthEnv({ service: 'cursor', username: 'api-key' })
+  return auth.ok ? auth.env : undefined
+}
+
 /**
  * PATH, unlike claude's own version of this call: cursor's floor is a mode,
  * not a tool allowlist, so its shell tool stays reachable under
  * `--mode ask`; without PATH a shell command it runs comes
  * back "command not found".
  */
-function callAgentic(
+async function callAgentic(
   workdir: string,
   prompt: string,
   sandboxWritable?: readonly string[],
 ): Promise<RunAgenticResult> {
   assertVersionCurrent()
   return runAgentic({
+    extraEnv: await keyEnv(),
     agent: 'cursor',
     agentVersion: agentVersion(),
     args: {},
@@ -151,4 +159,5 @@ agenticProbeGateTest({
   agentVersion,
   timeoutMs: PROBE_GATE_TIMEOUT_MS,
   precondition: assertVersionCurrent,
+  extraEnv: keyEnv,
 })

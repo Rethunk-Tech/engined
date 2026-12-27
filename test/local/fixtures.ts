@@ -258,6 +258,8 @@ export function agenticProbeGateTest(o: {
   agentVersion: () => string
   timeoutMs: number
   precondition?: () => void
+  /** Env a door launch of this agent would also get. */
+  extraEnv?: () => Promise<Record<string, string> | undefined>
 }): void {
   const gateConfig = (): Config => probeGateConfig(o.engineId, o.agent, o.agentVersion())
 
@@ -287,7 +289,7 @@ export function agenticProbeGateTest(o: {
         const proven = new EngineRegistry(gateConfig(), {
           enginesRoot: ENGINES_ROOT,
           bunx: o.bunx(),
-          agenticProbeRunner: buildAgenticProbeRunner(o.bunx()),
+          agenticProbeRunner: buildAgenticProbeRunner(o.bunx(), { extraEnv: o.extraEnv }),
         })
         const afterStatus = await proven.start(o.engineId)
         expect(afterStatus.state).toBe('installed')
