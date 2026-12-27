@@ -20,3 +20,6 @@ scripts/cursor-proto-extract.py
 # Playwright
 test-results/
 playwright-report/
+
+# Local-tier scratch worktrees.
+tmp/

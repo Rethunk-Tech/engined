@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defaultAgenticSpawn, runAgentic } from '../../src/agentic.ts'
@@ -9,7 +8,7 @@ import {
   hashTree,
   PROBE_ENV_ALLOWLIST,
 } from '../../src/agenticProbeHarness.ts'
-import { agentEnv, seedWorktree, skipTitle } from './fixtures.ts'
+import { agentEnv, scratchDir, seedWorktree, skipTitle } from './fixtures.ts'
 
 /**
  * A real opencode round trip: `bunx opencode-ai@<pin> run --format json`, under
@@ -48,7 +47,7 @@ const PERMISSIVE = JSON.stringify({
 
 /** A repo inside a parent, because opencode discovers config by walking up. */
 function scratchRepo(permissive: boolean): { root: string; workdir: string } {
-  const root = mkdtempSync(join(tmpdir(), 'engined-opencode-'))
+  const root = scratchDir('engined-opencode-')
   const workdir = seedWorktree(join(root, 'repo'))
   if (permissive) {
     writeFileSync(join(root, 'opencode.json'), PERMISSIVE)

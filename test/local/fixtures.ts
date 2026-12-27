@@ -6,7 +6,6 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
 import type { RunAgenticResult } from '../../src/agentic.ts'
@@ -26,9 +25,15 @@ export function seedWorktree(dir: string): string {
   return dir
 }
 
-/** Always a fresh directory under the OS temp directory -- never a real repository this box happens to have checked out. */
+/** A fresh scratch directory in the repo's `tmp/`: the sandbox refuses a workdir under `/tmp`, `/var/tmp` or a hidden home directory. */
+export function scratchDir(prefix: string): string {
+  const root = join(import.meta.dir, '..', '..', 'tmp')
+  mkdirSync(root, { recursive: true })
+  return mkdtempSync(join(root, prefix))
+}
+
 export function scratchWorktree(prefix: string): string {
-  return seedWorktree(mkdtempSync(join(tmpdir(), prefix)))
+  return seedWorktree(scratchDir(prefix))
 }
 
 /** Which of the named env vars are unset, in declaration order. */
@@ -218,7 +223,7 @@ export function agenticIntegrityTests(o: {
       async () => {
         const workdir = scratchWorktree(o.prefix)
         // Bound writable into the sandbox, so a hook that fires writes where this test can see.
-        const witnessDir = mkdtempSync(join(tmpdir(), `${o.prefix}witness-`))
+        const witnessDir = scratchDir(`${o.prefix}witness-`)
         const witness = join(witnessDir, 'fired')
         o.plantHook(workdir, witness)
 
