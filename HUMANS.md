@@ -11,7 +11,7 @@ Install, configure, operate and remove engined. Reference is under [`docs/`](doc
 - [Bun](https://bun.sh) 1.4 on `PATH` (or `ENGINED_BUNX` set)
 - `secret-tool` (libsecret) for any engine that needs a key
 - `bwrap` (bubblewrap) and `pasta` (passt) for the claude, cursor and opencode engines; a call refuses without them
-- GPU engines: the shipped images target AMD Strix Halo (gfx1151, ROCm 7.2+). For other hardware, point an engine at your own spec with `spec_dir` ([docs/configuration.md](docs/configuration.md), [docs/engines.md](docs/engines.md)).
+- GPU engines: the shipped images target AMD Strix Halo (gfx1151, ROCm 7.2+ driver). For other hardware, point an engine at your own spec with `spec_dir` ([docs/configuration.md](docs/configuration.md), [docs/engines.md](docs/engines.md)).
 
 On Fedora: `sudo dnf install git rsync jq libsecret bubblewrap passt moby-engine docker-buildx`, then
 `sudo systemctl enable --now docker` and Bun from `curl -fsSL https://bun.sh/install | bash`.

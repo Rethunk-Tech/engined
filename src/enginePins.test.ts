@@ -89,7 +89,7 @@ describe('engine Dockerfiles pin every build input', () => {
 test('every torch image carries the same torch-venv stage, so docker stores that layer once', () => {
   const stage = (file: string) =>
     readFileSync(file, 'utf8').match(
-      /^# The torch-venv stage[\s\S]*?strip_gpu_targets\.py[^\n]*$/m,
+      /^# The torch-venv stage[\s\S]*?strip_gpu_targets\.py \/opt[^\n]*$/m,
     )?.[0]
   const torchImages = dockerfiles(ENGINES).filter((f) =>
     readFileSync(f, 'utf8').includes(' AS torch-venv'),

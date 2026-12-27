@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- The torch engine images (kokoro, comfy, the chatterbox pair) run torch 2.16 on ROCm 10.2; the NVIDIA build is `TORCH_BACKEND=cu134` (`cu130` still works).
+- The torch engine images build again: their Ubuntu base stopped shipping python3.12.
+
 ## [0.7.1] - 2026-12-15
 
 - Dependency updates only: Node and Python dependencies, CI pins and the engine container image pins.

@@ -1,6 +1,7 @@
 """Delete the ROCm kernels a torch install ships for GPUs other than the targets.
 
 Usage: strip_gpu_targets.py TORCH_DIR TARGET... (`all` keeps everything).
+       strip_gpu_targets.py --lock FILE TARGET...  (print the lock to install)
 
 The ROCm wheel carries rocBLAS, hipBLASLt, MIOpen and AOTriton kernels for every
 architecture it builds for, about 5 GB of which serve none of the targets. A path is
@@ -46,6 +47,22 @@ def strip(root: Path, targets: list[str]) -> int:
     return freed
 
 
+def wanted(lock: str, targets: list[str]) -> str:
+    """Drop the ROCm SDK's per-GPU wheels for targets the image does not serve."""
+    out, keep = [], True
+    for line in lock.splitlines(keepends=True):
+        if line[:1] not in (" ", "#"):
+            keep = not line.startswith("rocm-sdk-device-") or "all" in targets
+            keep = keep or keeps(line.split("==")[0], targets)
+        if keep:
+            out.append(line)
+    return "".join(out)
+
+
+assert wanted(
+    "rocm-sdk-device-gfx942==1 \\\n    --hash=a\nrocm-sdk-device-gfx1151==1\n", ["gfx1151"]
+) == ("rocm-sdk-device-gfx1151==1\n")
+
 for name, kept in [
     ("TensileLibrary_lazy_gfx1151.dat", True),
     ("TensileLibrary_lazy_gfx1150.dat", False),
@@ -58,6 +75,9 @@ for name, kept in [
     assert keeps(name, ["gfx1151"]) is kept, name
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--lock"]:
+        sys.stdout.write(wanted(Path(sys.argv[2]).read_text(), sys.argv[3:]))
+        sys.exit()
     root, targets = Path(sys.argv[1]), sys.argv[2:]
     if not root.is_dir() or not targets:
         sys.exit(f"usage: {sys.argv[0]} TORCH_DIR TARGET... (all keeps everything)")

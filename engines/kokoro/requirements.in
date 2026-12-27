@@ -1,9 +1,11 @@
-# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend rocm7.2 --no-emit-package torch --no-emit-package torchaudio --no-emit-package torchvision --no-emit-package triton-rocm requirements.in -o requirements.txt
-torch==2.14.1
+# misaki[en]'s spacy-curated-transformers serves only trf=True, and its spaCy 3
+# line calls torch.jit.script, which torch no longer has; its entry point alone
+# breaks spacy.load, so the three curated packages are left out of the lock.
+# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --torch-backend cpu --no-emit-package torch --no-emit-package torchaudio --no-emit-package torchvision --no-emit-package spacy-curated-transformers --no-emit-package curated-transformers --no-emit-package curated-tokenizers requirements.in -o requirements.txt
 # misaki fetches this spaCy model with an unpinned pip install the first time it
 # runs; locked here so the image carries a hashed copy and misaki finds it present.
 en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
-kokoro==0.9.4
-soundfile==0.14.0
-fastapi==0.169.0
-uvicorn[standard]==0.58.0
+kokoro
+soundfile
+fastapi
+uvicorn[standard]

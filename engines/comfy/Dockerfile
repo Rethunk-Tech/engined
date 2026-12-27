@@ -8,7 +8,7 @@
 # copies together, or each image grows its own copy back.
 #
 # TORCH_BACKEND picks the lock in engines/torch/ and the index serving it:
-# rocm7.2 (default), cu130 for an NVIDIA card, cpu for neither. GPU_TARGETS
+# rocm10.2 (default), cu134 for an NVIDIA card, cpu for neither. GPU_TARGETS
 # names the gfx architectures whose kernels stay (Strix Halo is gfx1151);
 # `all` keeps the wheel whole, about 6.6 GB more.
 #
@@ -20,22 +20,19 @@ FROM rocm/dev-ubuntu-24.04:7.2.4@sha256:bdc8e61026cbb844ede93d44d2c50055f51ebb20
 RUN apt-get update && cd /tmp && apt-get download rocrand-dev && dpkg-deb -x rocrand-dev_*.deb /
 
 FROM ubuntu:27.04@sha256:b64697216c22662a1a233b17efe743e2776cc7f2f01dfa708741ecff17e263a1 AS torch-venv
-RUN apt-get update && apt-get install -y --no-install-recommends python3.12 libatomic1 \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=rocm-headers /opt/rocm-7.2.4/include /opt/rocm/include
-# The venv sits on the base's own python3.12 rather than a uv-managed one: uv
-# installs its interpreter under /root/.local/share/uv/, and an image that
-# leaves that behind boots to `exec /opt/venv/bin/uvicorn: no such file or
-# directory`, naming the script rather than the interpreter it cannot reach.
+# The base's python3 is newer than kokoro supports, so uv supplies 3.12, under
+# /opt: its default under /root is what a venv would boot unable to reach.
 RUN --mount=from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af,source=/uv,target=/usr/local/bin/uv \
-    uv venv --seed --python /usr/bin/python3.12 /opt/venv
+    UV_PYTHON_INSTALL_DIR=/opt/python uv venv --seed --python 3.12 /opt/venv
 ENV PATH="/opt/venv/bin:${PATH}"
-ARG TORCH_BACKEND=rocm7.2
+ARG TORCH_BACKEND=rocm10.2
 ARG GPU_TARGETS=gfx1151
 RUN --mount=from=torch,target=/torch \
-    pip install --no-cache-dir --require-hashes --no-deps \
-      -r /torch/${TORCH_BACKEND}/requirements.txt \
-      --extra-index-url https://download.pytorch.org/whl/${TORCH_BACKEND} \
+    python3 /torch/strip_gpu_targets.py --lock /torch/${TORCH_BACKEND}/requirements.txt ${GPU_TARGETS} >/tmp/torch.txt \
+ && pip install --no-cache-dir --require-hashes --no-deps -r /tmp/torch.txt \
  && python3 /torch/strip_gpu_targets.py /opt/venv/lib/python3.12/site-packages/torch ${GPU_TARGETS}
 
 FROM torch-venv

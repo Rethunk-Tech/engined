@@ -1,0 +1,5 @@
+# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --emit-index-url requirements.in -o requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu134
+torch
+torchaudio
+torchvision

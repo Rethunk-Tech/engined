@@ -3,18 +3,3 @@ package = "docker.io/library/python"
 max_version = "3.14"
 workspace = "engines/piper"
 reason = "piper's onnxruntime has no cp315 wheel; lift once onnxruntime publishes cp315 wheels"
-
-[[hold]]
-package = "torch"
-max_version = "2.14.1"
-reason = "torch moves only with a matching torchaudio and torchvision on every engine index; the rocm7.2 and cu130 indexes top out at 2.14.1, and no index has a torchaudio or torchvision for 2.15"
-
-[[hold]]
-package = "torchaudio"
-max_version = "2.11.0"
-reason = "pairs with torch 2.14.1 (held); no PyTorch index (cpu, cu130, rocm7.2) has 2.11.1, only PyPI's CUDA build"
-
-[[hold]]
-package = "torchvision"
-max_version = "0.29.1"
-reason = "pairs with torch 2.14.1 (held); no PyTorch index (cpu, cu130, rocm7.2) has 0.29.2, only PyPI's CUDA build"

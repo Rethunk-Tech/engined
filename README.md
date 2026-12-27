@@ -24,7 +24,7 @@ Windows 10/11 x64 installs per user from the release page and serves chat engine
 - Building from a clone with `scripts/install.sh` also needs git,
   [Bun](https://bun.sh) 1.4 and rsync.
 - The shipped engine images are **optimised for AMD Strix Halo** (Ryzen AI
-  Max, gfx1151): ROCm 7.2 for the PyTorch engines, RADV Vulkan for llama.cpp
+  Max, gfx1151): ROCm 10.2 for the PyTorch engines, RADV Vulkan for llama.cpp
   and whisper.cpp. Other hardware works by pointing an engine at your own image:
   one `spec_dir = "..."` line on its `[[engine]]` in `config.toml`, naming a
   spec whose `image` suits your GPU or CPU. See

@@ -377,7 +377,7 @@ models_dir = "~/.local/share/engined-models/kokoro"
 # app.py's decoder warm-up runs before /health answers; a cold MIOpen cache adds JIT time.
 ready_timeout_s = 120
 # GPU access comes from the spec; these replace it. Empty means none (build with
-# `--build-arg TORCH_BACKEND=cpu`). NVIDIA: `--build-arg TORCH_BACKEND=cu130`
+# `--build-arg TORCH_BACKEND=cpu`). NVIDIA: `--build-arg TORCH_BACKEND=cu134`
 # and devices = ["nvidia.com/gpu=all"] with group_add = [].
 # devices = []
 # group_add = []

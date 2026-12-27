@@ -5,7 +5,7 @@ Every engine engined launches is a directory at `engines/<id>/` holding a
 container mounts. `config.toml` names the engine and supplies only what varies by
 install ([configuration.md](configuration.md)).
 
-## Container images (AMD Strix Halo / gfx1151, ROCm 7.2+)
+## Container images (AMD Strix Halo / gfx1151, ROCm 10.2)
 
 Each engine has its own two-stage Dockerfile, so build tools never reach the
 runtime image. The two chatterbox images build one

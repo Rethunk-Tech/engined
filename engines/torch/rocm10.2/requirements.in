@@ -1,0 +1,6 @@
+# Compile: uv pip compile --generate-hashes --python-version 3.12 --python-platform x86_64-manylinux_2_28 --index-strategy unsafe-best-match --emit-index-url requirements.in -o requirements.txt
+--extra-index-url https://download.pytorch.org/whl/rocm10.2
+--extra-index-url https://download.pytorch.org/whl/rocm10.0
+torch
+torchaudio
+torchvision
