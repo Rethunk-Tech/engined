@@ -116,7 +116,11 @@ function loadExample(
   append = '',
   patch: (raw: string) => string = (raw) => raw,
 ): { raw: string; config: Config; modelsDir: string } {
-  const raw = readFileSync(join(import.meta.dir, '..', 'config.example.toml'), 'utf8')
+  // A Windows checkout is CRLF, where a patch spanning lines would silently not apply.
+  const raw = readFileSync(join(import.meta.dir, '..', 'config.example.toml'), 'utf8').replaceAll(
+    '\r\n',
+    '\n',
+  )
   const modelsDir = mkdtempSync(join(TEST_ROOT, 'models-'))
   placeExampleModels(raw, modelsDir)
   const configPath = writePatchedExampleConfig(patch(raw) + append, modelsDir)
