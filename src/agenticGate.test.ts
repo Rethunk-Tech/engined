@@ -114,7 +114,7 @@ test('a pin added while the probe runs survives the prune', async () => {
   const pruneReads: string[] = []
   const spec = {
     kind: 'agentic-cli',
-    agent: 'opencode',
+    agent: 'claude',
     serves: ['/openai/v1/chat/completions'],
   } as AgenticSpec
   const gate = new AgenticGate({
@@ -122,7 +122,6 @@ test('a pin added while the probe runs survives the prune', async () => {
       live = config({ engines: [pinned, added] })
       return Promise.resolve({ ok: true })
     },
-    launchNonces: new Set(),
     observeAgentVersion: () => Promise.resolve({ ok: true, version: '1.0.0' }),
     currentConfig: () => {
       for (const row of live.engines) {

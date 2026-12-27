@@ -19,14 +19,14 @@ import type { Config, ResolvedRoute } from '../../src/types.ts'
 import { CONFIG_EXAMPLE, ENGINES_ROOT, LOCAL } from './exclusive.ts'
 
 /** Seeds `dir`, creating it if absent, and hands it back so a caller can name it inline. */
-export function seedWorktree(dir: string): string {
+function seedWorktree(dir: string): string {
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'seed.txt'), WORKTREE_SEED)
   return dir
 }
 
 /** A fresh scratch directory in the repo's `tmp/`: the sandbox refuses a workdir under `/tmp`, `/var/tmp` or a hidden home directory. */
-export function scratchDir(prefix: string): string {
+function scratchDir(prefix: string): string {
   const root = join(import.meta.dir, '..', '..', 'tmp')
   mkdirSync(root, { recursive: true })
   return mkdtempSync(join(root, prefix))

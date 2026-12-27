@@ -60,10 +60,10 @@ serves = ["/openai/v1/chat/completions"]
 env = ["HOME"]
 `
 
-export const OPENCODE_SPEC = `
+export const CURSOR_SPEC = `
 kind = "agentic-cli"
 upstream = "optional"
-agent = "opencode"
+agent = "cursor"
 serves = ["/openai/v1/chat/completions"]
 env = ["HOME"]
 `

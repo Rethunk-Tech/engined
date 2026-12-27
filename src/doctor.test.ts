@@ -104,7 +104,7 @@ posixTest(
       enginesRoot: ENGINES_ROOT,
       which: (cmd: string) => (cmd === 'bwrap' ? null : `/usr/bin/${cmd}`),
       agentVersion: async (agent: string) =>
-        agent === 'cursor' || agent === 'opencode'
+        agent === 'cursor'
           ? { ok: false as const, error: 'not found' }
           : { ok: true as const, version: '1' },
     }
@@ -116,7 +116,6 @@ posixTest(
             engine({ id: 'llama', models_dir: '/models' }),
             engine({ id: 'claude', disabled: true }),
             engine({ id: 'cursor', disabled: true }),
-            engine({ id: 'opencode', disabled: true }),
           ],
         }),
     })

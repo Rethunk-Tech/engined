@@ -63,6 +63,6 @@ licence.
 
 ## Agentic CLIs
 
-`claude`, `opencode`, and `cursor` run each vendor's CLI under the operator's
+`claude` and `cursor` run each vendor's CLI under the operator's
 account and that vendor's terms. engined ships none of them. Claude is a
 trademark of Anthropic; Cursor is a trademark of Anysphere.

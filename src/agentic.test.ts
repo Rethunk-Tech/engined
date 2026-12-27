@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, relative } from 'node:path'
+import { basename, join, relative } from 'node:path'
 import process from 'node:process'
 import {
   type AgenticSpawn,
@@ -158,7 +158,9 @@ test('buildArgv: claude carries effort as --effort and cursor ignores it', () =>
   const claude = buildArgv({ ...base, agent: 'claude' })
   expect(claude[claude.indexOf('--effort') + 1]).toBe('high')
   expect(claude.filter((a) => a === '--effort')).toHaveLength(1)
-  expect(buildArgv({ ...base, agent: 'opencode' })).not.toContain('--effort')
+  expect(buildArgv({ ...base, agent: 'cursor', resolveBinary: () => BUNX })).not.toContain(
+    '--effort',
+  )
 })
 
 test('researchMode: accepts true, false and absence, but rejects non-boolean values', () => {
@@ -621,10 +623,10 @@ test('runAgentic: a workdir absent from engined never spawns and names PrivateTm
 test('runAgentic: an agent without a research floor refuses before spawning', async () => {
   const { spawn, calls } = fakeOkSpawn()
 
-  const result = await runAgenticFixture(spawn, { agent: 'opencode', research: true })
+  const result = await runAgenticFixture(spawn, { agent: 'cursor', research: true })
 
   expect(result.status).toBe(400)
-  expect(result.failure).toContain('agent "opencode" does not support research mode')
+  expect(result.failure).toContain('agent "cursor" does not support research mode')
   expect(calls).toHaveLength(0)
 })
 
@@ -723,19 +725,11 @@ test('runAgentic: extraEnv is set on the child alongside the allowlist and wins 
 })
 
 posixTest(
-  'runAgentic: opencode gets a fresh XDG home and its Bun cache behind a throwaway overlay',
+  'runAgentic: claude gets a fresh XDG home and its Bun cache behind a throwaway overlay',
   async () => {
-    const { spawn, calls } = fakeSpawn({
-      stdout: '{"type":"text","part":{"text":"ok"}}',
-      stderr: '',
-      exitCode: 0,
-    })
+    const { spawn, calls } = fakeOkSpawn()
 
-    await runAgenticFixture(spawn, {
-      agent: 'opencode',
-      bwrap: '/usr/bin/bwrap',
-      upstream: { baseUrl: 'http://127.0.0.1:3000/openai/v1', model: 'local' },
-    })
+    await runAgenticFixture(spawn, { bwrap: '/usr/bin/bwrap' })
 
     const [argv, opts] = calls[0] as [string[], { env: Record<string, string> }]
     const home = requireEnv(opts.env, 'HOME')
@@ -746,7 +740,6 @@ posixTest(
     expect(cache).not.toContain('/launch-')
     // An overlay over the launch homes' parent would let one launch read another's in-progress home.
     expect(home.startsWith(`${cache}/`)).toBe(false)
-    expect(cache.endsWith('/bun')).toBe(true)
     const cacheIndex = argv.indexOf(cache)
     expect(argv.slice(cacheIndex - 1, cacheIndex + 3)).toEqual([
       '--overlay-src',
@@ -875,28 +868,12 @@ posixTest(
 
     // A later pin's `bunx` tree joins the `.bunx-<uid>` directory an earlier one left.
     const tree = (root: string, version: string) =>
-      join(root, 'install', 'cache', '.bunx-0', `opencode-ai@${version}`)
+      join(root, 'install', 'cache', '.bunx-0', `claude-code@${version}`)
     const seed = makeSeedCache(passed.shared)
     mkdirSync(tree(passed.shared, '1.0.0'), { recursive: true })
     mkdirSync(tree(seed, '1.0.1'), { recursive: true })
     promoteSeedCache(seed, passed.shared)
     expect(existsSync(tree(passed.shared, '1.0.1'))).toBe(true)
-
-    // A launch runs the installed binary; a version with no tree still goes through `bunx`.
-    const bin = join(tree(passed.shared, '1.0.1'), 'node_modules', '.bin', 'opencode')
-    mkdirSync(dirname(bin), { recursive: true })
-    writeFileSync(bin, '')
-    const argv = (agentVersion: string) =>
-      buildArgv({
-        bunx: BUNX,
-        agent: 'opencode',
-        agentVersion,
-        args: {},
-        mcpConfigPath: '',
-        installCache: passed.shared,
-      })
-    expect(argv('1.0.1')[0]).toBe(bin)
-    expect(argv('1.0.2').slice(0, 2)).toEqual([BUNX, 'opencode-ai@1.0.2'])
 
     const failed = await probeWithSharedCache(fetch, true)
     expect(failed.outcome.ok).toBe(false)

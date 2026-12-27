@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { type AgenticProbeRunner, verifiedVersionPath } from './agenticProbe.ts'
-import type { AgentTarget } from './agents.ts'
 import type { ObservedVersion } from './agentVersion.ts'
 import { EngineRegistry } from './engines.ts'
 import {
@@ -29,8 +28,6 @@ initTestRoot('engined-engines-agentic-test-')
 
 const RX_WIRE_MISMATCH = /wire "openai".*speaks "anthropic"/
 const RX_IS_SELF = /is "self"/
-/** The launch-scoped dial-back surface: the plain door path plus a live nonce. */
-const RX_LAUNCH_SCOPED_DIAL = /^http:\/\/127\.0\.0\.1:39200\/openai\/v1\/[0-9a-f]{32}$/
 
 function trackingRunner(outcome: { ok: boolean; failedProbe?: string }): {
   runner: AgenticProbeRunner
@@ -206,55 +203,6 @@ describe('agentic engines: the verified_version gate', () => {
     expect(calls).toHaveLength(1)
 
     clearVerifiedVersion(id)
-  })
-})
-
-describe("agentic engines: the round-trip probe target follows the route's own egress", () => {
-  test('a route naming the local upstream hands the runner a doorUrl+model to dial; an ambient one hands it nothing', async () => {
-    const localId = 'agentic-verify-roundtrip-local'
-    const ambientId = 'agentic-verify-roundtrip-ambient'
-    clearVerifiedVersion(localId)
-    clearVerifiedVersion(ambientId)
-    const root = newEnginesRoot()
-    writeEngineSpec(root, localId, AGENTIC)
-    writeEngineSpec(root, ambientId, AGENTIC)
-    const calls: Array<AgentTarget | undefined> = []
-    const nonces = new Set<string>()
-    const liveDuringProbe: boolean[] = []
-    const runner: AgenticProbeRunner = (_version, _agent, roundTrip) => {
-      calls.push(roundTrip)
-      const nonce = roundTrip?.baseUrl.split('/').pop()
-      liveDuringProbe.push(nonce !== undefined && nonces.has(nonce))
-      return Promise.resolve({ ok: true })
-    }
-    const cfg = config({
-      listen_port: 39_200,
-      engines: [agenticEngine(localId, '1.0.0'), agenticEngine(ambientId, '1.0.0')],
-      // AGENTIC's fixture agent is "claude" (anthropic wire) whatever the engine id, so "local" needs a matching wire or the registry's wire check refuses the pairing first.
-      upstreams: [upstream({ id: 'local', wire: 'anthropic' })],
-      routes: [
-        route({ engine: localId, model: 'code', upstream: 'local' }),
-        route({ engine: ambientId, model: 'sonnet-5', upstream: null }),
-      ],
-    })
-    const reg = registry(cfg, root, { agenticProbeRunner: runner, launchNonces: nonces })
-
-    await reg.list()
-
-    // "code" is only ever the local route's model, so the target below can only be localId's.
-    expect(calls).toHaveLength(2)
-    const dialed = calls.find((c) => c !== undefined)
-    expect(dialed?.model).toBe('code')
-    // The launch-scoped surface: a probe spawns a real agent, so its dial-back is bounded like any launch.
-    expect(dialed?.baseUrl).toMatch(RX_LAUNCH_SCOPED_DIAL)
-    // A billed/remote route never gets a dial target; a status poll must never pay for one.
-    expect(calls).toContain(undefined)
-    // Live only for the runner's window: registered before the probe, gone once it returns.
-    expect(liveDuringProbe).toContain(true)
-    expect(nonces.size).toBe(0)
-
-    clearVerifiedVersion(localId)
-    clearVerifiedVersion(ambientId)
   })
 })
 

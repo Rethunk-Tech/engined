@@ -367,10 +367,7 @@ async function runWindowsDoctor(deps: DoctorDeps): Promise<DoctorReport> {
       )
     } else {
       checks.push(
-        skip(
-          'appcontainer',
-          'agent engines (claude, cursor, opencode) are off: windows_sandbox = "off"',
-        ),
+        skip('appcontainer', 'agent engines (claude, cursor) are off: windows_sandbox = "off"'),
       )
     }
     if (config.windows_sandbox === 'appcontainer') {

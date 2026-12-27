@@ -5,16 +5,14 @@
  *
  * Every agent runs under `sandbox.ts`'s mount table (no writes beyond its own state, no reads of
  * the operator's home); a missing `bwrap` refuses the call. claude and cursor also honour an argv
- * floor that `assertNoForbiddenFlags` protects. opencode has no such flag, and its config-level
- * floor is overridable from any ancestor of the workdir.
+ * floor that `assertNoForbiddenFlags` protects.
  *
  * Failure lives in what the agent printed, never its exit code: `claude -p --output-format json`
  * exited 0 with `"subtype": "success"` while carrying `is_error: true` ("Not logged in").
  * Only the agent's own parser decides success.
  */
 
-import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import process from 'node:process'
 import {
   argKeysAsFlags,
@@ -25,17 +23,10 @@ import {
 } from './agenticArgs.ts'
 import { applyFloor, placeSystemPrompt } from './agenticFloor.ts'
 import { claudeUserTurn, type ImageBlock } from './agenticRequest.ts'
-import { SANDBOX_FIX, sharedInstallCache } from './agenticSandbox.ts'
+import { SANDBOX_FIX } from './agenticSandbox.ts'
 import { launchFailure, STDERR_TAIL_CHARS, tailText, teeText } from './agenticStreams.ts'
 import { pipedArgv, scopedArgv, scopeEnv } from './agentScope.ts'
-import {
-  type AgentCli,
-  type AgenticOutcome,
-  type AgentTarget,
-  agentCli,
-  agentDelta,
-  agentRetains,
-} from './agents.ts'
+import { type AgentCli, type AgenticOutcome, agentCli, agentDelta, agentRetains } from './agents.ts'
 import type { WindowsSandboxMode } from './appcontainer.ts'
 import { ambientEnv } from './env.ts'
 import type { ExecResult } from './exec.ts'
@@ -166,20 +157,6 @@ type BuildArgvInput = {
   structuredInput?: boolean
   /** Overrides the agent's own `resolveBinary` for a test, which cannot redirect `Bun.which` or `homedir()` in-process. Ignored for an npm-pinned agent. */
   resolveBinary?: () => string
-  /** The install tree a passed pin proof filled; see `AgentCli.installedBin`. Unset for the proof itself, which is what fills it. */
-  installCache?: string
-}
-
-/** The pinned binary under `bunx`'s per-uid tree in `cache`, when one is there. */
-function installedBinary(cache: string, pkg: string, bin: string): string | undefined {
-  const root = join(cache, 'install', 'cache')
-  if (!existsSync(root)) {
-    return undefined
-  }
-  return readdirSync(root)
-    .filter((name) => name.startsWith('.bunx-'))
-    .map((tree) => join(root, tree, pkg, 'node_modules', '.bin', bin))
-    .find((path) => existsSync(path))
 }
 
 /**
@@ -194,13 +171,10 @@ export function buildArgv(input: BuildArgvInput): string[] {
     throw new Error(`unknown agent "${input.agent}"`)
   }
   const pinned = `${agent.pkg}@${input.agentVersion}`
-  const installed =
-    agent.installedBin === undefined || input.installCache === undefined
-      ? undefined
-      : installedBinary(input.installCache, pinned, agent.installedBin)
-  const fetched = installed === undefined ? [input.bunx, pinned] : [installed]
   const command =
-    agent.resolveBinary === undefined ? fetched : [(input.resolveBinary ?? agent.resolveBinary)()]
+    agent.resolveBinary === undefined
+      ? [input.bunx, pinned]
+      : [(input.resolveBinary ?? agent.resolveBinary)()]
   return [
     ...command,
     ...agent.launch(input.mcpConfigPath, {
@@ -252,8 +226,6 @@ type RunAgenticInput = {
   bwrap?: string | null
   /** Overrides `resolvePasta()`; only ever set by a test. */
   pasta?: string | null
-  /** Where this agent's own model lives. Required by an agent with a `configure`; ignored by one without. */
-  upstream?: AgentTarget
   ambientEnv?: NodeJS.ProcessEnv
   /**
    * Set on the child unconditionally, after the allowlist: values the caller chose for this launch
@@ -290,30 +262,6 @@ export type RunAgenticResult = {
   version?: string
   /** What the CLI said the run cost, off its own envelope. Absent for a launch that never produced one. */
   usage?: Usage
-}
-
-/** `agent.configure`'s env merged into `env` in place plus its `cleanup`, or a 400 when it needs an `upstream` and has none. `cleanup` is `undefined` for claude and cursor: nothing was written. */
-function configureUpstream(
-  agent: AgentCli,
-  upstream: AgentTarget | undefined,
-  env: Record<string, string>,
-): { cleanup?: () => void; readOnly?: string[]; error?: RunAgenticResult } {
-  if (agent.configure === undefined) {
-    return {}
-  }
-  if (upstream === undefined) {
-    return {
-      error: {
-        status: STATUS_BAD_REQUEST,
-        ok: false,
-        failure: `agent "${agent.id}" has to be pointed at a model; dispatch through a route that names one`,
-        envelopeFailure: false,
-      },
-    }
-  }
-  const configured = agent.configure(upstream)
-  Object.assign(env, configured.env)
-  return { cleanup: configured.cleanup, readOnly: configured.readOnly }
 }
 
 type LaunchInput = {
@@ -479,15 +427,9 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     jsonSchema: input.jsonSchema,
     structuredInput: input.images !== undefined && input.images.length > 0,
     resolveBinary: input.resolveBinary,
-    installCache: input.seedSandboxCache === undefined ? sharedInstallCache(agent) : undefined,
   })
   const env: Record<string, string> = {
     ...buildChildEnv(input.envAllowlist, input.ambientEnv ?? ambientEnv),
-  }
-  // `configure`'s per-launch file outlives this call only until the spawn returns; the `try` below also covers the bwrap-missing and spawn-throws paths.
-  const configured = configureUpstream(agent, input.upstream, env)
-  if (configured.error) {
-    return configured.error
   }
   let sandboxCleanup: (() => void) | undefined
   try {
@@ -499,10 +441,9 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
         env,
         bwrapOverride: input.bwrap,
         seedCache: input.seedSandboxCache,
-        readOnly: [mcpConfigPath, ...(configured.readOnly ?? [])],
+        readOnly: [mcpConfigPath],
         writable: input.sandboxWritable,
         sandboxMask: input.sandboxMask,
-        upstreamUrl: input.upstream?.baseUrl,
         extraEnv: input.extraEnv,
         pasta: input.pasta,
       },
@@ -531,6 +472,5 @@ export async function runAgentic(input: RunAgenticInput): Promise<RunAgenticResu
     )
   } finally {
     sandboxCleanup?.()
-    configured.cleanup?.()
   }
 }

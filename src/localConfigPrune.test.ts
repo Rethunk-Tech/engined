@@ -90,13 +90,13 @@ test('loadConfigWithoutMissingWeights rethrows an error that is not a missing we
 test('dropRoutesWithFilename also drops the routes and chains that name a dropped route, transitively', () => {
   const toml = `${TOML}
 [[route]]
-engine = "opencode"
+engine = "claude"
 model = "gone"
 wire_model = "@/llama/gone"
 
 [[chain]]
 id = "via-agent"
-hops = ["@/opencode/gone"]
+hops = ["@/claude/gone"]
 
 [[chain]]
 id = "kept"

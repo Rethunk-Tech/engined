@@ -1,7 +1,7 @@
 /**
  * A launch's single-use nonce: `crypto.randomUUID()` without dashes (32 lowercase hex, the shape `main.ts` matches). Every agentic launch hands its child
- * `/openai/v1/<nonce>/...`, so a hop resolving back to an agentic engine is refused rather than launching a further child. Here because two sites mint
- * it (dispatch and the registry probe), and a launch minting none would get the unscoped door.
+ * `/openai/v1/<nonce>/...`, so a hop resolving back to an agentic engine is refused rather than launching a further child. A launch minting none
+ * would get the unscoped door.
  */
 export function mintLaunchNonce(): string {
   return crypto.randomUUID().replace(/-/g, '')

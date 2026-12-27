@@ -1,8 +1,7 @@
 /**
  * The kernel floor every agentic launch runs under: the agent cannot write outside its own state directory or read the operator's home.
  *
- * An agent's own configuration is not a floor: `opencode` has only a config file, discovered by walking UP from the workdir, so any ancestor
- * can hand `edit`/`bash`/`write` back; `claude` and `cursor` honour argv floors (`agenticArgs.ts`), but a tool allowed to read can read what the uid
+ * An agent's own configuration is not a floor: `claude` and `cursor` honour argv floors (`agenticArgs.ts`), but a tool allowed to read can read what the uid
  * can (`~/.ssh`, `/proc/self/environ`). The door takes prompts from LAN hosts, so the read boundary must be one the agent cannot argue with.
  *
  * `bwrap` binds the filesystem read-only, masks the home, `/run` and `/var/tmp` with empty tmpfs (live sockets: docker, user bus, Chromium
@@ -33,8 +32,8 @@ import { DEFAULT_SANDBOX_MASK } from './configKeys.ts'
 import { envString, pathSearchPath } from './env.ts'
 import { configHome, isUnder, stateDir } from './paths.ts'
 
-/** State-dir segment that holds every agentic HOME. Cache prune names the same segment. */
-export const AGENTIC_HOME_DIR = 'agentic-home'
+/** State-dir segment that holds every agentic HOME. */
+const AGENTIC_HOME_DIR = 'agentic-home'
 
 /** Writable bun install tree inside an agentic HOME. Cache prune names the same segment. */
 export const SANDBOX_BUN_DIR = 'bun'

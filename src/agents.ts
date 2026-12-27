@@ -1,6 +1,5 @@
 /** The agent CLIs engined can launch and everything that differs between them (package, argv, stdout shape, login, argv floor), so nothing else needs to know which agent it talks to. */
 
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   AGENTIC_FLOOR,
@@ -14,7 +13,7 @@ import {
 } from './agenticArgs.ts'
 import { AGENT_WIRES } from './agentWires.ts'
 import { resolveCursorBinary } from './cursorBinary.ts'
-import { isUnder, stateDir } from './paths.ts'
+import { stateDir } from './paths.ts'
 import type { Usage } from './provenance.ts'
 import { finiteNumber, isRecord, parseRecord } from './records.ts'
 import { type AgentLogin, CLAUDE_INSTALL_DIR } from './sandbox.ts'
@@ -92,19 +91,6 @@ type AgentCliCommon = {
   delta: (event: Record<string, unknown>) => string
   /** Whether a streamed stdout event is something `parse` reads at exit; every other line is dropped as it arrives. */
   retains: (event: Record<string, unknown>) => boolean
-  /**
-   * Renders what this agent needs to be pointed at a model: returns the env
-   * naming it plus a `cleanup`, called once the spawn returns, win or lose.
-   * Absent where the upstream is taken another way (claude: base URL and key in env).
-   */
-  configure?: (upstream: AgentTarget) => {
-    env: Record<string, string>
-    cleanup: () => void
-    /** What the rendered env points at, which the sandbox has to show back. */
-    readOnly: string[]
-  }
-  /** The `pkg` binary a launch runs straight out of the tree the pin proof installed: `bunx` rejects the cache inside the sandbox and reinstalls into its tmpfs, charged to the launch's memory cap. */
-  installedBin?: string
 }
 
 /**
@@ -115,13 +101,6 @@ type AgentCliCommon = {
  */
 export type AgentCli = AgentCliCommon &
   ({ pkg: string; resolveBinary?: undefined } | { pkg?: undefined; resolveBinary: () => string })
-
-export type AgentTarget = {
-  /** An OpenAI-compatible base, normally engined's own door. */
-  baseUrl: string
-  /** The model id at that base, e.g. `ornith`. */
-  model: string
-}
 
 /**
  * Failure lives in the envelope, never the exit code: `claude -p --output-format json`
@@ -223,85 +202,9 @@ export function agentRetains(agentId: string, line: string): boolean {
   return event !== null && agent?.retains(event) === true
 }
 
-/** `{"name":"APIError","data":{"message":"..."}}` -- the message where there is one, the name otherwise. */
-function opencodeErrorMessage(error: unknown): string {
-  if (!isRecord(error)) {
-    return 'error'
-  }
-  if (isRecord(error.data) && typeof error.data.message === 'string') {
-    return error.data.message
-  }
-  return typeof error.name === 'string' ? error.name : 'error'
-}
-
 /** One NDJSON line as an event, or `null` for a blank or unparseable one -- neither of which counts as an event. */
 function eventOf(line: string): Record<string, unknown> | null {
   return line.trim() === '' ? null : parseRecord(line)
-}
-
-/** The answer an event carries, which is the empty string for every event that is not a text part. */
-function answerTextOf(event: Record<string, unknown>): string {
-  if (event.type !== 'text' || !isRecord(event.part) || typeof event.part.text !== 'string') {
-    return ''
-  }
-  return event.part.text
-}
-
-/**
- * `opencode run --format json` prints one JSON object per line (`step_start`,
- * `text` chunks, `step_finish`); a failure is its own `{"type":"error"}` line.
- * The exit code is not consulted: the stream also carries the reason.
- * Accounting is on the `step_finish` part (`tokens: {total, input, output, ...}`,
- * `cost`; see `agents.test.ts`), already single numbers so no arithmetic here.
- */
-function opencodeUsage(event: Record<string, unknown>): Usage | undefined {
-  const part = recordAt(event, 'part')
-  const tokens = recordAt(part, 'tokens')
-  return usageOrUndefined({
-    prompt_tokens: finiteNumber(tokens?.input),
-    completion_tokens: finiteNumber(tokens?.output),
-    total_tokens: finiteNumber(tokens?.total),
-    cost_usd: finiteNumber(part?.cost),
-  })
-}
-
-export function parseOpencodeEvents(stdout: string): AgenticOutcome {
-  let text = ''
-  let failure: string | undefined
-  let events = 0
-  let usage: Usage | undefined
-  for (const line of stdout.split('\n')) {
-    const event = eventOf(line)
-    if (event === null) {
-      continue
-    }
-    events += 1
-    if (event.type === 'step_finish') {
-      // A run of several steps ends on the last one's figures.
-      usage = opencodeUsage(event) ?? usage
-    }
-    if (event.type === 'error') {
-      // The first error is the cause; the ones after it are usually its wake.
-      failure ??= opencodeErrorMessage(event.error)
-    } else {
-      text += answerTextOf(event)
-    }
-  }
-  if (events === 0) {
-    return { ok: false, failure: 'opencode did not print parseable JSON events on stdout' }
-  }
-  if (failure !== undefined) {
-    return {
-      ok: false,
-      failure: `agentic event failure: ${failure}`,
-      result: text === '' ? undefined : text,
-      usage,
-    }
-  }
-  if (text === '') {
-    return { ok: false, failure: 'opencode finished without printing an answer', usage }
-  }
-  return { ok: true, result: text, usage }
 }
 
 /**
@@ -315,90 +218,6 @@ export function parseCursorEvents(stdout: string): AgenticOutcome {
     return { ok: false, failure: 'cursor did not print a parseable result on stdout' }
   }
   return envelopeOutcome(outcome)
-}
-
-const OPENCODE_TEMP_PREFIX = 'agentic-opencode-'
-
-/**
- * opencode is configured by file, so engined writes it, naming an
- * openai-compatible provider at the given base (normally engined's own door, so
- * the call is accounted like any other).
- *
- * `permission` and `tools` are defence in depth ONLY: a project `opencode.json`
- * in the workdir or any ancestor overrides them (last wins). The floor is `sandbox.ts`.
- *
- * One `mkdtemp` dir per call, never a fixed name: concurrent launches carry different
- * door URLs/models and would clobber one file. `cleanup` removes it after the spawn.
- */
-function renderOpencodeConfig(upstream: AgentTarget): {
-  env: Record<string, string>
-  cleanup: () => void
-  readOnly: string[]
-} {
-  mkdirSync(stateDir(), { recursive: true })
-  const dir = mkdtempSync(join(stateDir(), OPENCODE_TEMP_PREFIX))
-  const path = join(dir, 'config.json')
-  writeFileSync(
-    path,
-    JSON.stringify({
-      $schema: 'https://opencode.ai/config.json',
-      provider: {
-        engined: {
-          npm: '@ai-sdk/openai-compatible',
-          name: 'engined',
-          // The door does not check a key on loopback, but the provider
-          // package requires the field to be present at all.
-          options: { baseURL: upstream.baseUrl, apiKey: 'unused' },
-          models: { [upstream.model]: { name: upstream.model } },
-        },
-      },
-      model: `engined/${upstream.model}`,
-      permission: { '*': 'deny', edit: 'deny', bash: 'deny', webfetch: 'deny' },
-      tools: { write: false, edit: false, patch: false, bash: false },
-    }),
-    'utf8',
-  )
-  return {
-    env: { OPENCODE_CONFIG: path },
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
-    readOnly: [dir],
-  }
-}
-
-/** Process start, so a later `AgenticGate` in this process cannot reap in-flight dirs. */
-const PROCESS_STARTED_MS = performance.timeOrigin
-
-/**
- * Per-call opencode config dirs live under `stateDir` as `agentic-opencode-*`. A
- * process death mid-call leaves one; door startup sweeps direct children with this
- * prefix whose mtime predates this process's start.
- */
-export function sweepOrphanOpencodeDirs(root: string = stateDir()): void {
-  let names: string[]
-  try {
-    names = readdirSync(root)
-  } catch {
-    return
-  }
-  for (const name of names) {
-    if (!name.startsWith(OPENCODE_TEMP_PREFIX)) {
-      continue
-    }
-    const path = join(root, name)
-    let mtimeMs: number
-    try {
-      ;({ mtimeMs } = statSync(path))
-    } catch {
-      continue
-    }
-    if (mtimeMs >= PROCESS_STARTED_MS) {
-      continue
-    }
-    if (!isUnder(root, path)) {
-      continue
-    }
-    rmSync(path, { recursive: true, force: true })
-  }
 }
 
 const AGENTS: Record<string, AgentCli> = {
@@ -434,19 +253,6 @@ const AGENTS: Record<string, AgentCli> = {
     delta: claudeDelta,
     retains: isResultEvent,
   },
-  opencode: {
-    id: 'opencode',
-    pkg: 'opencode-ai',
-    installedBin: 'opencode',
-    wire: AGENT_WIRES.opencode,
-    // `-p` here would be `--password`. The print mode is the `run` subcommand.
-    launch: () => ['run', '--format', 'json'],
-    parse: parseOpencodeEvents,
-    delta: answerTextOf,
-    retains: (event) =>
-      event.type === 'text' || event.type === 'error' || event.type === 'step_finish',
-    configure: renderOpencodeConfig,
-  },
   cursor: {
     id: 'cursor',
     // cursor reads `$XDG_CONFIG_HOME/cursor/auth.json`, and `sandboxEnv`
@@ -462,8 +268,8 @@ const AGENTS: Record<string, AgentCli> = {
     ],
     resolveBinary: resolveCursorBinary,
     // Nominal classification only: OpenRouter's `/api/v1/cursor` normalizes cursor's
-    // request "into the standard OpenAI Chat Completions format". No `configure`
-    // is declared, so no route can reach it yet.
+    // request "into the standard OpenAI Chat Completions format". No route can
+    // redirect cursor yet.
     wire: AGENT_WIRES.cursor,
     // cursor has no config-path flag of its own -- `mcpConfigPath` is part
     // of every agent's `launch` signature but unused here.
@@ -471,7 +277,7 @@ const AGENTS: Record<string, AgentCli> = {
     parse: parseCursorEvents,
     delta: cursorDelta,
     retains: isResultEvent,
-    // No `configure`: `CURSOR_API_KEY` is format-checked client-side before any
+    // Never redirected: `CURSOR_API_KEY` is format-checked client-side before any
     // network attempt, and no key on this box passes, so redirecting cursor
     // through the door would fail every launch, ambient ones included.
   },

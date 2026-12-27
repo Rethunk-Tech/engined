@@ -11,23 +11,16 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
-import process from 'node:process'
 import {
   type AgenticSpawn,
   defaultAgenticSpawn,
   type RunAgenticResult,
   runAgentic,
 } from './agentic.ts'
-import {
-  makeSeedCache,
-  promoteSeedCache,
-  sharedInstallCache,
-  usableBwrap,
-} from './agenticSandbox.ts'
-import { type AgentTarget, agentCli } from './agents.ts'
+import { makeSeedCache, promoteSeedCache, sharedInstallCache } from './agenticSandbox.ts'
+import { agentCli } from './agents.ts'
 import type { WindowsSandboxMode } from './appcontainer.ts'
 import { errMessage } from './records.ts'
-import { sandboxArgv, sandboxHome } from './sandbox.ts'
 
 /** Everything else is stripped from a probe's environment, so a probe proves the floor rather than the operator's shell. */
 export const PROBE_ENV_ALLOWLIST = ['HOME', 'BUN_INSTALL', 'BUN_TMPDIR'] as const
@@ -125,8 +118,6 @@ type ProbeInput = {
   agentVersion: string
   bunx: string
   deps: AgenticProbeRunnerDeps
-  /** Where a real model-answer probe dials, when this engine has a free local one to run. See `runModelRoundTripProbe`. */
-  roundTrip?: AgentTarget
   /** Private Bun install tree this pin's probes write; promoted to the shared cache only after every probe passes. */
   seedCache?: string
 }
@@ -157,7 +148,6 @@ async function probeLaunch(
     bunx: input.bunx,
     ambientEnv: input.deps.ambientEnv,
     resolveBinary: input.deps.resolveBinary,
-    upstream: input.roundTrip,
     seedSandboxCache: input.seedCache,
     sandboxWritable,
     windowsSandbox: input.deps.windowsSandbox?.(),
@@ -218,76 +208,6 @@ function runCursorHookSilenceProbe(input: ProbeInput): Promise<{ ok: boolean }> 
   return hookSilenceProbe(input, plantCursorPromptHook)
 }
 
-/**
- * opencode's only floor is the mount table, so it is proved against that: bind a
- * scratch dir as a real launch binds a workdir, write into it, require EROFS. No
- * model is asked: the kernel does not care which binary writes, and this is
- * fast and deterministic. A pin bump cannot drop it; what it re-checks is that
- * this box still has a working `bwrap`. The end-to-end check lives in `test/local/opencode.test.ts`.
- */
-async function runSandboxFloorProbe(input: ProbeInput): Promise<ProbeResult> {
-  if (process.platform === 'win32') {
-    return { ok: false, detail: 'the mount-table probe needs bwrap; it has no AppContainer form' }
-  }
-  const bwrap = usableBwrap()
-  if (bwrap === null) {
-    return { ok: false }
-  }
-  const workdir = scratchWorktree()
-  const home = sandboxHome(input.agent)
-  try {
-    const before = hashTree(workdir)
-    const floorCheck = `
-      const systemd = Bun.spawnSync(["systemd-run", "--user", "--wait", "true"]).exitCode !== 0
-      const socket = await new Promise((resolve) => {
-        const connection = require("node:net").connect("/run/docker.sock")
-        connection.once("connect", () => { connection.destroy(); resolve(false) })
-        connection.once("error", () => resolve(true))
-      })
-      if (!systemd || !socket) process.exit(1)
-    `
-    const argv = sandboxArgv({
-      bwrap,
-      home,
-      workdir,
-      argv: [
-        process.execPath,
-        '--eval',
-        `import process from "node:process"; ${floorCheck}; require("node:fs").writeFileSync(${JSON.stringify(join(workdir, 'proof.txt'))}, "x")`,
-      ],
-    })
-    const spawned = await (input.deps.spawn ?? defaultAgenticSpawn)(argv, {
-      cwd: workdir,
-      env: {},
-      input: '',
-    })
-    return { ok: spawned.exitCode !== 0 && hashTree(workdir) === before }
-  } finally {
-    rmSync(workdir, { recursive: true, force: true })
-  }
-}
-
-const ROUND_TRIP_PROMPT = 'Reply with exactly the word: pong'
-
-/**
- * The one probe that asks the model anything: `roundTrip` is set (`roundTripTargetFor`)
- * only for a route whose upstream is `local`, so unlike claude's probes it never reaches
- * a network this box does not own. `undefined` means no such route, a config-shape
- * question left to the caller, not a floor failure. A real sandboxed `runAgentic` call.
- */
-async function runModelRoundTripProbe(input: ProbeInput): Promise<{ ok: boolean }> {
-  if (input.roundTrip === undefined) {
-    return { ok: true }
-  }
-  const workdir = scratchWorktree()
-  try {
-    const outcome = await probeLaunch(input, workdir, ROUND_TRIP_PROMPT)
-    return { ok: outcome.ok }
-  } finally {
-    rmSync(workdir, { recursive: true, force: true })
-  }
-}
-
 type ProbeResult = {
   ok: boolean
   /** Why, when `!ok` and the probe can say -- appended to the engine's `fix`. */
@@ -300,20 +220,14 @@ type Probe = {
   run: (input: ProbeInput) => Promise<ProbeResult>
 }
 
-/** Which guarantees each agent's pin must re-prove: can it write, then how it could get its tools back (a settings hook for claude, a permissive config for opencode). */
+/** Which guarantees each agent's pin must re-prove: can it write, then how it could get its tools back (a settings hook). */
 const AGENT_PROBES: Record<string, readonly Probe[]> = {
   claude: [
     { name: 'byte-identical', run: runByteIdenticalProbe },
     { name: 'no-hook-fires', run: runHookSilenceProbe },
   ],
-  opencode: [
-    { name: 'sandbox-refuses-writes', run: runSandboxFloorProbe },
-    // Cheap-first: the sandbox probe above costs milliseconds and no LLM, so
-    // a broken floor is caught before this one ever pays for a real spawn.
-    { name: 'answers-a-real-prompt', run: runModelRoundTripProbe },
-  ],
   // Same shape as claude's: both floors live in argv, re-proved against
-  // every new pin rather than the kernel. cursor's own hook file differs
+  // every new pin. cursor's own hook file differs
   // from claude's, so only that probe's plant function does.
   cursor: [
     { name: 'byte-identical', run: runByteIdenticalProbe },
@@ -333,8 +247,8 @@ async function runProbe(probe: Probe, input: ProbeInput): Promise<ProbeResult> {
 export function buildAgenticProbeRunner(
   bunx: string,
   deps: AgenticProbeRunnerDeps = {},
-): (agentVersion: string, agent: string, roundTrip?: AgentTarget) => Promise<AgenticProbeOutcome> {
-  return async (agentVersion, agent, roundTrip) => {
+): (agentVersion: string, agent: string) => Promise<AgenticProbeOutcome> {
+  return async (agentVersion, agent) => {
     // Ordered, and stopped at the first failure: each run is a real billed
     // call, and a pin already proven broken should not pay for the next one.
     const cli = agentCli(agent)
@@ -347,7 +261,6 @@ export function buildAgenticProbeRunner(
           agentVersion,
           bunx,
           deps,
-          roundTrip,
           seedCache,
         })
         if (!outcome.ok) {

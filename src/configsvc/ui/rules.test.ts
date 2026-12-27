@@ -79,7 +79,7 @@ test('routes, addresses and upstream choices follow the parser rules', () => {
     ['local', 'claude-api'.slice(0, 0) || 'or'].filter(Boolean),
   )
   expect(upstreamChoices('optional', 'claude', doc.upstream)).toEqual(['claude-api'])
-  expect(upstreamChoices('optional', 'opencode', doc.upstream)).toEqual(['local', 'or'])
+  expect(upstreamChoices('optional', 'cursor', doc.upstream)).toEqual(['local', 'or'])
   expect(defaultUpstream('self', []).value).toBe('local')
   expect(defaultUpstream('required', [{ upstream: 'or' }]).value).toBe('or')
   expect(defaultUpstream('required', []).value).toBeNull()

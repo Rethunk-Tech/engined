@@ -190,7 +190,7 @@ upstream) can itself contain a slash.
 
 ### What a claude agentic route honours beyond prose
 
-Only a claude agentic route (never opencode or cursor) takes these; elsewhere
+Only a claude agentic route (never cursor) takes these; elsewhere
 a request carrying one is a `400` (a `502` inside a chain, so a later hop can
 answer):
 
@@ -202,7 +202,7 @@ answer):
   stays refused.
 - `image_url` parts that are `data:image/(png|jpeg|gif|webp);base64,` URLs reach
   claude as base64 image blocks on stdin; nothing is written to the workdir. A
-  remote image URL, or any image on a research call, is refused. An opencode or
+  remote image URL, or any image on a research call, is refused. A
   cursor row does not list `image` in `capabilities.input`.
 
 Agentic calls require `"workdir": "<existing directory>"`. `"research": true`
@@ -878,9 +878,9 @@ Read the absences; a sum treating them as zero is wrong:
   frame in a stream. Cost unknown, not zero. The door forwards a chat body
   untouched, so the fix is the consumer's.
 - **no `usage` and a `version`**: an agentic hop whose CLI stated nothing. The
-  three shipped CLIs state their accounting, each read in its own spelling:
-  claude's `usage.output_tokens` plus `total_cost_usd`, opencode's `part.tokens`
-  plus `part.cost` off `step_finish`, cursor's camelCase `usage.outputTokens`.
+  shipped CLIs state their accounting, each read in its own spelling: claude's
+  `usage.output_tokens` plus `total_cost_usd`, cursor's camelCase
+  `usage.outputTokens`.
 - **no `usage`, no `version`, not streamed**: the engine reported nothing.
   Every whisper transcription is this.
 

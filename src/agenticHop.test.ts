@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import process from 'node:process'
 
 import type { AgenticSpawn } from './agentic.ts'
-import { CLAUDE_SPEC, chatRequest, OPENCODE_SPEC, PASSING_PROBE } from './doorFixtures.ts'
+import { CLAUDE_SPEC, CURSOR_SPEC, chatRequest, PASSING_PROBE } from './doorFixtures.ts'
 import { createDoor } from './main.ts'
 import {
   BUNX,
@@ -273,11 +273,11 @@ posixTest(
     } finally {
       clearVerifiedVersion(id)
     }
-    const other = claudeDoor('opencode-image', spawn, OPENCODE_SPEC)
+    const other = claudeDoor('cursor-image', spawn, CURSOR_SPEC)
     try {
       expect((await other.ask({}, message)).status).toBe(400)
     } finally {
-      clearVerifiedVersion('opencode-image')
+      clearVerifiedVersion('cursor-image')
     }
   },
 )

@@ -86,11 +86,11 @@ export type DoorContext = {
   llamaRouters: Map<string, LlamaRouter>
   /** Engine ids whose cached router predates a `reload`; swapped lazily after its leases drain to zero, never mid-flight, so a later request joins the SAME occupancy tracker as one still reading. */
   staleLlamaRouters: Set<string>
-  /** Live launch-scoped nonces, minted at dispatch and the registry probe (which shares this set) and deleted when the launch returns. A request naming one not in the set is refused whether or not it names an agentic engine: a leaked URL is not a standing key. */
+  /** Live launch-scoped nonces, minted at dispatch and deleted when the launch returns. A request naming one not in the set is refused whether or not it names an agentic engine: a leaked URL is not a standing key. */
   launchNonces: Set<string>
-  /** Nonce to upstream id for a dispatch launch routed to a real upstream (its child's keyless `/engined/v1/upstream/<nonce>/` route). Set and released beside `launchNonces`; an ambient launch or the probe adds none, so its nonce is refused there. */
+  /** Nonce to upstream id for a dispatch launch routed to a real upstream (its child's keyless `/engined/v1/upstream/<nonce>/` route). Set and released beside `launchNonces`; an ambient launch adds none, so its nonce is refused there. */
   launchUpstreams: Map<string, string>
-  /** Dispatch-path agentic launches running; the round-trip probe shares `launchNonces` but is not a caller fan-out. */
+  /** Dispatch-path agentic launches running. */
   agenticInFlight: number
   /** Comfy proxy mediation state, reload-durable. */
   comfyBindings: ComfyBindings

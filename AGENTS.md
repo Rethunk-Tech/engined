@@ -48,9 +48,8 @@ real checkpoint when weights are present.
 
 Agentic cost is read from each CLI's own envelope, and each shape was
 captured from a real run rather than guessed -- claude's `total_cost_usd`,
-opencode's `part.cost`, cursor's camelCase tokens. A new agent means capturing
-its envelope the same way; `envelopeUsage`/`opencodeUsage` in `src/agents.ts`
-name what is read.
+cursor's camelCase tokens. A new agent means capturing its envelope the same
+way; `envelopeUsage` in `src/agents.ts` names what is read.
 
 Shipped images are migrated from the fleet (gfx1151, ROCm/Vulkan, never CUDA),
 never invented.
@@ -168,9 +167,7 @@ silently reopens that race, and the reply a caller gets stops being provable.
 | Refuse         | no `bwrap` or no `pasta` refuses the call                                                                                                    |
 | Unproven live  | a claude route on the `moonshot` (Kimi, `x-api-key`) upstream answering through that route; only the Bearer `openrouter-anthropic` shape has |
 
-**claude and cursor also carry an argv floor** (`src/agents.ts`); opencode has
-no such flag and its own config is overridable from any ancestor of the
-workdir. Adding an agent means adding its launch, its stdout parser, any login
+**claude and cursor also carry an argv floor** (`src/agents.ts`). Adding an agent means adding its launch, its stdout parser, any login
 file it carries in, and the probe that re-proves its floor on every new pin.
 
 **No door logs a prompt.** The provenance line is the only per-call record and

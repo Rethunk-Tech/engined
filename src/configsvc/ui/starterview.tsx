@@ -125,7 +125,6 @@ const CHECK_LABELS: Record<string, string> = {
   keyring: 'The keyring',
   'agent claude': 'Claude Code',
   'agent cursor': 'Cursor CLI',
-  'agent opencode': 'opencode',
 }
 
 function EngineChoice(props: {

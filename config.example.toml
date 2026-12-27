@@ -290,30 +290,6 @@ upstream = "openrouter-anthropic"
 model = "sonnet-5"
 wire_model = "anthropic/claude-sonnet-5.6" # OpenRouter refuses the bare "sonnet-5".
 
-# opencode is a local agentic CLI pointed back at this door, so a turn runs on
-# the box's own GPU and is dispatched, chained and accounted like any other
-# call; its route names the `local` upstream. engined writes its provider
-# config pointing at listen_port with the route's `wire_model` as the model to
-# dial. That must be the qualified `@/llama/ornith`: the route's own segment
-# would point opencode at itself.
-#
-# `model` names the brain: `@/opencode/ornith` is opencode running on ornith.
-#
-# opencode has no flag restricting its tools, and an opencode.json in the
-# workdir or any ancestor overrides its config floor. So engined runs it under
-# bwrap with the workdir read-only and refuses the launch if bwrap is missing.
-# That stops writing, not reading: the sandbox shares the host network
-# namespace to reach this door.
-[[engine]]
-id = "opencode"
-agent_version = "1.18.26"
-
-[[route]]
-engine = "opencode"
-upstream = "local"
-model = "ornith"
-wire_model = "@/llama/ornith"
-
 # cursor's floor is a mode (--mode ask), not a tool allowlist (docs/security-model.md).
 # Ambient only: no third-party upstream key passes CURSOR_API_KEY's client-side
 # format check (engines/cursor/spec.toml). Every launch uses this box's logged-in

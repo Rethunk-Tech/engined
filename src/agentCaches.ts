@@ -1,28 +1,12 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isUnder, stateDir } from './paths.ts'
-import { AGENTIC_HOME_DIR, CLAUDE_INSTALL_DIR, SANDBOX_BUN_DIR } from './sandbox.ts'
+import { CLAUDE_INSTALL_DIR } from './sandbox.ts'
 
 /** Bun's install cache names a packed package `name@version@@@N`. */
 const BUN_CACHE_VERSION_MARK = '@@@'
 
-const OPENCODE_INSTALL_CACHE = [
-  AGENTIC_HOME_DIR,
-  'opencode',
-  SANDBOX_BUN_DIR,
-  'install',
-  'cache',
-] as const
 const CLAUDE_INSTALL_CACHE = [CLAUDE_INSTALL_DIR, 'install', 'cache'] as const
-
-/** `opencode-ai` plus the four platform packages bun caches beside it. */
-const OPENCODE_CACHE_PACKAGES = [
-  'opencode-ai',
-  'opencode-linux-x64',
-  'opencode-linux-x64-musl',
-  'opencode-linux-x64-baseline',
-  'opencode-linux-x64-baseline-musl',
-] as const
 
 /** `claude-code` plus the glibc and musl linux packages bun caches beside it. */
 const CLAUDE_CACHE_PACKAGES = [
@@ -113,10 +97,6 @@ export function pruneAgentInstallCaches(
   keep: ReadonlySet<string>,
   root: string = stateDir(),
 ): void {
-  if (agent === 'opencode') {
-    pruneOtherInstallVersions(join(root, ...OPENCODE_INSTALL_CACHE), OPENCODE_CACHE_PACKAGES, keep)
-    return
-  }
   if (agent === 'claude') {
     pruneOtherInstallVersions(join(root, ...CLAUDE_INSTALL_CACHE), CLAUDE_CACHE_PACKAGES, keep)
   }

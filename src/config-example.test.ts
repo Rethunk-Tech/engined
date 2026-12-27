@@ -25,7 +25,7 @@ const LLAMA_MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models
 
 /** EVERY engine's model tree, not llama's alone: patching only llama left whisper's routes validated against whatever weights the machine had downloaded. */
 const MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/[a-z]+"/g
-const WIRE_MISMATCH_RE = /wire "anthropic".*speaks "openai"/
+const WIRE_MISMATCH_RE = /wire "openai".*speaks "anthropic"/
 /** The tilde form the committed file must keep saying, since that is what an operator copies. */
 const WHISPER_MODELS_DIR_RE = /models_dir\s*=\s*"~\/\.local\/share\/engined-models\/whisper"/
 
@@ -40,7 +40,6 @@ const EXPECTED_ENGINE_IDS = [
   'kokoro',
   'llama',
   'openai',
-  'opencode',
   'openrouter',
   'piper',
   'whisper',
@@ -51,7 +50,6 @@ const EXPECTED_DISABLED_IDS = ['claude', 'cursor', 'elevenlabs', 'openai']
 
 // No [[model]] capability rows: every id comes from a route naming one, as the address segment ("model"), never "wire_model".
 // "sonnet-5" appears twice (the ambient claude route and the one onto openrouter-anthropic); the catalog wildcard is the "*" row.
-// "ornith" appears twice (the llama route and the opencode route naming its brain) at distinct addresses on distinct engines.
 const EXPECTED_ROUTE_MODEL_IDS = [
   '*',
   'composer-2.5',
@@ -64,7 +62,6 @@ const EXPECTED_ROUTE_MODEL_IDS = [
   'medium.en',
   'north-mini-code:free',
   'ocr',
-  'ornith',
   'ornith',
   'rerank',
   'scribe_v1',
@@ -115,11 +112,14 @@ function sortedIds<T>(items: readonly T[], pick: (item: T) => string | undefined
 }
 
 /** The example config through the real `loadConfig()`, with `append` tacked onto its end. `raw` is the unpatched file text. */
-function loadExample(append = ''): { raw: string; config: Config; modelsDir: string } {
+function loadExample(
+  append = '',
+  patch: (raw: string) => string = (raw) => raw,
+): { raw: string; config: Config; modelsDir: string } {
   const raw = readFileSync(join(import.meta.dir, '..', 'config.example.toml'), 'utf8')
   const modelsDir = mkdtempSync(join(TEST_ROOT, 'models-'))
   placeExampleModels(raw, modelsDir)
-  const configPath = writePatchedExampleConfig(raw + append, modelsDir)
+  const configPath = writePatchedExampleConfig(patch(raw) + append, modelsDir)
   return { raw, config: loadConfig(configPath, ENGINES_ROOT), modelsDir }
 }
 
@@ -280,19 +280,22 @@ test("openrouter's openai wire is on and its anthropic wire is off, each with it
 })
 
 /**
- * The pairing the example deliberately does NOT declare: "opencode" speaks openai wire and
- * forwards it unchanged, so pointed at "openrouter-anthropic" no request could survive.
+ * The pairing the example deliberately does NOT declare: "claude" speaks anthropic wire and
+ * forwards it unchanged, so pointed at "openrouter" no request could survive.
  * Caught at registry construction (engines.ts's checkAgenticWire), not at parse, since the
  * agent's wire comes from its spec. Asked of an ENABLED engine: a disabled one is not held to
  * checks no request can reach.
  */
-test('opencode routed at an anthropic-wire upstream is refused at registry construction', () => {
-  const { config } = loadExample(`
+test('claude routed at an openai-wire upstream is refused at registry construction', () => {
+  const { config } = loadExample(
+    `
 [[route]]
-engine   = "opencode"
-upstream = "openrouter-anthropic"
+engine   = "claude"
+upstream = "openrouter"
 model    = "openrouter-mismatch"
-`)
+`,
+    (raw) => raw.replace('id = "claude"\ndisable = true', 'id = "claude"\ndisable = false'),
+  )
 
   const build = () => new EngineRegistry(config, { enginesRoot: ENGINES_ROOT, bunx: BUNX })
   expect(build).toThrow(FatalError)

@@ -35,15 +35,14 @@ export type SandboxFloorInput = {
   writable?: readonly string[]
   /** tmpfs'd before the workdir bind; omitted uses the config default. */
   sandboxMask?: readonly string[]
-  /** The launch's upstream and extra env name the door; their loopback ports are the only host network the sandbox keeps. */
-  upstreamUrl?: string
+  /** The launch's extra env names the door; its loopback ports are the only host network the sandbox keeps. */
   extraEnv?: Record<string, string>
   /** Overrides `resolvePasta()`; only ever set by a test. */
   pasta?: string | null
 }
 
 /** The one reading of "this box has no bwrap": `null`, and the empty string an override may spell it as. */
-export function usableBwrap(override?: string | null): string | null {
+function usableBwrap(override?: string | null): string | null {
   const bwrap = override === undefined ? resolveBwrap() : override
   return bwrap === null || bwrap === '' ? null : bwrap
 }
@@ -147,7 +146,6 @@ export function applySandboxFloor(
         netns: {
           pasta,
           ports: loopbackPorts([
-            input.upstreamUrl,
             ...Object.values(input.env),
             ...Object.values(input.extraEnv ?? {}),
           ]),

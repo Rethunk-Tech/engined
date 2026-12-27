@@ -21,7 +21,10 @@ export function applyFloor(
     return applySandboxFloor(agent, input)
   }
   // An AppContainer reaches 127.0.0.1 only through an exemption an elevated `engined install` adds.
-  if (isLoopbackUrl(input.upstreamUrl) && loopbackMissing([agent.id]).length > 0) {
+  if (
+    Object.values(input.extraEnv ?? {}).some(isLoopbackUrl) &&
+    loopbackMissing([agent.id]).length > 0
+  ) {
     return { missing: 'loopback-exemption' }
   }
   return {

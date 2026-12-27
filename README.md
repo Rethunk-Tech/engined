@@ -15,12 +15,12 @@ One local engine broker for the whole workstation.
 
 engined is a `systemd --user` daemon that owns every inference engine on a box and serves them behind a single OpenAI-shaped door, reachable from the LAN. Consumers send a `model` string; engined picks the engine, starts its container on demand, keeps one model resident per role, and stops it when idle.
 
-Windows 10/11 x64 installs per user from the release page and serves chat engines (OpenAI-compatible upstreams); the claude, cursor and opencode agent CLIs run there only behind the experimental `windows_sandbox = "appcontainer"`, untested on real Windows: see [HUMANS.md](HUMANS.md#windows).
+Windows 10/11 x64 installs per user from the release page and serves chat engines (OpenAI-compatible upstreams); the claude and cursor agent CLIs run there only behind the experimental `windows_sandbox = "appcontainer"`, untested on real Windows: see [HUMANS.md](HUMANS.md#windows).
 
 ## Requirements
 
 - Homebrew, the AUR package and the release archive bring their own runtime. Local models need
-  Docker; the claude, cursor and opencode agent CLIs need bubblewrap and passt.
+  Docker; the claude and cursor agent CLIs need bubblewrap and passt.
 - Building from a clone with `scripts/install.sh` also needs git,
   [Bun](https://bun.sh) 1.4 and rsync.
 - The shipped engine images are **optimised for AMD Strix Halo** (Ryzen AI
@@ -48,9 +48,9 @@ configuring, and operating: [HUMANS.md](HUMANS.md).
 - **Start on demand, stop when idle**: leases counted; idle 35B returns ~27 GiB.
 - **One resident model per role**: occupancy is engined's job.
 - **Chains with provenance**: fallback lists record which engine answered.
-- **Agentic CLIs as an engine kind**: `claude`, `opencode`, and `cursor`,
+- **Agentic CLIs as an engine kind**: `claude` and `cursor`,
   each under a `bwrap` sandbox that disables writing and hides the operator's
-  home; claude and cursor also by their own flags.
+  home, and by their own flags.
 - **Fill-in-the-middle**: `POST /openai/v1/completions` over llama's own `/infill`, for a route that opts in.
 - **Vision bridge**: a text-only chat route can take an image attachment by
   captioning it through a vision route first.

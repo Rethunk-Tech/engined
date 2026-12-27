@@ -10,13 +10,11 @@ import {
   noProbeRunnerConfiguredFix,
   probeFailedFix,
   readVerifiedVersion,
-  roundTripTargetFor,
   writeVerifiedVersion,
 } from './agenticProbe.ts'
-import { agentCli, sweepOrphanOpencodeDirs } from './agents.ts'
+import { agentCli } from './agents.ts'
 import type { ObservedVersion } from './agentVersion.ts'
 import { baseStatus } from './engineEntries.ts'
-import { mintLaunchNonce } from './launchNonce.ts'
 import { errMessage } from './records.ts'
 import type { EngineStatus } from './responses.ts'
 import type { AgenticSpec } from './specTypes.ts'
@@ -42,7 +40,6 @@ function observationKey(agent: string, configuredVersion: string): string {
 
 export type AgenticGateOptions = {
   runner: AgenticProbeRunner | undefined
-  launchNonces: Set<string>
   observeAgentVersion: ObserveAgentVersion
   /** Config as it stands now — a pin added while a probe runs must still be kept. */
   currentConfig?: () => Config
@@ -61,7 +58,6 @@ function keepInstallVersions(config: Config, proved: string): ReadonlySet<string
 
 export class AgenticGate {
   private readonly runner: AgenticProbeRunner | undefined
-  private readonly launchNonces: Set<string>
   private readonly observeAgentVersion: ObserveAgentVersion
   private readonly currentConfig: (() => Config) | undefined
   /** Per-engine agentic-probe cache/dedupe; see `runProbe`. */
@@ -77,10 +73,8 @@ export class AgenticGate {
 
   constructor(opts: AgenticGateOptions) {
     this.runner = opts.runner
-    this.launchNonces = opts.launchNonces
     this.observeAgentVersion = opts.observeAgentVersion
     this.currentConfig = opts.currentConfig
-    sweepOrphanOpencodeDirs()
   }
 
   /**
@@ -112,7 +106,7 @@ export class AgenticGate {
         fix: noProbeRunnerConfiguredFix(engine.id, version, proved),
       }
     }
-    const outcome = await this.runProbe(engine, { version, agent: spec.agent }, config, this.runner)
+    const outcome = await this.runProbe(engine, { version, agent: spec.agent }, this.runner)
     if (!outcome.ok) {
       return {
         ...base,
@@ -185,13 +179,11 @@ export class AgenticGate {
 
   /**
    * One real probe per (engine, pin) in flight: a pin being probed hands every caller the same promise, a failed pin the cached outcome with no runner call.
-   * Keyed by version, so a pin bump (the only way to re-arm this gate) misses the cache. A probe dialing a round trip spawns a real agent, so it mints a launch
-   * nonce held for exactly the runner's window, the bracket dispatch keeps around a caller's launch.
+   * Keyed by version, so a pin bump (the only way to re-arm this gate) misses the cache.
    */
   private runProbe(
     engine: EngineEntry,
     { version, agent }: { version: string; agent: string },
-    config: Config,
     runner: AgenticProbeRunner,
   ): Promise<AgenticProbeOutcome> {
     const cached = this.probeState.get(engine.id)
@@ -203,22 +195,13 @@ export class AgenticGate {
         return Promise.resolve(cached.outcome)
       }
     }
-    const nonce = mintLaunchNonce()
-    const roundTrip = roundTripTargetFor(engine.id, config, nonce)
-    if (roundTrip !== undefined) {
-      this.launchNonces.add(nonce)
-    }
-    const promise = runner(version, agent, roundTrip)
-      .then((outcome) => {
-        this.probeState.set(engine.id, {
-          version,
-          outcome: outcome.ok ? undefined : outcome,
-        })
-        return outcome
+    const promise = runner(version, agent).then((outcome) => {
+      this.probeState.set(engine.id, {
+        version,
+        outcome: outcome.ok ? undefined : outcome,
       })
-      .finally(() => {
-        this.launchNonces.delete(nonce)
-      })
+      return outcome
+    })
     this.probeState.set(engine.id, { version, promise })
     return promise
   }

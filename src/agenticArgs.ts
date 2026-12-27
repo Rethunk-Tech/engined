@@ -42,7 +42,7 @@ export const CURSOR_FLOOR = ['--mode', 'ask', '--trust'] as const
 
 /**
  * Everything engined prepends to an agentic launch, per agent (floor and output format alike, since a config re-supplying either reaches the child).
- * Per agent because the floor differs: claude's is argv, cursor's a mode, opencode's the bwrap mount table. `agents.ts` composes launches from these.
+ * Per agent because the floor differs: claude's is argv, cursor's a mode. `agents.ts` composes launches from these.
  */
 export const AGENT_PREPENDED_ARGV: Record<string, readonly (readonly string[])[]> = {
   claude: [
@@ -59,8 +59,6 @@ export const AGENT_PREPENDED_ARGV: Record<string, readonly (readonly string[])[]
 
 /** Each dissolves the guarantee. Fatal at parse wherever they appear. */
 export const FORBIDDEN_AGENTIC_FLAGS = [
-  // opencode's "auto-approve permissions not explicitly denied": it cannot reach the sandbox floor but hands an agent shell and network without asking.
-  '--auto',
   '--add-dir',
   '--dangerously-skip-permissions',
   '--allow-dangerously-skip-permissions',

@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdtempSync } from 'node:fs'
+import { join } from 'node:path'
 import process from 'node:process'
 import type { AgenticSpawn } from './agentic.ts'
-import type { AgenticProbeRunner } from './agenticProbe.ts'
 import { resolveRedirect } from './agenticRedirect.ts'
 import { ANTHROPIC_SSE_EVENTS, ANTHROPIC_SSE_REQUEST } from './anthropicSseFixture.ts'
 import {
@@ -15,12 +14,10 @@ import {
   LOCAL_LLAMA_SPEC,
   llamaExec,
   makeLlamaHttpClient,
-  OPENCODE_SPEC,
   PASSING_PROBE,
   READY_200,
   TEST_DOOR_URL,
 } from './doorFixtures.ts'
-import { redirectStateHome } from './enginesFixtures.ts'
 import type { ExecResult } from './exec.ts'
 import { errorMessageOf } from './http.ts'
 import { createDoor, type Door } from './main.ts'
@@ -41,7 +38,6 @@ import type { Config, Upstream } from './types.ts'
 const posixTest = process.platform === 'win32' ? test.skip : test
 
 const TEST_ROOT = makeTestRoot('engined-door-agentic-test-')
-const STATE_ROOT = makeTestRoot('engined-door-agentic-state-')
 
 /** Moonshot serves an Anthropic-shaped endpoint, so claude's own launch redirects to it unchanged -- only its upstream differs. */
 function moonshotUpstream(): Upstream {
@@ -498,53 +494,6 @@ function scopedChatRequest(doorUrl: string, body: unknown): Request {
 /** The URL `redirectEnv` hands a child: the door on loopback, scoped by a 32-hex launch nonce. */
 const RX_LAUNCH_SCOPED_DOOR_URL = /^http:\/\/127\.0\.0\.1:\d+\/openai\/v1\/[0-9a-f]{32}$/
 
-/** What a faked opencode spawn prints when it answers. */
-const OPENCODE_ANSWER: ExecResult = {
-  stdout: '{"type":"text","part":{"text":"hi"}}\n{"type":"step_finish"}',
-  stderr: '',
-  exitCode: 0,
-}
-
-/** An engines root carrying opencode's spec, and a config with its one local route. */
-function opencodeDoorConfig(): { cfg: Config; root: string } {
-  const root = redirectDoorRoot()
-  writeEngineSpec(root, 'opencode', OPENCODE_SPEC)
-  const cfg = config({
-    engines: [engine({ id: 'opencode', agent_version: '1.0.0' })],
-    routes: [route({ engine: 'opencode', model: 'code', upstream: 'local' })],
-  })
-  return { cfg, root }
-}
-
-/** The door URL `renderOpencodeConfig` wrote into the rendered file at `path`. */
-function renderedOpencodeBaseUrl(path: string): string {
-  const rendered = JSON.parse(readFileSync(path, 'utf8')) as {
-    provider: { engined: { options: { baseURL: string } } }
-  }
-  return rendered.provider.engined.options.baseURL
-}
-
-/**
- * `renderOpencodeConfig` runs before `runAgentic`'s `bwrap` gate, so the file carries the scoped
- * URL with or without a real `bwrap`. `ENGINED_BWRAP` points at `/bin/true` so the faked spawn
- * is reached in CI; state lands in a fresh `XDG_STATE_HOME`.
- */
-async function withOpencodeLaunchEnv(body: () => Promise<void>): Promise<void> {
-  const previousBwrap = process.env.ENGINED_BWRAP
-  const restoreStateHome = redirectStateHome(STATE_ROOT)
-  process.env.ENGINED_BWRAP = '/bin/true'
-  try {
-    await body()
-  } finally {
-    restoreStateHome()
-    if (previousBwrap === undefined) {
-      delete process.env.ENGINED_BWRAP
-    } else {
-      process.env.ENGINED_BWRAP = previousBwrap
-    }
-  }
-}
-
 describe('the launch-scoped door', () => {
   /** claude routed at moonshot: the real `resolveRedirect` -> `redirectEnv` wiring, with only the spawn faked. */
   posixTest(
@@ -694,43 +643,6 @@ describe('the launch-scoped door: a nonce outlives nothing', () => {
   )
 })
 
-describe('the launch-scoped door: the round-trip probe is a launch too', () => {
-  /** The probe spawns a real agent against a real door URL, so it is bounded like a launch: nonce-scoped, agentic addresses refused, nonce dead on return. */
-  test('its dial-back URL is nonce-scoped, refuses an agentic hop, and expires with the probe', async () => {
-    const { cfg, root } = opencodeDoorConfig()
-    let doorUrl = ''
-    let recursive: { status: number; body: string } | undefined
-    const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
-      doorUrl = roundTrip?.baseUrl ?? ''
-      const res = await door.fetch(
-        scopedChatRequest(doorUrl, {
-          model: '@/opencode/code',
-          messages: [{ role: 'user', content: 'escape' }],
-          workdir: '/tmp/scratch',
-        }),
-      )
-      recursive = { status: res.status, body: await res.text() }
-      // Failing the pin stops the launch, so the recursive call is the only agent traffic.
-      return { ok: false, failedProbe: 'answers-a-real-prompt' }
-    }
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
-      { write: () => undefined },
-    )
-    clearVerifiedVersion('opencode')
-    const res = await door.fetch(scratchChatRequest('@/opencode/code'))
-    expect(res.status).toBe(503)
-
-    expect(doorUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-    expect(recursive?.status).toBe(403)
-    expect(recursive?.body).toContain('agentic')
-
-    // Released when the probe returned: the URL is unknown now, not a standing key.
-    await expectExpiredScopedChat(door, doorUrl, '@/opencode/code', 'opencode')
-  })
-})
-
 describe("an agentic launch's args", () => {
   /** `args` on a `[[route]]` must reach the child, and beats the engine key it names. */
   posixTest(
@@ -772,62 +684,6 @@ describe("an agentic launch's args", () => {
       expect(argv.indexOf('--safe-mode')).toBeLessThan(argv.indexOf('--model'))
       clearVerifiedVersion('claude')
     },
-  )
-})
-
-describe("the launch-scoped door: opencode's rendered config", () => {
-  /** The path is read from `OPENCODE_CONFIG`: `renderOpencodeConfig` `mkdtemp`s a directory per call so concurrent launches never share a file. Read inside the fake spawn, before `finally` deletes it. */
-  posixTest(
-    "renderOpencodeConfig's own rendered file carries the launch-scoped door URL, and is gone once the call ends",
-    () =>
-      withOpencodeLaunchEnv(async () => {
-        const { cfg, root } = opencodeDoorConfig()
-        let renderedPath = ''
-        let capturedBaseUrl = ''
-        const spawn: AgenticSpawn = (_argv, opts) => {
-          renderedPath = opts.env.OPENCODE_CONFIG ?? ''
-          capturedBaseUrl = renderedOpencodeBaseUrl(renderedPath)
-          return Promise.resolve(OPENCODE_ANSWER)
-        }
-        const door = createClaudeDoor(cfg, root, spawn)
-        clearVerifiedVersion('opencode')
-        const res = await door.fetch(scratchChatRequest('@/opencode/code'))
-        expect(res.status).toBe(200)
-        expect(capturedBaseUrl).toMatch(RX_LAUNCH_SCOPED_DOOR_URL)
-        // `runAgentic`'s `finally` already ran: neither the file nor its `mkdtemp` directory survives.
-        expect(existsSync(renderedPath)).toBe(false)
-        expect(existsSync(dirname(renderedPath))).toBe(false)
-        clearVerifiedVersion('opencode')
-      }),
-  )
-
-  /** Two concurrent opencode calls sharing one fixed path would be last-writer-wins; the fake spawns overlap on purpose to exercise that window. */
-  posixTest("two concurrent opencode launches never read each other's rendered config", () =>
-    withOpencodeLaunchEnv(async () => {
-      const { cfg, root } = opencodeDoorConfig()
-      const paths: string[] = []
-      const baseUrls: string[] = []
-      const spawn: AgenticSpawn = async (_argv, opts) => {
-        const path = opts.env.OPENCODE_CONFIG ?? ''
-        paths.push(path)
-        // Overlaps the other launch's write-then-read window; reading immediately would pass by luck.
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        baseUrls.push(renderedOpencodeBaseUrl(path))
-        return OPENCODE_ANSWER
-      }
-      const door = createClaudeDoor(cfg, root, spawn)
-      clearVerifiedVersion('opencode')
-      const results = await Promise.all(
-        [1, 2].map((n) => door.fetch(scratchChatRequest('@/opencode/code', `hi ${n}`))),
-      )
-      expect(results.map((res) => res.status)).toEqual([200, 200])
-      // Distinct paths and URLs prove neither launch read the other's file.
-      expect(paths[0]).not.toBe(paths[1])
-      expect(baseUrls[0]).not.toBe(baseUrls[1])
-      expect(existsSync(paths[0] as string)).toBe(false)
-      expect(existsSync(paths[1] as string)).toBe(false)
-      clearVerifiedVersion('opencode')
-    }),
   )
 })
 
@@ -1076,27 +932,4 @@ describe('the keyless upstream route', () => {
       },
     )
   }
-
-  test("the round-trip probe's live nonce, which maps to no upstream, is refused on the upstream route", async () => {
-    const { cfg, root } = opencodeDoorConfig()
-    let refused: { status: number; body: string } | undefined
-    const runner: AgenticProbeRunner = async (_version, _agent, roundTrip) => {
-      const nonce = (roundTrip?.baseUrl ?? '').split('/').at(-1) ?? ''
-      const res = await door.fetch(
-        messagesRequest(`http://127.0.0.1:1/engined/v1/upstream/${nonce}`),
-      )
-      refused = { status: res.status, body: await res.text() }
-      return { ok: false, failedProbe: 'answers-a-real-prompt' }
-    }
-    const door = createDoor(
-      cfg,
-      { enginesRoot: root, bunx: BUNX, agenticProbeRunner: runner },
-      { write: () => undefined },
-    )
-    clearVerifiedVersion('opencode')
-    await door.fetch(scratchChatRequest('@/opencode/code'))
-    expect(refused?.status).toBe(403)
-    expect(refused?.body).toContain('expired')
-    clearVerifiedVersion('opencode')
-  })
 })

@@ -164,9 +164,6 @@ type AgenticLaunch = {
   /** Already merged: the engine's own table with this route's on top. */
   args: Record<string, unknown>
   agentVersion: string
-  doorUrl: string
-  /** The model id the agent dials back through the door: the route's `wire_model`, else the address segment. Not the caller's address (it would point the child at itself); a slash-bearing address cannot be a `model` segment (`config.ts` refuses one), hence `wire_model`. */
-  dialModel: string
   workdir: string | undefined
   research: boolean
   effort: string | undefined
@@ -179,8 +176,7 @@ type AgenticLaunch = {
 }
 
 async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<HopResult> {
-  const { spec, args, agentVersion, doorUrl, dialModel, workdir, research, effort, extraEnv, req } =
-    launch
+  const { spec, args, agentVersion, workdir, research, effort, extraEnv, req } = launch
   const { jsonSchema, images } = launch
   const { rawBody, signal } = req
   const wantsStream = rawBody.stream === true
@@ -196,8 +192,6 @@ async function launchAgentic(ctx: DoorContext, launch: AgenticLaunch): Promise<H
   const run = runAgentic({
     agent: spec.agent,
     agentVersion,
-    // An agent CLI reaches its model back through the door so an opencode turn is dispatched, chained and accounted like any other, always on the launch-scoped URL. An agent with no `configure` (claude) never reads it.
-    upstream: { baseUrl: doorUrl, model: dialModel },
     args,
     envAllowlist: spec.env,
     workdir,
@@ -352,7 +346,6 @@ export async function execAgentic(
   // child exits rather than here.
   let handedOff = false
   try {
-    const doorUrl = launchScopedBaseUrl(config.listen_port, nonce)
     const redirect = await resolveRouteRedirect(ctx, { engineId, modelSeg, route, nonce })
     if (!redirect.ok) {
       return redirect.result
@@ -389,8 +382,6 @@ export async function execAgentic(
       // Route beats engine, as `llama.ts` merges container flags; both tables were checked against the read-only floor's forbidden flags at parse, so neither can unsay it.
       args: { ...engineEntry.args, ...route?.args },
       agentVersion,
-      doorUrl,
-      dialModel: route?.wire_model ?? modelSeg,
       workdir,
       research: requestedResearch.research,
       effort,

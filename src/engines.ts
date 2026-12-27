@@ -76,7 +76,6 @@ export class EngineRegistry {
     )
     this.agentic = new AgenticGate({
       runner: opts.agenticProbeRunner,
-      launchNonces: opts.launchNonces ?? new Set(),
       observeAgentVersion:
         opts.observeAgentVersion ??
         ((agent, version) =>

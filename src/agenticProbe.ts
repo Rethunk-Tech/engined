@@ -1,11 +1,7 @@
 /** Proving an agentic CLI is the version its engine pins. A proof is version-specific and recorded per engine, so the read-only floor is claimed only for the version that answered. */
 
 import { readFileSync } from 'node:fs'
-import type { AgentTarget } from './agents.ts'
-import { launchScopedBaseUrl } from './launchNonce.ts'
 import { stateDir, writeFileAtomic } from './paths.ts'
-import { localRoutesOf } from './routeAddress.ts'
-import type { Config } from './types.ts'
 
 /** The read-only floor is version-specific, so a proof covers only its version. One file per engine, mirroring the llama preset's directory shape under the state directory. */
 export const agenticVerifiedDir = (engineId: string): string => `${stateDir()}/agentic/${engineId}`
@@ -38,32 +34,7 @@ export type AgenticProbeRunner = (
   agentVersion: string,
   /** From the spec, never the engine entry: the floor is a property of the agent. */
   agent: string,
-  /** Where a real model-answer probe would dial, if free (`roundTripTargetFor`). Absent when the route leaves the box (claude, cursor): a status poll must not pay a third party. Present for opencode, whose `local` upstream runs on this box's GPU. */
-  roundTrip?: AgentTarget,
 ) => Promise<AgenticProbeOutcome>
-
-/** The one route on `engineId` that names a model and keeps its prompt on this box, or `undefined`. `local` egress is the same marker opencode's route uses for "does not leave the machine". */
-export function roundTripTargetFor(
-  engineId: string,
-  config: Config,
-  nonce: string,
-): AgentTarget | undefined {
-  const route = localRoutesOf(config.routes, engineId).find(
-    (r) => !r.disabled && r.model !== undefined,
-  )
-  if (route?.model === undefined) {
-    return undefined
-  }
-  // `wire_model` first, for the same reason the real launch dials it: this
-  // route's own segment names the agent, so handing it back points the child
-  // at itself rather than at a model that answers.
-  return {
-    // The launch-scoped surface a caller's agentic dispatch gets: a probe spawns a real agent, so
-    // the hop reaching back here must carry the same nonce or recursion control has a hole.
-    baseUrl: launchScopedBaseUrl(config.listen_port, nonce),
-    model: route.wire_model ?? route.model,
-  }
-}
 
 export function noAgentVersionConfiguredFix(engineId: string): string {
   return `engine "${engineId}" is agentic-cli with no agent_version configured`

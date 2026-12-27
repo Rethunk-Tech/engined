@@ -10,7 +10,7 @@ Install, configure, operate and remove engined. Reference is under [`docs/`](doc
 - git, rsync (install syncs `engines/` with `rsync --delete`), and `jq` for the commands below
 - [Bun](https://bun.sh) 1.4 on `PATH` (or `ENGINED_BUNX` set)
 - `secret-tool` (libsecret) for any engine that needs a key
-- `bwrap` (bubblewrap) and `pasta` (passt) for the claude, cursor and opencode engines; a call refuses without them
+- `bwrap` (bubblewrap) and `pasta` (passt) for the claude and cursor engines; a call refuses without them
 - GPU engines: the shipped images target AMD Strix Halo (gfx1151, ROCm 7.2+ driver). For other hardware, point an engine at your own spec with `spec_dir` ([docs/configuration.md](docs/configuration.md), [docs/engines.md](docs/engines.md)).
 
 On Fedora: `sudo dnf install git rsync jq libsecret bubblewrap passt moby-engine docker-buildx`, then
@@ -175,7 +175,7 @@ curl -s localhost:29200/openai/v1/chat/completions \
   -d '{"model":"@/claude/sonnet-5","workdir":"'"$HOME"'","messages":[{"role":"user","content":"say OK"}]}'
 ```
 
-A claude, cursor or opencode name needs `workdir`: a directory the agent may read, under your home or `/tmp` (the service cannot see `/var/tmp`). A local model needs none. The first call to a stopped engine starts its container and waits for readiness.
+A claude or cursor name needs `workdir`: a directory the agent may read, under your home or `/tmp` (the service cannot see `/var/tmp`). A local model needs none. The first call to a stopped engine starts its container and waits for readiness.
 
 ## Operate
 
@@ -331,14 +331,14 @@ enough free memory for the suite's engine; see [AGENTS.md](AGENTS.md).
 
 ## Windows
 
-Chat engines only: OpenAI-compatible upstreams and their keys. Local-model engines (llama, comfy, whisper, ...) need Docker and report `unavailable`. Agent engines (claude, cursor, opencode) are refused with "agent engines are unavailable on Windows", because engined never runs an agent CLI unsandboxed.
+Chat engines only: OpenAI-compatible upstreams and their keys. Local-model engines (llama, comfy, whisper, ...) need Docker and report `unavailable`. Agent engines (claude, cursor) are refused with "agent engines are unavailable on Windows", because engined never runs an agent CLI unsandboxed.
 
 Experimental, untested on real Windows: `windows_sandbox = "appcontainer"` in `config.toml` (the Starter offers it) runs the agent CLIs in a Windows AppContainer (`src/appcontainer.ts`).
 
 - Each launch creates its own container profile (`engined.<agent>.<id>`) with only the `internetClient` capability, and `icacls` grants (revoked afterwards) on the workdir, launch home, bunx cache and executable's directory. The child runs in a kill-on-close Job object.
 - An AppContainer cannot reach `127.0.0.1` without a loopback exemption, which belongs to the container name's SID, so there are eight fixed names per agent (`engined.<agent>.0` to `.7`). `engined install` runs one elevated step (`engined --loopback add`, behind a UAC prompt) that exempts every slot; `engined uninstall` removes it. If declined, install still succeeds and an agent redirected to engined's own door fails with a message naming `engined install`; an agent talking to its vendor's API needs none.
-- `engined.exe --doctor` reports whether a profile can be created and the exemption state. The agent version check, `--doctor` and the agentic probes run in the same container as a request (the opencode mount-table probe has no AppContainer form and fails).
-- cursor is found under `%LOCALAPPDATA%\cursor-agent`. Its Windows credential file and opencode's install path and credentials are unconfirmed: set `CURSOR_API_KEY` for cursor. claude's `.claude\.credentials.json` is copied into the launch home as on Linux.
+- `engined.exe --doctor` reports whether a profile can be created and the exemption state. The agent version check, `--doctor` and the agentic probes run in the same container as a request.
+- cursor is found under `%LOCALAPPDATA%\cursor-agent`. Its Windows credential file is unconfirmed: set `CURSOR_API_KEY` for cursor. claude's `.claude\.credentials.json` is copied into the launch home as on Linux.
 
 Run `engined-windows-amd64-setup.exe` from the release page. It installs for your account only, with no administrator, under `%LOCALAPPDATA%\Programs\engined`; starts engined now and at every logon; and adds **engined settings** to the Start menu, which opens the config UI (keep its window open while you use it). Windows asks once for administrator rights, for the loopback exemption; declining still leaves engined running. Remove it from Settings → Apps; config and state stay. `/S` installs silently.
 

@@ -90,18 +90,26 @@ function loadable(text: string): string {
 }
 
 test('renaming an engine rewrites every reference and the result still loads', () => {
-  const refs = dependents(EXAMPLE, 'engine', 'llama')
+  // A wire_model naming another engine's address is a reference too; the example declares none.
+  const aliased = `${EXAMPLE}
+[[route]]
+engine = "claude"
+upstream = "local"
+model = "aliased"
+wire_model = "@/llama/ornith"
+`
+  const refs = dependents(aliased, 'engine', 'llama')
   expect(refs).toEqual(expect.arrayContaining(['route[0].engine']))
   expect(refs.some((ref) => ref.startsWith('chain['))).toBe(true)
   expect(refs.some((ref) => ref.endsWith('wire_model'))).toBe(true)
 
   // An engine id names its spec directory, so a plain engine refuses; one with spec_dir renames freely.
-  expect(() => renameIdIn(EXAMPLE, 'engine', 'llama', 'llama2')).toThrow(
+  expect(() => renameIdIn(aliased, 'engine', 'llama', 'llama2')).toThrow(
     'takes its spec from engines/llama',
   )
   const engines = join(mkdtempSync(join(TEST_ROOT, 'engines-')), 'engines')
   cpSync(ENGINES_ROOT, engines, { recursive: true })
-  const pinned = setKey(EXAMPLE, ['engine', 0, 'spec_dir'], join(engines, 'llama'))
+  const pinned = setKey(aliased, ['engine', 0, 'spec_dir'], join(engines, 'llama'))
   const out = renameIdIn(pinned, 'engine', 'llama', 'llama2')
   expect(dependents(out, 'engine', 'llama')).toEqual([])
   expect(dependents(out, 'engine', 'llama2')).toEqual(refs)

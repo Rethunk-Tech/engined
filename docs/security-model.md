@@ -33,8 +33,7 @@ in that HOME, mode 0600: claude's `~/.claude/.credentials.json`, cursor's
 `claude` and `cursor` also carry an argv floor: claude's
 `--safe-mode --tools Read,Grep,Glob --strict-mcp-config`, cursor's
 `--mode ask --trust` (`src/agenticArgs.ts`). `assertNoForbiddenFlags` stops a
-config unsaying either. `opencode` has no such flag, so the mount table is its
-only floor. An opt-in claude research call uses `--tools WebSearch,WebFetch`
+config unsaying either. An opt-in claude research call uses `--tools WebSearch,WebFetch`
 with `--safe-mode --strict-mcp-config`: no file tools, so what it sends out can
 only be what is already in the prompt.
 
@@ -98,9 +97,8 @@ live dispatch-path launches, not the version-proof probe, and answers an
 over-cap call 429 with `Retry-After` and the OpenAI error shape.
 
 **`cursor` is not covered: nothing threads a door URL into its launch.** Where a
-channel exists it carries the nonce: opencode's provider config always names it,
-and a claude route naming a real upstream gets it beside its keyless route.
-`cursor` declares no `configure` and no route pairs it with a real upstream:
+channel exists it carries the nonce: a claude route naming a real upstream gets
+it beside its keyless route. No route pairs `cursor` with a real upstream:
 `CURSOR_API_KEY` is checked against Cursor's own key format client-side before
 any network attempt, and no key this box holds passes, so redirecting cursor's
 inference through the door would fail every launch. A `cursor` launch reaches
@@ -109,8 +107,7 @@ back at the door, so there is no reach-back channel to bound.
 
 The read-only floor is proved per version. Bumping `agent_version` re-runs that
 agent's probes before engined serves requests through the new pin, and the probes
-differ per agent: a planted settings hook for claude, a permissive
-`opencode.json` for opencode.
+plant a settings hook in each agent's own file.
 
 **The sandbox closes the host's local network, not the internet.**
 
@@ -122,8 +119,7 @@ differ per agent: a planted settings hook for claude, a permissive
 | Still reachable | host listeners on non-loopback addresses (docker bridge, `br-*`, tailscale, LAN) and the whole internet |
 | Refuse          | without `pasta` the launch is refused, as without `bwrap`                                               |
 
-Tools: claude's argv floor removes shell and URL fetch; opencode has no such
-restriction; cursor's ask mode still runs read-only shell. An agent pointed at a
+Tools: claude's argv floor removes shell and URL fetch; cursor's ask mode still runs read-only shell. An agent pointed at a
 private repository is trusted with its contents and can send them wherever a
 chain ends.
 
@@ -288,24 +284,6 @@ differs is how each was shown.
 
 `claude` ships on its own flags under the sandbox; the probes re-prove the argv
 floor against every new pin.
-
-`opencode` ships on the sandbox only. Against 1.18.25 it has no tool or permission
-flag; an `OPENCODE_CONFIG` floor denying `edit`, `bash` and `write` was overridden
-by a project `opencode.json`; the built-in read-only `plan` agent was redefined the
-same way (its rules are last-wins); and config is discovered by walking _up_ from
-the workdir, so the exposure is not bounded to the workdir. Its own configuration
-cannot be a floor. Under `bwrap` it is shown instead: with that permissive config
-planted in the workdir and its parent, opencode ran its `write` tool and then fell
-back to `printf >`, and both returned `Read-only file system` with the tree
-unchanged (`test/local/opencode.test.ts`).
-
-The gate does not repeat that round trip. A sandbox floor does not come from the
-pin, so a bump cannot drop it; a bump must re-check only that this box has a
-working `bwrap`. The `sandbox-refuses-writes` probe binds a scratch directory the
-way a launch binds a workdir and requires a write, a `systemd-run --user --wait
-true` launch and a connection to `/run/docker.sock` to fail. The kernel does not
-care which binary writes, so this proves what an agent round trip would in
-milliseconds, with no nondeterministic LLM.
 
 `cursor-agent`'s floor is **argv, like claude's**, under the same sandbox:
 `--mode ask --trust`. The binary is resolved as `cursor-agent` on PATH, then

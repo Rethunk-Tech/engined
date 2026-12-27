@@ -294,7 +294,6 @@ function createDoorContext(
   const registry = new EngineRegistry(getConfig(), {
     ...registryOpts,
     lifecycle,
-    launchNonces,
     presetHostPath: doorOpts.llamaPresetHostPath,
     inventory: registryOpts.inventory ?? new Inventory({ secretExec: doorOpts.secretExec }),
   })

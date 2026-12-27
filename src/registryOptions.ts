@@ -21,8 +21,6 @@ export type RegistryOptions = {
   comfyPollIntervalMs?: number
   /** Absent by default: an agentic-cli engine whose pin has never been proved stays `unavailable` until one is injected. */
   agenticProbeRunner?: AgenticProbeRunner
-  /** The door's live launch nonces, in which a round-trip probe's launch is registered while it runs. A registry built without the set still scopes the probe's URL, but a probe calling back is refused as unknown. */
-  launchNonces?: Set<string>
   /** Overridable for tests: an agent's actual running version, checked against the proved one on every status poll. Real subprocess only for an agent that resolves its own binary (cursor); an npm-pinned one's `bunx` pin is already the observed version. */
   observeAgentVersion?: (agent: string, configuredVersion: string) => Promise<ObservedVersion>
   /** Defaults per-engine under the writable state dir; must be the path the door hands `LlamaRouter` for that engine id, since one writes the file the other mounts. Tests override. */

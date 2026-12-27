@@ -126,15 +126,15 @@ name. Both routes mount the same `models_dir`, so the Silero VAD model is one fi
 
 Whether the engine can serve a streamed request:
 
-| Kind / engine                              | Streams as                    | Notes                                                                   |
-| ------------------------------------------ | ----------------------------- | ----------------------------------------------------------------------- |
-| `tts` app                                  | per-chunk NDJSON frames       | `"stream": true` on `POST /openai/v1/audio/speech`                      |
-| `openai-http` server, `llama`              | SSE                           |                                                                         |
-| agent CLI (`claude`, `opencode`, `cursor`) | text deltas                   | `"stream": true` on `POST /openai/v1/chat/completions`                  |
-| `piper`, `kokoro`                          | sentence by sentence          | from their own pipelines                                                |
-| `chatterbox-multi`, `chatterbox-en`        | one `generate()` per sentence | first sentence's audio goes out while the rest samples                  |
-| `whisper`                                  | one NDJSON frame per segment  | `"stream": "true"` on `POST /openai/v1/audio/transcriptions`; see below |
-| `comfy`                                    | does not stream               | its proxy is not a content endpoint                                     |
+| Kind / engine                       | Streams as                    | Notes                                                                   |
+| ----------------------------------- | ----------------------------- | ----------------------------------------------------------------------- |
+| `tts` app                           | per-chunk NDJSON frames       | `"stream": true` on `POST /openai/v1/audio/speech`                      |
+| `openai-http` server, `llama`       | SSE                           |                                                                         |
+| agent CLI (`claude`, `cursor`)      | text deltas                   | `"stream": true` on `POST /openai/v1/chat/completions`                  |
+| `piper`, `kokoro`                   | sentence by sentence          | from their own pipelines                                                |
+| `chatterbox-multi`, `chatterbox-en` | one `generate()` per sentence | first sentence's audio goes out while the rest samples                  |
+| `whisper`                           | one NDJSON frame per segment  | `"stream": "true"` on `POST /openai/v1/audio/transcriptions`; see below |
+| `comfy`                             | does not stream               | its proxy is not a content endpoint                                     |
 
 Whisper's frames come from whisper.cpp's own new-segment callback, not a finished
 transcript cut into pieces. The wrapper reaches the callback through whisper-cli,
