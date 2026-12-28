@@ -1,7 +1,6 @@
 /** Fixtures shared by every `src/*.test.ts` suite: scratch-dir helpers, object builders and exec-fake constants. Constants and small builders only, never a mock or fixture framework. */
 import { afterAll } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { agenticVerifiedDir } from './agenticProbe.ts'
 import { hostPathFor, PROXY_IMAGE, proxyName } from './dockerArgs.ts'
@@ -19,9 +18,13 @@ export const BUNX = '/home/x/.bun/bin/bunx'
 /** The repo's real `engines/` dir, usable as an `enginesRoot` for a shipped-spec test. */
 export const ENGINES_ROOT = join(import.meta.dir, '..', 'engines')
 
+// Outside the home, and not under `/tmp` or `/var/tmp`, which the sandbox refuses as a workdir.
+const SCRATCH_ROOT = join(import.meta.dir, '..', 'tmp')
+
 /** One mkdtemp root for every fixture a suite creates, removed once in `afterAll`. */
 export function makeTestRoot(prefix: string): string {
-  const root = mkdtempSync(join(homedir(), prefix))
+  mkdirSync(SCRATCH_ROOT, { recursive: true })
+  const root = mkdtempSync(join(SCRATCH_ROOT, prefix))
   afterAll(() => {
     rmSync(root, { recursive: true, force: true })
   })
