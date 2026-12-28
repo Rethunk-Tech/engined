@@ -613,10 +613,15 @@ multipart upload, `prompt` and `response_format`.
   consumer to it.
 - `GET /openai/v1/models` reports `translate: true` and a `serves` entry for
   this path on an opted-in route. Neither is a quality claim.
-- The weekly probe checks only that a route which did not opt in refuses the
-  path; it cannot tell a fluent wrong translation from a right one.
-- Quality, the multilingual `medium` route and the recorded failure are in
-  `AGENTS.md`.
+- Translation quality on large-v3-turbo-q8_0 is poor, so `translate = true`
+  sits on the multilingual `medium` route instead. English can be confidently
+  wrong ("gato" → "man", "mesa de madera" → "bed") while the same audio
+  transcribes perfectly; the loss is in the model's translation head.
+- `engined --probe`, which the weekly probe runs, checks that a route which did
+  not opt in refuses the path. It also sends one synthesised Spanish clip to a
+  `translate = true` route and grades the English by content-word recall
+  (`src/probeTranslation.ts`); the gato/mesa substitutions fail it. It cannot
+  catch a wrong translation of other speech.
 
 ```sh
 curl -s localhost:29200/openai/v1/audio/translations \

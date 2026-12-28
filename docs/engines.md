@@ -17,7 +17,7 @@ image, and `scripts/install.sh` redeploys the daemon, never engine images. Rebui
 with the `docker build` line a missing image reports as its fix (it carries the
 spec's `--build-context` and `--build-arg`), then probe through the door rather
 than trusting the exit code. The torch images share one torch-venv stage (see
-`AGENTS.md`), so changing it or an `engines/torch/` lock re-downloads ROCm torch
+`engines/AGENTS.md`), so changing it or an `engines/torch/` lock re-downloads ROCm torch
 (~6 GB) for all of them. Never rebuild speculatively.
 
 ### llama.cpp

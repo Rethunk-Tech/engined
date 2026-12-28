@@ -35,16 +35,7 @@ Guards with failing tests: one container start under concurrent load; one llama
 owner under cross-role load; port-in-use exits 78; Comfy diffusion through a
 real checkpoint when weights are present.
 
-**Translation quality on large-v3-turbo-q8_0 is poor, so `translate = true` sits on the multilingual `medium` route instead.**
-
-|         |                                                                                                                                                                                                            |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Verb    | `/openai/v1/audio/translations` works end to end                                                                                                                                                           |
-| Failure | English can be confidently wrong ("gato" → "man", "mesa de madera" → "bed") while the same audio transcribes perfectly; the loss is in the model's translation head                                        |
-| Default | omits `translate` and does not serve the verb                                                                                                                                                              |
-| Opt-in  | `translate = true` is explicit and is not a claim the English is right                                                                                                                                     |
-| Probe   | `engined --probe` sends one synthesised Spanish clip to a `translate = true` route and grades the English by content-word recall (`src/probeTranslation.ts`); the recorded gato/mesa substitutions fail it |
-| Limit   | cannot catch a wrong translation of other speech; wire a consumer to this verb only after checking it against speech you understand                                                                        |
+Translation is not production-safe: [docs/http-api.md](docs/http-api.md#translations).
 
 Agentic cost is read from each CLI's own envelope, and each shape was
 captured from a real run rather than guessed -- claude's `total_cost_usd`,
@@ -79,40 +70,7 @@ mounted files). `config.toml` names it and supplies install-specific values.
 An engine has no address of its own — a remote-address engine names its
 `[[upstream]]` instead, which carries `base_url`, `secret`, `egress`.
 
-`chatterbox-en` and `chatterbox-multi` stay separate images by operator
-decision: one image failing to build never blocks the other's launch. They
-build from one wrapper, `engines/chatterbox-shared/chatterbox_app.py`, and one
-`engines/chatterbox-shared/Dockerfile`; each `app.py` supplies only its own
-checkpoint and `generate()` call, each `build-args` only the port to serve, and
-each `weights.sha256` the files its checkpoint loads.
-
-`whisper` also runs a wrapper, `engines/whisper/whisper_app.py`, but it is
-bind-mounted through `{spec_dir}` rather than baked: it is PID 1, proxies the
-OpenAI verb to whisper-server on loopback, and adds the streaming route
-whisper-server has no handler for. Editing it needs a container restart, never
-an image rebuild.
-
-A build's context is the spec's own directory, so a file two images share is
-in neither context. Three files in a spec dir declare what its build needs, all
-read generically by `src/dockerArgs.ts` and appended to the `docker build` a
-missing image names as its fix -- which stays one runnable command:
-
-- `build-contexts`: `name=path` lines, path relative to the spec dir, emitted
-  as `--build-context` and read by the Dockerfile with `COPY --from=<name>`.
-- `build-args`: `name=value` lines, emitted as `--build-arg`, which is how one
-  Dockerfile produces two distinct images from two separate builds.
-- `dockerfile-path`: the recipe to build, relative to the spec dir, when it is
-  not the spec dir's own `Dockerfile`. It is `-f`, read off the filesystem
-  rather than out of the context -- a symlink in the spec dir does not work,
-  buildkit refuses to follow one out of the context.
-
-Each image still builds from its own context and reads nothing of the other's.
-
-`engines/torch/` is not an engine. It holds one torch lock per backend and the
-script that strips kernels for GPUs other than gfx1151, and every torch image
-reads it as its `torch` context. Their `torch-venv` stages are the same text,
-which is the only reason docker stores the venv once; `src/enginePins.test.ts`
-fails when one drifts.
+Image build layout and wrappers: `engines/AGENTS.md`.
 
 Spec-shipped details that fail silently when dropped (Comfy preview method,
 kokoro entrypoint, whisper `--inference-path`, an agent's `agent` id) belong
@@ -126,12 +84,7 @@ engine, config beats spec, floor beats everything.** On remotes,
 `role` and `keep_resident` live on `[[route]]`, which pairs an engine with an
 upstream and, where one applies, a model.
 
-| Entry                          | Required                                                            | Absent by construction |
-| ------------------------------ | ------------------------------------------------------------------- | ---------------------- |
-| `[[route]]` on llama           | `engine`, `upstream`, `model`, `filename`, `role`                   | —                      |
-| `[[route]]` on agentic         | `engine`                                                            | `filename`, `role`     |
-| `[[engine]]`, every kind       | `id`                                                                | —                      |
-| `[[upstream]]`, remote address | `id`, `egress`; a missing `base_url` parses and refuses at dispatch | —                      |
+Which keys each entry kind requires: [docs/configuration.md](docs/configuration.md#required-keys-depend-on-what-the-entry-describes).
 
 Origin check, browser callers, and why `cursor-agent` has no reach-back
 channel -- nothing can thread a door URL into its launch:
