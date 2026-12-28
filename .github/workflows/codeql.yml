@@ -4,6 +4,15 @@ name: CodeQL
 
 on:
   pull_request:
+    paths-ignore:
+      [
+        "CHANGELOG.md",
+        "README.md",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "THIRD_PARTY_NOTICES.md",
+      ]
     branches: [main]
   schedule:
     - cron: "45 6 * * 4"

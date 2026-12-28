@@ -1,5 +1,25 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore:
+      [
+        "CHANGELOG.md",
+        "README.md",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "THIRD_PARTY_NOTICES.md",
+      ]
+  pull_request:
+    paths-ignore:
+      [
+        "CHANGELOG.md",
+        "README.md",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "SECURITY.md",
+        "THIRD_PARTY_NOTICES.md",
+      ]
 
 permissions:
   contents: read
